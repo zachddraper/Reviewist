@@ -3,8 +3,11 @@
 ## Before you start
 - Read `docs/decisions/` and `docs/plans/v1/plan.md`. Don't reopen a settled decision
   without the owner's OK; record agreed changes as a new decision that supersedes the old one.
-- Check `docs/module-catalog.md` first. Extend a module rather than overlap one, and update
-  the catalog with every module change.
+- Module rules come from the `modular-design` skill (agent-toolkit); follow it for any feature,
+  UI or architecture work. This app's catalog is `docs/module-catalog.md`: check it first and
+  update it in the same change as any module change.
+- Skills live only in the agent-toolkit repo. Don't add skill files here or save skills on
+  claude.ai; to add or change a skill, use the `skill-request` skill.
 - Don't invent fields or flows the plan doesn't specify. Ask.
 
 ## Branches
@@ -37,5 +40,5 @@
 - Hard-code OS-specific paths or shell commands.
 
 ## Done means
-Type-check, lint and tests pass, the change works in a running app, and the Module Catalog
+Type-check, lint and tests pass, the change works in a running app, and the module catalog
 and decisions are up to date.
