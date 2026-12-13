@@ -307,3 +307,40 @@ test("dev auto-update: 'Update available, reload?' reloads Reviewist only and ke
     await page.close();
   }
 });
+
+test("the button stays on the Next.js badge's mark when the badge widens into an issues pill", async () => {
+  // The plain app pretends to be Next.js, with a stand-in for its badge at the top right.
+  const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+  await page.route("**/__reviewist/overlay.js*", async (r) => {
+    const res = await r.fetch();
+    await r.fulfill({ response: res, body: (await res.text()).replace(/"profile":"\w+"/, '"profile":"nextjs"') });
+  });
+  try {
+    await page.goto(url);
+    await page.evaluate(`{
+      const portal = document.createElement("nextjs-portal");
+      const shadow = portal.attachShadow({ mode: "open" });
+      shadow.innerHTML = '<div data-next-badge style="position:fixed;top:20px;right:20px;height:36px;display:flex;align-items:center;gap:2px;background:#222;border-radius:18px">' +
+        '<button id="next-logo" data-next-mark style="width:32px;height:32px;margin:2px;border-radius:50%"></button>' +
+        '<div data-issues style="display:none;width:87px;height:32px"></div></div>';
+      document.body.append(portal);
+    }`);
+    const centre = async (sel: "mark" | "button") => {
+      const box = sel === "mark" ? await page.locator("nextjs-portal").locator("#next-logo").boundingBox() : await overlay(page).locator("button.button").boundingBox();
+      assert.ok(box);
+      return { x: box.x + box.width / 2, top: box.y, bottom: box.y + box.height };
+    };
+    const onMark = async () =>
+      waitFor(async () => {
+        const [m, b] = [await centre("mark"), await centre("button")];
+        assert.ok(Math.abs(m.x - b.x) < 1, `button centre ${b.x}, mark centre ${m.x}`);
+        assert.ok(Math.abs(b.top - (m.bottom + 2) - 9) < 1, `9 px below the badge: button top ${b.top}, mark bottom ${m.bottom}`);
+      }, 3000);
+    await onMark();
+    // The pill grows to the left; the mark moves with it, and so does the button.
+    await page.evaluate(`document.querySelector("nextjs-portal").shadowRoot.querySelector("[data-issues]").style.display = "block"`);
+    await onMark();
+  } finally {
+    await page.close();
+  }
+});

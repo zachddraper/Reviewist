@@ -127,19 +127,24 @@ function boot(): void {
   // with it, beside it, keeping the same gap to the badge. Without a badge it uses its own corner.
   const place = () => {
     const s = button.style;
-    const badge = profile.badge?.()?.getBoundingClientRect();
-    if (badge && badge.width > 0 && badge.height > 0) {
+    const whole = profile.badge?.()?.getBoundingClientRect();
+    if (whole && whole.width > 0 && whole.height > 0) {
+      // The badge's round mark, a square as tall as the badge. When the badge widens into a
+      // pill, the button stays with the mark.
+      const mark = profile.mark?.()?.getBoundingClientRect();
+      const centre = mark && mark.width > 0 ? mark.left + mark.width / 2 : whole.left + whole.width / 2;
+      const badge = { left: centre - whole.height / 2, right: centre + whole.height / 2, top: whole.top, bottom: whole.bottom, width: whole.height, height: whole.height };
       const size = Math.round(Math.max(28, Math.min(56, badge.height)));
       const atBottom = badge.top + badge.height / 2 > window.innerHeight / 2;
-      const leftSide = badge.left + badge.width / 2 < window.innerWidth / 2;
+      const leftSide = whole.left + whole.width / 2 < window.innerWidth / 2;
       let top = atBottom ? badge.top - gap - size : badge.bottom + gap;
-      let left = badge.left + badge.width / 2 - size / 2;
+      let left = centre - size / 2;
       const menu = profile.menu?.()?.getBoundingClientRect();
       if (menu && menu.width > 0 && menu.height > 0 && top < menu.bottom && top + size > menu.top) {
         // Pivot around the badge: level with it, on the side away from the screen's edge,
-        // keeping the same gap to the badge.
+        // keeping the same gap to the badge (all of it, if it has widened into a pill).
         top = badge.top + badge.height / 2 - size / 2;
-        left = leftSide ? badge.right + gap : badge.left - gap - size;
+        left = leftSide ? whole.right + gap : whole.left - gap - size;
       }
       s.bottom = s.right = "";
       s.width = s.height = `${size}px`;
@@ -875,7 +880,7 @@ function boot(): void {
       const b = e?.getBoundingClientRect();
       return b ? `${b.left},${b.top},${b.width},${b.height}` : "-";
     };
-    const key = `${r(profile.badge?.())}|${r(profile.menu?.())}|${window.innerWidth}x${window.innerHeight}`;
+    const key = `${r(profile.badge?.())}|${r(profile.mark?.())}|${r(profile.menu?.())}|${window.innerWidth}x${window.innerHeight}`;
     if (key !== placedFor) {
       placedFor = key;
       place();
