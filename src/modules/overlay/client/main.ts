@@ -203,10 +203,37 @@ function boot(): void {
   /**
    * While the badge is dragged the button follows it like a train car: along the exact path the
    * badge took, the docked distance behind it, so a circle drawn with the badge is traced again
-   * a moment later. Its speed along the path grows with how far behind it is. When the badge docks, the button rolls to the end of
-   * the path and slides into its usual place. Undefined when docked.
+   * a moment later. Its speed along the path grows with how far behind it is. When the badge is
+   * let go, the button heads straight for its place beside the corner the badge is snapping to,
+   * easing the same way, and settles there as the badge docks. Undefined when docked.
    */
-  let train: { trail: { x: number; y: number; s: number }[]; at: number; s: number; size: number } | undefined;
+  type TrailPoint = { x: number; y: number; s: number; t: number };
+  let train: { trail: TrailPoint[]; at: number; s: number; size: number; pos: { x: number; y: number }; home?: { x: number; y: number } } | undefined;
+  /** The badge's corner and distances the last time it was docked, to predict where it docks next. */
+  let lastCorner: { x: number; y: number; width: number; height: number } = { x: 20, y: 20, width: 36, height: 36 };
+  /**
+   * Where the button ends up once the badge, just let go, has snapped to a corner: the corner
+   * nearest to where the badge is heading, at the same distances from the edges as before.
+   */
+  const predictHome = () => {
+    const t = (train as NonNullable<typeof train>).trail;
+    const last = t[t.length - 1] as TrailPoint;
+    const old = t.find((p) => last.t - p.t <= 100) ?? last;
+    const dt = Math.max(1, last.t - old.t) / 1000;
+    const ahead = { x: last.x + ((last.x - old.x) / dt) * 0.2, y: last.y + ((last.y - old.y) / dt) * 0.2 };
+    const c = lastCorner;
+    const size = (train as NonNullable<typeof train>).size;
+    const along = c.y + c.height + gap;
+    const across = c.x + (c.height - size) / 2;
+    const width = button.getBoundingClientRect().width;
+    return {
+      x: ahead.x < window.innerWidth / 2 ? across : window.innerWidth - across - width,
+      y: ahead.y < window.innerHeight / 2 ? along : window.innerHeight - along - size,
+    };
+  };
+  window.addEventListener("pointerup", () => {
+    if (train && !train.home) train.home = predictHome();
+  }, { capture: true, signal });
   const trainTo = (s: number) => {
     const t = (train as NonNullable<typeof train>).trail;
     let k = 1;
@@ -222,32 +249,43 @@ function boot(): void {
     const centre = { x: badge.left + badge.width / 2, y: badge.top + badge.height / 2 };
     if (!train) {
       const b = button.getBoundingClientRect();
-      train = { trail: [{ x: b.left + b.width / 2, y: b.top + b.height / 2, s: 0 }], at: now, s: 0, size };
+      train = { trail: [{ x: b.left + b.width / 2, y: b.top + b.height / 2, s: 0, t: now }], at: now, s: 0, size, pos: { x: b.left, y: b.top } };
     }
     const dt = Math.min(0.05, (now - train.at) / 1000);
     train.at = now;
+    const st = button.style;
+    const ease = 1 - Math.exp(-dt / 0.14);
+    if (train.home) {
+      // Let go: straight for its place beside the corner the badge is snapping to.
+      train.pos.x += (train.home.x - train.pos.x) * ease;
+      train.pos.y += (train.home.y - train.pos.y) * ease;
+      st.left = `${train.pos.x}px`;
+      st.top = `${train.pos.y}px`;
+      placeBanner();
+      return docked;
+    }
     const t = train.trail;
-    const last = t[t.length - 1] as { x: number; y: number; s: number };
+    const last = t[t.length - 1] as TrailPoint;
     const moved = Math.hypot(centre.x - last.x, centre.y - last.y);
-    if (moved > 0.5) t.push({ ...centre, s: last.s + moved });
+    if (moved > 0.5) t.push({ ...centre, s: last.s + moved, t: now });
     const end = (t[t.length - 1] as { s: number }).s;
     // The docked distance between centres, kept along the path.
     const behind = Math.max(0, end - (badge.height / 2 + gap + size / 2));
     // Its speed is set by how far behind it is: fast when far, slowing as it closes on its place
     // behind the badge, so it trails it a moment. Being proportional, it lags by the same share
     // of a move on a phone as on a PC.
-    if (train.s < behind) train.s = Math.min(behind, train.s + (behind - train.s) * (1 - Math.exp(-dt / 0.14)));
-    // The path behind the button is no longer needed.
-    while (t.length > 2 && (t[1] as { s: number }).s < train.s) t.shift();
+    if (train.s < behind) train.s = Math.min(behind, train.s + (behind - train.s) * ease);
+    // The path behind the button is no longer needed, except the last moments, for the speed.
+    while (t.length > 2 && (t[1] as TrailPoint).s < train.s && now - (t[1] as TrailPoint).t > 150) t.shift();
     const at = trainTo(train.s);
     const b = button.getBoundingClientRect();
-    const st = button.style;
     button.classList.add("following");
     st.height = st.minWidth = `${size}px`;
     st.width = button.classList.contains("pill") ? "auto" : `${size}px`;
     st.right = st.bottom = "";
-    st.left = `${at.x - b.width / 2}px`;
-    st.top = `${at.y - size / 2}px`;
+    train.pos = { x: at.x - b.width / 2, y: at.y - size / 2 };
+    st.left = `${train.pos.x}px`;
+    st.top = `${train.pos.y}px`;
     placeBanner();
     return docked && train.s >= behind - 0.5;
   };
@@ -1067,6 +1105,7 @@ function boot(): void {
     // otherwise it follows the badge's measured position, such as while it's dragged.
     const badgeEl = profile.badge?.();
     const corner = cornerOf(badgeEl);
+    if (corner && corner !== "moving") lastCorner = corner;
     if (badgeEl && (corner === "moving" || train)) {
       // Dragged, or docked while the button is still rolling along the path behind it.
       const caughtUp = followBadge(badgeEl.getBoundingClientRect(), performance.now(), corner !== "moving");
