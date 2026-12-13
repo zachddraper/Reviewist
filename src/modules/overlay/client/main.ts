@@ -169,13 +169,29 @@ function boot(): void {
     banner.textContent = text;
     placeBanner();
   };
+  /**
+   * Whether Reviewist's controls open sideways: when the button is in the top half of the
+   * window, such as below a Next.js badge at the top, there's no room above it.
+   */
+  const sideways = (b: DOMRect = button.getBoundingClientRect()) => b.top + b.height / 2 < window.innerHeight / 2;
+
   function placeBanner() {
     const b = button.getBoundingClientRect();
-    // Above the note sheet while it's open, so a reload offer can be seen and clicked.
-    const top = sheet ? Math.min(b.top, sheet.form.getBoundingClientRect().top) : b.top;
-    stack.style.bottom = `${window.innerHeight - top + 8}px`;
     const leftSide = b.left + b.width / 2 < window.innerWidth / 2;
     stack.classList.toggle("left", leftSide);
+    stack.classList.toggle("down", sideways(b));
+    if (sideways(b)) {
+      // Beside the button, toward the middle of the screen, level with its top.
+      stack.style.bottom = "";
+      stack.style.top = `${b.top}px`;
+      stack.style.left = leftSide ? `${b.right + 8}px` : "";
+      stack.style.right = leftSide ? "" : `${window.innerWidth - b.left + 8}px`;
+      return;
+    }
+    // Above the note sheet while it's open, so a reload offer can be seen and clicked.
+    const top = sheet ? Math.min(b.top, sheet.form.getBoundingClientRect().top) : b.top;
+    stack.style.top = "";
+    stack.style.bottom = `${window.innerHeight - top + 8}px`;
     stack.style.left = leftSide ? `${Math.max(12, b.left)}px` : "";
     stack.style.right = leftSide ? "" : `${Math.max(12, window.innerWidth - b.right)}px`;
   }
@@ -333,8 +349,9 @@ function boot(): void {
   // ---- Notes: this app's open notes, and Show me (inbox module) ---------------------------------
   const notes = notesUi(root, { appName: config.appName || config.app, toast });
   /**
-   * Where the Notes button is, or would be: just above Reviewist's button, on its side of the
-   * screen. The notes list and the note sheet both grow out of this spot.
+   * Where the Notes button is, or would be: just above Reviewist's button, or beside it when
+   * the controls open sideways. The notes list and the note sheet both grow out of this spot,
+   * opening up from it, or down from it when it's near the top.
    */
   let notesSize = { width: 80, height: 38 };
   const notesSpot = (): Anchor => {
@@ -346,8 +363,9 @@ function boot(): void {
     const b = button.getBoundingClientRect();
     const leftSide = b.left + b.width / 2 < window.innerWidth / 2;
     const { width, height } = notesSize;
-    const left = leftSide ? b.left : b.right - width;
-    const top = b.top - 8 - height;
+    const side = sideways(b);
+    const left = side ? (leftSide ? b.right + 8 : b.left - 8 - width) : leftSide ? b.left : b.right - width;
+    const top = side ? b.top : b.top - 8 - height;
     return { left, top, right: left + width, bottom: top + height, width, height };
   };
   const openNotes = () => {

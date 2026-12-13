@@ -23,6 +23,7 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .stack { position: fixed; display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
   max-width: min(320px, calc(100vw - 24px)); }
 .stack.left { align-items: flex-start; }
+.stack.down { flex-direction: column-reverse; }
 .banner { background: #fff4e5; color: #5c3b00; border: 1px solid #f5c26b;
   padding: 8px 12px; border-radius: 10px; box-shadow: 0 4px 14px rgba(0,0,0,.15); font-size: 14px; }
 .notice { display: flex; align-items: center; gap: 8px; background: #1d1d22; color: #fff; border-radius: 10px;
