@@ -14,6 +14,7 @@ ${menuTheme}
 .icon svg { width: 100%; height: 100%; display: block; }
 .back { border: 0; background: none; color: var(--rv-text); cursor: pointer; padding: 8px 6px; border-radius: 6px; font: 500 14px/20px var(--rv-font); }
 .panel-body { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; padding: 0 6px max(6px, env(safe-area-inset-bottom)); }
+/* The browser's own scrollbar, dark when the device is (color-scheme in the theme), like the app's. */
 .tabs { display: flex; gap: 4px; padding: 6px 0; margin-bottom: 6px; border-bottom: 1px solid var(--rv-border); }
 .tab { display: flex; align-items: baseline; gap: 6px; border: 0; border-radius: 6px; padding: 6px 10px; background: none;
   color: var(--rv-muted); cursor: pointer; font: 500 14px/20px var(--rv-font); }
