@@ -47,3 +47,11 @@ export type InboxApp = {
 };
 
 export type InboxData = { apps: InboxApp[]; notes: NoteSummary[] };
+
+/** What the button in the app's pages shows. */
+export type BadgeData = {
+  /** Open notes made since the dev server last started. */
+  session: number;
+  /** Every open note, to notice a change of status or a new reply. */
+  notes: { id: string; status: string; replies: number }[];
+};

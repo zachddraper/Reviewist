@@ -325,18 +325,66 @@ test("the button stays by the screen's edge when the Next.js badge widens into a
         '<div data-issues style="display:none;width:87px;height:32px"></div></div>';
       document.body.append(portal);
     }`);
-    // The badge's end by the screen's edge: 20 px from the right, 36 px tall.
+    // The badge's end by the screen's edge: 20 px from the right, 36 px tall. Notes saved by the
+    // tests above make the button a pill, which also keeps its end by the edge.
     const byEdge = async () =>
       waitFor(async () => {
         const b = await overlay(page).locator("button.button").boundingBox();
         assert.ok(b);
-        assert.ok(Math.abs(b.x + b.width / 2 - (1200 - 20 - 18)) < 1, `button centre ${b.x + b.width / 2}`);
+        assert.ok(Math.abs(b.x + b.width - (1200 - 20)) < 1, `button's right end ${b.x + b.width}`);
+        assert.equal(b.height, 36);
         assert.ok(Math.abs(b.y - (20 + 36 + 9)) < 1, `button top ${b.y}, 9 px below the badge`);
       }, 3000);
     await byEdge();
     // The pill grows to the left, away from the screen's edge; the button stays where it was.
     await page.evaluate(`document.querySelector("nextjs-portal").shadowRoot.querySelector("[data-issues]").style.display = "block"`);
     await byEdge();
+  } finally {
+    await page.close();
+  }
+});
+
+test("the badge: R at rest, a pill counting this session's notes, a check while marking, a dot when a note changes", async () => {
+  const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  try {
+    await page.goto(url);
+    const o = overlay(page);
+    const button = o.locator("button.button");
+    const shown = async () => Number(/(\d+) notes?/.exec((await o.locator("button.button .label").textContent({ timeout: 100 }).catch(() => "")) ?? "")?.[1] ?? 0);
+    await o.locator("button.button .glyph", { hasText: "R" }).waitFor();
+    const before = await shown();
+
+    // Marking: amber with a check, and pressing the check stops it.
+    await button.click();
+    await waitFor(async () => assert.ok(await button.evaluate((b) => b.classList.contains("active"))), 3000);
+    assert.equal(await o.locator("button.button .glyph svg").count(), 1);
+    await button.click();
+    await waitFor(async () => assert.equal(await page.evaluate("window.__reviewist?.state()"), "idle"), 3000);
+    assert.equal(await o.locator("button.button .glyph").textContent(), "R");
+
+    // A new note adds to the pill.
+    await button.click();
+    const go = await page.locator("#go").boundingBox();
+    assert.ok(go);
+    await page.mouse.click(go.x + 5, go.y + 5);
+    const id = await save(page, "Counted on the badge");
+    await waitFor(async () => assert.equal(await shown(), before + 1), 3000);
+    assert.equal(await o.locator(".dot").count(), 0, "a new note isn't a change");
+
+    // An agent marks it Ready to check: a dot, until the notes list is opened.
+    fs.writeFileSync(noteFile(id), readNote(id).replace(/^status: New$/m, "status: Ready to check"));
+    await waitFor(async () => assert.equal(await o.locator(".dot").count(), 1), 10_000);
+    await button.click();
+    await o.locator(".notes-button").click();
+    await waitFor(async () => assert.equal(await o.locator(".dot").count(), 0), 3000);
+    await page.keyboard.press("Escape");
+    await page.reload();
+    await o.locator("button.button .glyph").waitFor();
+    await page.waitForTimeout(500);
+    assert.equal(await o.locator(".dot").count(), 0, "seen stays seen");
+    assert.deepEqual(errors, []);
   } finally {
     await page.close();
   }

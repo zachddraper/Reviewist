@@ -5,7 +5,7 @@ import type { Database } from "../core/db/index.ts";
 import { freePort, joinArgs, runDevServer, stopDevServer } from "../core/dev-server.ts";
 import { devUpdater } from "../core/dev-update/index.ts";
 import { type Gateway, type GatewayOptions, startGateway } from "../core/gateway/index.ts";
-import { appNoteRoutes, type Inbox, startInbox } from "../modules/inbox/index.ts";
+import { appNoteRoutes, type Inbox, lastNoteNumber, startInbox } from "../modules/inbox/index.ts";
 import { bundleVersion, noteRoutes, overlayScript, type UpdateNotice } from "../modules/overlay/index.ts";
 import { getSetting } from "../modules/settings/index.ts";
 import { appFor, profileFor, recordPort } from "../modules/setup/index.ts";
@@ -45,7 +45,9 @@ export async function dev(db: Database, args: string[], portOption: number | und
     },
   });
   // The app's pages see and change this app's open notes only (the plan's access limits).
-  const appNotes = appNoteRoutes({ abbreviation: app.abbreviation, projectDir: app.projectDir });
+  // The button counts notes made since the dev server last started, so a restart resets it.
+  let sessionAfter = lastNoteNumber(app.projectDir);
+  const appNotes = appNoteRoutes({ abbreviation: app.abbreviation, projectDir: app.projectDir }, { sessionAfter: () => sessionAfter });
   const routes: GatewayOptions["routes"] = async (req, res, path) => (await receive(req, res, path)) || appNotes(req, res, path);
   // Dev auto-update (decision 0006) keeps the Reviewist checkout this runs from up to date.
   const updater = devUpdater({ root: fileURLToPath(new URL("../..", import.meta.url)), log: say });
@@ -106,6 +108,7 @@ export async function dev(db: Database, args: string[], portOption: number | und
     rl?.on("line", () => {
       if (child.exitCode === null && child.signalCode === null) return;
       say("Starting the dev server again.");
+      sessionAfter = lastNoteNumber(app.projectDir);
       child = runDevServer(launch.command, launch.env, cwd);
       watch();
     });

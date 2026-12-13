@@ -5,11 +5,11 @@
  */
 import { type Box, describeDevice, htmlOf, inspect, inspectArea, type PageCapture, screenshot, selectorOf } from "../../capture/client.ts";
 import { dropClosing, gap, grow, placePopover, shrink } from "../../../core/client/popover.ts";
-import { notesUi } from "../../inbox/client.ts";
+import { type BadgeState, notesUi } from "../../inbox/client.ts";
 import { clientProfiles } from "../../setup/client.ts";
 import { configGlobal, notesPath, type OverlayConfig, requestHeader, type UpdateNotice } from "../config.ts";
 import { drop, keep, newClientId, type Outgoing, waiting } from "./outbox.ts";
-import { closeIcon, markIcon, styles } from "./styles.ts";
+import { checkIcon, closeIcon, styles } from "./styles.ts";
 
 declare global {
   interface Window {
@@ -105,15 +105,35 @@ function boot(): void {
   let hint: HTMLElement | undefined;
   let sheet: ReturnType<typeof makeSheet> | undefined;
   let markEl: HTMLElement | undefined;
+  /** What the badge last showed; cleared to place the button again on the next frame. */
+  let placedFor = "";
   window.__reviewist = { version: 1, state: () => state, reload: () => reloadOverlay() };
 
   // ---- Button ---------------------------------------------------------------------------------
+  // A badge like the framework's: an R at rest, a pill with the notes made since the dev server
+  // started, amber with a check while marking (pressing it stops), and a dot when a note changed.
   const count = el("span", "count");
+  let badge: BadgeState = { session: 0, changed: false };
   const renderButton = () => {
-    button.innerHTML = state === "idle" ? markIcon : closeIcon;
-    button.classList.toggle("active", state !== "idle");
-    button.setAttribute("aria-label", state === "idle" ? "Reviewist: mark a problem" : "Reviewist: stop marking");
+    const on = state !== "idle";
+    const n = badge.session;
+    const glyph = el("span", "glyph");
+    if (on) glyph.innerHTML = checkIcon;
+    else glyph.textContent = "R";
+    button.replaceChildren(glyph);
+    if (n) {
+      const label = el("span", "label");
+      label.textContent = `${n} note${n === 1 ? "" : "s"}`;
+      button.append(label);
+    }
+    const pill = n > 0;
+    if (button.classList.contains("pill") !== pill) placedFor = "";
+    button.classList.toggle("pill", pill);
+    button.classList.toggle("active", on);
     if (count.textContent) button.append(count);
+    else if (badge.changed) button.append(el("span", "dot"));
+    const about = [n ? `${n} note${n === 1 ? "" : "s"} this session` : "", badge.changed ? "a note changed" : ""].filter(Boolean).join(", ");
+    button.setAttribute("aria-label", `Reviewist: ${on ? "stop marking" : "mark a problem"}${about ? ` (${about})` : ""}`);
   };
   renderButton();
   button.addEventListener("click", (e) => {
@@ -145,12 +165,24 @@ function boot(): void {
         top = badge.top + badge.height / 2 - size / 2;
         left = leftSide ? whole.right + gap : whole.left - gap - size;
       }
-      s.bottom = s.right = "";
-      s.width = s.height = `${size}px`;
+      // As a pill it grows away from the screen's edge, like the badge's own "1 Issue".
+      const pill = button.classList.contains("pill");
+      s.bottom = "";
+      s.height = s.minWidth = `${size}px`;
+      s.width = pill ? "auto" : `${size}px`;
+      s.fontSize = `${Math.round(size * 0.42)}px`;
       s.top = `${Math.max(gap, Math.min(window.innerHeight - size - gap, top))}px`;
-      s.left = `${Math.max(gap, Math.min(window.innerWidth - size - gap, left))}px`;
+      left = Math.max(gap, Math.min(window.innerWidth - size - gap, left));
+      if (pill && !leftSide) {
+        s.left = "";
+        s.right = `${window.innerWidth - left - size}px`;
+      } else {
+        s.right = "";
+        s.left = `${left}px`;
+      }
     } else {
-      s.top = s.left = s.width = s.height = "";
+      s.top = s.left = s.height = s.minWidth = s.fontSize = "";
+      s.width = button.classList.contains("pill") ? "auto" : "";
       s.right = "max(16px, env(safe-area-inset-right))";
       s.bottom = "max(16px, env(safe-area-inset-bottom))";
     }
@@ -262,6 +294,7 @@ function boot(): void {
       showBanner(s.devServer === "down" ? "The app's dev server has stopped. You can still save notes." : undefined);
       showUpdate(s.update);
       void flush();
+      void notes.badge();
     } catch {
       showBanner("Reviewist can't be reached. Notes you save wait on this device.");
     }
@@ -297,9 +330,9 @@ function boot(): void {
   const updateCount = async () => {
     const n = (await waiting()).length;
     count.textContent = n ? String(n) : "";
-    if (n) button.append(count);
-    else count.remove();
     button.title = n ? `${n} note${n === 1 ? "" : "s"} waiting to be sent` : "";
+    renderButton();
+    void notes.badge();
   };
 
   type Sent = { ok: true; id: string } | { ok: false; retry: boolean; error: string };
@@ -354,7 +387,16 @@ function boot(): void {
   }
 
   // ---- Notes: this app's open notes, and Show me (inbox module) ---------------------------------
-  const notes = notesUi(root, { appName: config.appName || config.app, toast });
+  const notes = notesUi(root, {
+    app: config.app,
+    appName: config.appName || config.app,
+    toast,
+    onBadge: (b) => {
+      if (b.session === badge.session && b.changed === badge.changed) return;
+      badge = b;
+      renderButton();
+    },
+  });
   // The notes list and the note sheet open on Reviewist's button the way Next.js's menu opens on
   // its badge: the same gap, lined up with the button's outer edge.
   const openNotes = () => {
@@ -872,7 +914,6 @@ function boot(): void {
   place();
   // Follow the badge frame by frame, so the button keeps up while it's dragged and moves as soon
   // as its menu opens or closes. Only a change places it again. Browsers pause this in a hidden tab.
-  let placedFor = "";
   const track = () => {
     if (signal.aborted) return;
     const r = (e: Element | null | undefined) => {

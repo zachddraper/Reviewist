@@ -49,6 +49,10 @@ search by note ID (`FB-42`), set a status, reply, close, reopen, Show me, and cl
 archive. "May be outdated" marks a note whose file changed since its commit. The port is the
 `inbox.port` setting; never share it, for example with Tailscale.
 
+Reviewist's button is the R badge. It becomes a pill counting the notes made since the dev server
+started, turns amber with a check while marking (press the check to stop), and shows a dot when
+a note changes, such as an agent marking it Ready to check.
+
 Inside the app, on any device: tap the button, then **Notes**. This lists the app's open notes,
 with Reply, Show me, Close note, and Reopen for a note that is Ready to check or Won't do.
 Show me opens the note's page with its mark on it, beside the original screenshot.

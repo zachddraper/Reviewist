@@ -12,14 +12,19 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .hint { position: fixed; left: 50%; top: max(12px, env(safe-area-inset-top)); transform: translateX(-50%);
   max-width: calc(100vw - 24px); background: #1d1d22; color: #fff; padding: 8px 14px; border-radius: 999px;
   box-shadow: 0 4px 16px rgba(0,0,0,.25); pointer-events: none; text-align: center; }
-.button { position: fixed; width: 44px; height: 44px; border-radius: 50%; border: 0; padding: 0; cursor: pointer;
-  background: #1d1d22; color: #fff; box-shadow: 0 4px 14px rgba(0,0,0,.3); display: grid; place-items: center;
+.button { position: fixed; width: 44px; height: 44px; min-width: 44px; border-radius: 999px; border: 0; padding: 0; cursor: pointer;
+  background: #0a0a0a; color: #fff; box-shadow: inset 0 0 0 1.5px #f5a524, 0 4px 14px rgba(0,0,0,.28);
+  display: flex; align-items: center; justify-content: center; font-size: 18px;
   -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
-.button svg { width: 50%; height: 50%; display: block; }
-.button.active { background: #e5484d; }
+.button .glyph { flex: none; width: 1.9em; display: grid; place-items: center; font: 700 1em/1 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.button .glyph svg { width: 1.1em; height: 1.1em; display: block; }
+.button.pill { padding-right: 14px; }
+.button .label { font: 600 13px/1 system-ui, -apple-system, "Segoe UI", sans-serif; white-space: nowrap; margin-left: -4px; }
+.button.active { background: #f5a524; color: #1d1d22; box-shadow: 0 4px 14px rgba(0,0,0,.28); }
 .button:focus-visible { outline: 3px solid #8ab4ff; outline-offset: 2px; }
+.dot { position: absolute; top: 0; right: 0; width: 11px; height: 11px; border-radius: 50%; background: #e5484d; border: 2px solid #fff; }
 .count { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; border-radius: 9px; padding: 0 5px;
-  background: #f5a524; color: #1d1d22; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+  background: #e5484d; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
 .stack { position: fixed; display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
   max-width: min(320px, calc(100vw - 24px)); }
 .stack.left { align-items: flex-start; }
@@ -74,7 +79,7 @@ textarea:focus { outline: 2px solid #8ab4ff; border-color: transparent; }
 }
 `;
 
-export const markIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-  stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>`;
+export const checkIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"
+  stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
 export const closeIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
   aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>`;

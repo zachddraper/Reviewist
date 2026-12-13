@@ -1,6 +1,6 @@
 /** The page's calls to this app's notes, through the gateway on the app's own address. */
 import { appApi, requestHeader } from "../paths.ts";
-import type { NoteSummary, NoteView } from "../types.ts";
+import type { BadgeData, NoteSummary, NoteView } from "../types.ts";
 
 async function call<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const headers: Record<string, string> = { [requestHeader]: "1" };
@@ -25,6 +25,7 @@ const at = (id: string) => `notes/${encodeURIComponent(id)}`;
 
 export const api = {
   list: () => call<NoteSummary[]>("notes"),
+  badge: () => call<BadgeData>("badge"),
   get: (id: string) => call<NoteView>(at(id)),
   reply: (id: string, text: string) => call<NoteView>(`${at(id)}/reply`, { method: "POST", body: { text } }),
   reopen: (id: string, text: string) => call<NoteView>(`${at(id)}/reopen`, { method: "POST", body: { text } }),

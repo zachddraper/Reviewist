@@ -10,7 +10,7 @@ import { after, before, test } from "node:test";
 import { openDatabase } from "../../core/db/index.ts";
 import { type Gateway, startGateway } from "../../core/gateway/index.ts";
 import { closeNote, createNote, ensureNotesFolder, findNote, isUnreadable, type Note, setStatus } from "../notes/index.ts";
-import { appNoteRoutes, type Inbox, markedFile, samePagePath, startInbox } from "./index.ts";
+import { appNoteRoutes, badgeData, type Inbox, lastNoteNumber, markedFile, samePagePath, startInbox } from "./index.ts";
 
 type Answer = { status: number; body: string; json: () => Record<string, unknown> & { error?: string } };
 
@@ -246,4 +246,27 @@ test("May be outdated: the marked file changed since the note's commit", async (
   await new Promise((r) => setTimeout(r, 5100)); // past the short cache
   assert.equal(await outdated(), true);
   assert.equal(read(repo, n.id).status, "New", "the label never changes the status");
+});
+
+test("the button counts open notes since the dev server started, and sees changes", async () => {
+  const p = project("BD");
+  const old = p.add("Before the restart");
+  const after = lastNoteNumber(p.dir);
+  assert.equal(after, 1);
+  const a = p.add("This session");
+  const b = p.add("Closed this session");
+  closeNote(p.dir, b.id);
+  const scope = { abbreviation: "BD", projectDir: p.dir };
+  const first = badgeData(scope, after);
+  assert.equal(first.session, 1, "only open notes made since the start count");
+  assert.deepEqual(first.notes.map((n) => n.id).sort(), [old.id, a.id].sort());
+  assert.equal(lastNoteNumber(p.dir), 3, "closed notes still use their number");
+  setStatus(p.dir, a.id, "Ready to check");
+  assert.equal(badgeData(scope, after).notes.find((n) => n.id === a.id)?.status, "Ready to check");
+  assert.equal(badgeData(scope, lastNoteNumber(p.dir)).session, 0, "a restart resets the count");
+
+  assert.equal((await request(gw.port, `${api}badge`)).status, 403);
+  const r = await request(gw.port, `${api}badge`, { headers: ours });
+  assert.equal(r.status, 200);
+  assert.ok((r.json() as unknown as { notes: { id: string }[] }).notes.every((n) => n.id.startsWith("FB-")));
 });
