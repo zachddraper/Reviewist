@@ -1,14 +1,19 @@
 // Bundles the overlay's browser code into one script that the gateway adds to every page.
 // Run by `npm run build`; writes dist/modules/overlay/overlay.client.js.
+// A running gateway serves the new bundle on the next page load (decision 0005), so the file
+// is swapped in whole: written next to it first, then renamed over it.
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
 const root = path.resolve(fileURLToPath(import.meta.url), "../..");
+const outfile = path.join(root, "dist/modules/overlay/overlay.client.js");
 
-await build({
+const result = await build({
   entryPoints: [path.join(root, "src/modules/overlay/client/main.ts")],
-  outfile: path.join(root, "dist/modules/overlay/overlay.client.js"),
+  outfile,
+  write: false,
   bundle: true,
   format: "iife",
   platform: "browser",
@@ -18,3 +23,27 @@ await build({
   legalComments: "eof",
   logLevel: "warning",
 });
+
+fs.mkdirSync(path.dirname(outfile), { recursive: true });
+for (const file of result.outputFiles) {
+  const temp = `${file.path}.${process.pid}.tmp`;
+  fs.writeFileSync(temp, file.contents);
+  await replace(temp, file.path);
+}
+
+/** Renames over the old file. On Windows a reader holding it open can briefly block that. */
+async function replace(from: string, to: string): Promise<void> {
+  for (let tries = 0; ; tries++) {
+    try {
+      fs.renameSync(from, to);
+      return;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (tries >= 20 || (code !== "EPERM" && code !== "EBUSY" && code !== "EACCES")) {
+        fs.rmSync(from, { force: true });
+        throw err;
+      }
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  }
+}
