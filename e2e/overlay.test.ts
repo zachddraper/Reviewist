@@ -1,0 +1,220 @@
+// Full flow from the plan's step 3: mark and save a note on desktop and on a phone-sized
+// touch screen, through the real gateway and overlay. Runs the built CLI: npm run test:e2e.
+import assert from "node:assert/strict";
+import type { ChildProcess } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { after, before, test } from "node:test";
+import { type Browser, chromium, devices, type Page } from "playwright";
+import { type SampleApp, sampleApp, waitFor } from "./helpers.ts";
+
+let app: SampleApp;
+let dev: ChildProcess | undefined;
+let browser: Browser;
+let url: string;
+
+before(async () => {
+  app = await sampleApp();
+  app.reviewist("connect", "--abbreviation", "PA", "--yes");
+  dev = await app.start();
+  url = `http://127.0.0.1:${app.port}/`;
+  // Keep any proxy set for this machine out of the way of a local address.
+  browser = await chromium.launch({ args: ["--proxy-server=direct://", "--proxy-bypass-list=*"] });
+});
+
+after(async () => {
+  await browser?.close();
+  dev?.kill("SIGTERM");
+});
+
+const overlay = (page: Page) => page.locator("reviewist-overlay");
+const noteFile = (id: string) => path.join(app.dir, "reviewist", id, "NOTE.md");
+const readNote = (id: string) => fs.readFileSync(noteFile(id), "utf8");
+
+async function save(page: Page, text: string, tag?: string): Promise<string> {
+  const o = overlay(page);
+  await o.locator("textarea").fill(text);
+  if (tag) await o.locator(".tags button", { hasText: tag }).click();
+  await o.locator(".save").click();
+  const toast = await o.locator(".toast").textContent();
+  const id = /Saved as (PA-\d{6})/.exec(toast ?? "")?.[1];
+  assert.ok(id, `toast: ${toast}`);
+  return id;
+}
+
+test("desktop: click an item, write a note, and it lands in the project with what was captured", async () => {
+  const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(url);
+  const o = overlay(page);
+  await o.locator("button.button").click();
+
+  // Mark mode pauses the app: its button isn't pressed.
+  const go = await page.locator("#go").boundingBox();
+  assert.ok(go);
+  await page.mouse.click(go.x + 5, go.y + 5);
+  assert.equal(await page.locator("#clicks").textContent(), "Clicks: 0");
+  await o.locator(".cancel").click();
+
+  await o.locator("button.button").click();
+  const h1 = await page.locator("#title").boundingBox();
+  assert.ok(h1);
+  await page.mouse.click(h1.x + 5, h1.y + 5);
+  // Without components, the item itself is outlined.
+  const mark = await o.locator(".mark").boundingBox();
+  assert.ok(mark && Math.abs(mark.x - (h1.x - 3)) < 2 && Math.abs(mark.width - (h1.width + 6)) < 2, JSON.stringify({ mark, h1 }));
+  const id = await save(page, "Title is too big\nIt wraps on small screens.", "Wording");
+
+  const raw = readNote(id);
+  assert.match(raw, /^description: Title is too big$/m);
+  assert.match(raw, /^tags: \[Wording\]$/m);
+  assert.match(raw, /^page: \/$/m);
+  assert.match(raw, /^device: Linux|Windows|Mac/m);
+  assert.match(raw, /^ {2}kind: item$/m);
+  assert.match(raw, /^ {2}selector: "?#title"?$/m);
+  assert.match(raw, /```html\n<h1 id="title">Plain app<\/h1>\n```/);
+  assert.match(raw, /!\[Screenshot\]\(screenshot.jpg\)/);
+  const jpeg = fs.readFileSync(path.join(app.dir, "reviewist", id, "screenshot.jpg"));
+  assert.deepEqual([...jpeg.subarray(0, 3)], [0xff, 0xd8, 0xff]);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test("desktop: drag a box; the saved HTML leaves out password fields", async () => {
+  const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+  await page.goto(url);
+  const o = overlay(page);
+  await o.locator("button.button").click();
+  const form = await page.locator("#sign-in").boundingBox();
+  assert.ok(form);
+  await page.mouse.move(form.x + 2, form.y + 2);
+  await page.mouse.down();
+  await page.mouse.move(form.x + 120, form.y + form.height - 2, { steps: 5 });
+  await page.mouse.up();
+  const id = await save(page, "Sign-in fields are cramped");
+  const raw = readNote(id);
+  assert.match(raw, /^ {2}kind: box$/m);
+  assert.match(raw, /name="user"/);
+  assert.doesNotMatch(raw, /password|secret/);
+  await page.close();
+});
+
+test("desktop: right-click opens Reviewist's menu, Escape closes it, Shift+right-click doesn't", async () => {
+  const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+  await page.goto(url);
+  const o = overlay(page);
+  await page.locator("#link").click({ button: "right" });
+  assert.deepEqual(await o.locator(".menu button").allTextContents(), ["Feedback", "Copy", "Open link in new tab"]);
+  await page.keyboard.press("Escape");
+  assert.equal(await o.locator(".menu").count(), 0);
+  await page.locator("#link").click({ button: "right", modifiers: ["Shift"] });
+  assert.equal(await o.locator(".menu").count(), 0);
+  await page.keyboard.press("Escape");
+
+  await page.locator("h2").first().click({ button: "right" });
+  await o.locator(".menu button", { hasText: "Feedback" }).click();
+  assert.equal(await o.locator(".sheet").count(), 1);
+  await page.keyboard.press("Escape");
+  assert.equal(await page.evaluate<string>("window.__reviewist?.state()"), "idle");
+  await page.close();
+});
+
+test("a note that can't be sent waits on the device and is sent later", async () => {
+  const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+  await page.goto(url);
+  const o = overlay(page);
+  await page.route("**/__reviewist/api/notes", (r) => r.abort());
+  await o.locator("button.button").click();
+  const p = await page.locator("#clicks").boundingBox();
+  assert.ok(p);
+  await page.mouse.click(p.x + 5, p.y + 5);
+  await o.locator("textarea").fill("Saved while the PC was away");
+  await o.locator(".save").click();
+  assert.match((await o.locator(".toast").textContent()) ?? "", /Kept on this device/);
+  assert.equal(await o.locator(".count").textContent(), "1");
+
+  // It survives a reload, then goes out once Reviewist answers again.
+  await page.reload();
+  assert.equal(await o.locator(".count").textContent(), "1");
+  await page.unroute("**/__reviewist/api/notes");
+  await page.evaluate("window.dispatchEvent(new Event('online'))");
+  const toast = await waitFor(async () => {
+    const t = (await o.locator(".toast").textContent()) ?? "";
+    if (!t.startsWith("Sent")) throw new Error(t);
+    return t;
+  });
+  const id = /PA-\d{6}/.exec(toast)?.[0] as string;
+  assert.match(readNote(id), /Saved while the PC was away/);
+  assert.equal(await o.locator(".count").count(), 0);
+  await page.close();
+});
+
+test("the button puts itself back, and says when the dev server has stopped", async () => {
+  const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+  await page.goto(url);
+  await page.evaluate("document.querySelector('reviewist-overlay')?.remove()");
+  await waitFor(async () => assert.equal(await overlay(page).locator("button.button").count(), 1), 3000);
+  await page.route("**/__reviewist/status", (r) => r.fulfill({ json: { devServer: "down" } }));
+  await page.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
+  assert.match((await overlay(page).locator(".banner").textContent()) ?? "", /dev server has stopped/);
+  await page.close();
+});
+
+test("phone: tap, hold then drag, scroll in mark mode, and long-press", async () => {
+  const context = await browser.newContext({ ...devices["iPhone 13"] });
+  const page = await context.newPage();
+  await page.goto(url);
+  const cdp = await context.newCDPSession(page);
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", x = 0, y = 0) =>
+    cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+  const hold = (ms: number) => page.waitForTimeout(ms);
+  const o = overlay(page);
+  const state = () => page.evaluate<string>("window.__reviewist?.state()");
+
+  // Long-press outside mark mode opens the sheet on that item.
+  const h2 = await page.locator("h2").first().boundingBox();
+  assert.ok(h2);
+  await touch("touchStart", h2.x + 10, h2.y + 5);
+  await hold(600);
+  await touch("touchEnd");
+  assert.equal(await state(), "composing");
+  await o.locator(".cancel").tap();
+
+  // A plain drag in mark mode scrolls the page.
+  await o.locator("button.button").tap();
+  const before = await page.evaluate<number>("scrollY");
+  await touch("touchStart", 200, 500);
+  for (let i = 1; i <= 8; i++) await touch("touchMove", 200, 500 - i * 30);
+  await touch("touchEnd");
+  await waitFor(async () => assert.ok((await page.evaluate<number>("scrollY")) > before));
+  assert.equal(await state(), "marking");
+
+  // Hold, then drag, boxes an area.
+  const cards = page.locator("section.card");
+  const a = await cards.nth(2).boundingBox();
+  const b = await cards.nth(3).boundingBox();
+  assert.ok(a && b);
+  await touch("touchStart", a.x + 10, a.y + 10);
+  await hold(600);
+  for (let i = 1; i <= 5; i++) await touch("touchMove", a.x + 10 + i * 30, a.y + 10 + (i * (b.y + 20 - a.y)) / 5);
+  await touch("touchEnd");
+  assert.equal(await state(), "composing");
+  const id = await save(page, "These two cards are too close", "Idea");
+  const raw = readNote(id);
+  assert.match(raw, /^ {2}kind: box$/m);
+  assert.match(raw, /^device: .*390x\d+ at 3x$/m);
+  assert.match(raw, /^ {2}viewport: 390x\d+$/m);
+
+  // A tap picks one item.
+  await o.locator("button.button").tap();
+  const p = await page.locator("#title").boundingBox();
+  assert.ok(p);
+  await page.locator("#title").scrollIntoViewIfNeeded();
+  const q = await page.locator("#title").boundingBox();
+  assert.ok(q);
+  await touch("touchStart", q.x + 5, q.y + 5);
+  await touch("touchEnd");
+  assert.equal(await o.locator(".where").textContent(), "<h1>");
+  await context.close();
+});

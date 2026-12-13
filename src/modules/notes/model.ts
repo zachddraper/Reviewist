@@ -13,6 +13,19 @@ export type Reply = {
   text: string;
 };
 
+/** Where a note was marked on the page, in page pixels, so it can be shown again. */
+export type Mark = {
+  kind: "item" | "box";
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** The window's size when it was marked, such as 390x844. */
+  viewport: string;
+  /** A CSS selector for the marked item. */
+  selector?: string;
+};
+
 export type NoteFields = {
   /** Short description; the note's title. */
   title: string;
@@ -20,10 +33,17 @@ export type NoteFields = {
   page?: string;
   appVersion?: string;
   commit?: string;
+  /** Device, browser and window size, such as "iPhone, Safari 27.2, 390x844". */
+  device?: string;
+  mark?: Mark;
   /** What the person wrote. */
   text: string;
   codeLocation?: string;
   snippet?: string;
+  /** Language of the snippet, such as tsx, for its code fence. */
+  snippetLanguage?: string;
+  /** The marked item's HTML, trimmed and without password fields. */
+  html?: string;
   /** File name inside the note's folder. */
   screenshot?: string;
 };

@@ -6,6 +6,11 @@ export default tseslint.config(
   { ignores: ["dist/", "examples/", "node_modules/"] },
   js.configs.recommended,
   { languageOptions: { globals: globals.node } },
+  {
+    // Code that runs in the page.
+    files: ["src/**/client/**/*.ts", "src/**/client.ts"],
+    languageOptions: { globals: globals.browser },
+  },
   ...tseslint.configs.recommended,
   {
     files: ["src/**/*.ts", "e2e/**/*.ts"],
@@ -27,7 +32,35 @@ export default tseslint.config(
     rules: {
       "no-restricted-imports": [
         "error",
-        { patterns: [{ regex: "^\\.\\./(?!\\.\\.)[^/]+/(?!index\\.ts$)", message: "Import another module only from its index.ts." }] },
+        {
+          patterns: [
+            {
+              regex: "^\\.\\./(?!\\.\\.)[^/]+/(?!(index|client)\\.ts$)",
+              message: "Import another module only from its index.ts, or client.ts in the browser.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Browser code one folder down in a module, such as overlay/client/, reaches other modules the same way.
+    files: ["src/modules/*/client/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: "^\\.\\./(?!\\.\\.)[^/]+/(?!(index|client)\\.ts$)",
+              message: "Import another module only from its index.ts, or client.ts in the browser.",
+            },
+            {
+              regex: "^\\.\\./\\.\\./(?!\\.\\.)[^/]+/(?!(index|client)\\.ts$)",
+              message: "Import another module only from its index.ts, or client.ts in the browser.",
+            },
+          ],
+        },
       ],
     },
   },

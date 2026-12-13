@@ -3,7 +3,7 @@ import http from "node:http";
 import type net from "node:net";
 import { after, before, test } from "node:test";
 import zlib from "node:zlib";
-import { type Gateway, insertionPoint, overlayTag, startGateway } from "./index.ts";
+import { type Gateway, insertionPoint, overlayTag, requestHeader, startGateway } from "./index.ts";
 
 let dev: http.Server;
 let devPort: number;
@@ -43,6 +43,12 @@ before(async () => {
     target: { port: devPort },
     devRequestPaths: ["/_next", "/__nextjs"],
     overlayScript: () => "window.__rv = 1;",
+    routes: async (req, res, path) => {
+      if (path !== "/__reviewist/api/echo") return false;
+      res.writeHead(200, { "content-type": "text/plain" });
+      res.end(`got ${req.method}`);
+      return true;
+    },
   });
 });
 
@@ -133,6 +139,35 @@ test("serves the overlay script and keeps other reserved paths from the app", as
   assert.equal(js.body, "window.__rv = 1;");
   assert.equal((await get("/__reviewist/anything")).status, 404);
   assert.equal(JSON.parse((await get("/__reviewist/status")).body).devServer, "up");
+});
+
+function send(path: string, headers: Record<string, string>) {
+  return new Promise<{ status: number; body: string }>((resolve, reject) => {
+    const req = http.request({ host: "127.0.0.1", port: gw.port, path, method: "POST", headers }, (res) => {
+      let body = "";
+      res.on("data", (c) => (body += c));
+      res.on("end", () => resolve({ status: res.statusCode ?? 0, body }));
+    });
+    req.on("error", reject);
+    req.end("{}");
+  });
+}
+
+test("its own routes take changes only from a page on the same address", async () => {
+  const host = `127.0.0.1:${gw.port}`;
+  assert.deepEqual(await send("/__reviewist/api/echo", { [requestHeader]: "1", origin: `http://${host}` }), { status: 200, body: "got POST" });
+  assert.equal((await send("/__reviewist/api/echo", { [requestHeader]: "1" })).status, 200);
+  assert.equal((await send("/__reviewist/api/echo", { origin: `http://${host}` })).status, 403, "without the header");
+  assert.equal((await send("/__reviewist/api/echo", { [requestHeader]: "1", origin: "http://evil.example" })).status, 403);
+  assert.equal((await send("/__reviewist/api/other", { [requestHeader]: "1" })).status, 404);
+});
+
+test("reads files from the dev server for source maps", async () => {
+  const r = await gw.fetchDev("/data");
+  assert.equal(r.status, 200);
+  assert.equal(JSON.parse(r.body.toString()).host, `localhost:${devPort}`);
+  await assert.rejects(gw.fetchDev("/__reviewist/status"));
+  await assert.rejects(gw.fetchDev("http://elsewhere/"));
 });
 
 test("shows its own page, with the overlay, when the dev server is down", async () => {
