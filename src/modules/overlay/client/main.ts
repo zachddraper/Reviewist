@@ -9,7 +9,7 @@ import { type BadgeState, notesUi } from "../../inbox/client.ts";
 import { clientProfiles } from "../../setup/client.ts";
 import { configGlobal, notesPath, type OverlayConfig, requestHeader, type UpdateNotice } from "../config.ts";
 import { drop, keep, newClientId, type Outgoing, waiting } from "./outbox.ts";
-import { checkIcon, closeIcon, styles } from "./styles.ts";
+import { checkIcon, closeIcon, rIcon, styles } from "./styles.ts";
 
 declare global {
   interface Window {
@@ -118,8 +118,8 @@ function boot(): void {
     const on = state !== "idle";
     const n = badge.session;
     const glyph = el("span", "glyph");
-    if (on) glyph.innerHTML = checkIcon;
-    else glyph.textContent = "R";
+    glyph.innerHTML = on ? checkIcon : rIcon;
+    glyph.dataset.glyph = on ? "check" : "R";
     button.replaceChildren(glyph);
     if (n) {
       const label = el("span", "label");
@@ -170,7 +170,6 @@ function boot(): void {
       s.bottom = "";
       s.height = s.minWidth = `${size}px`;
       s.width = pill ? "auto" : `${size}px`;
-      s.fontSize = `${Math.round(size * 0.42)}px`;
       s.top = `${Math.max(gap, Math.min(window.innerHeight - size - gap, top))}px`;
       left = Math.max(gap, Math.min(window.innerWidth - size - gap, left));
       if (pill && !leftSide) {
@@ -181,7 +180,7 @@ function boot(): void {
         s.left = `${left}px`;
       }
     } else {
-      s.top = s.left = s.height = s.minWidth = s.fontSize = "";
+      s.top = s.left = s.height = s.minWidth = "";
       s.width = button.classList.contains("pill") ? "auto" : "";
       s.right = "max(16px, env(safe-area-inset-right))";
       s.bottom = "max(16px, env(safe-area-inset-bottom))";

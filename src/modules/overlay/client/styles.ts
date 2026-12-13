@@ -12,17 +12,28 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .hint { position: fixed; left: 50%; top: max(12px, env(safe-area-inset-top)); transform: translateX(-50%);
   max-width: calc(100vw - 24px); background: #1d1d22; color: #fff; padding: 8px 14px; border-radius: 999px;
   box-shadow: 0 4px 16px rgba(0,0,0,.25); pointer-events: none; text-align: center; }
-.button { position: fixed; width: 44px; height: 44px; min-width: 44px; border-radius: 999px; border: 0; padding: 0; cursor: pointer;
-  background: #0a0a0a; color: #fff; box-shadow: inset 0 0 0 1.5px #f5a524, 0 4px 14px rgba(0,0,0,.28);
-  display: flex; align-items: center; justify-content: center; font-size: 18px;
+/* Styled as a sibling of the Next.js badge, measured from Next.js 16: the same size, glass
+   background, rings, shadow and 13 px label. Its amber inner ring, and amber fill while marking,
+   are the colours Next.js itself uses for its amber badge. */
+.button { position: fixed; width: 36px; height: 36px; min-width: 36px; border-radius: 9999px; border: 0; padding: 0; cursor: pointer;
+  background: rgba(0,0,0,.8); color: #fff; -webkit-backdrop-filter: blur(48px); backdrop-filter: blur(48px);
+  box-shadow: 0 0 0 1px #171717, inset 0 0 0 1px rgba(245,158,11,.9), 0 16px 32px -8px rgba(0,0,0,.24);
+  display: flex; align-items: center; user-select: none; -webkit-user-select: none;
+  transition: scale 150ms cubic-bezier(0.23,0.88,0.26,0.92), background 150ms ease;
   -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
-.button .glyph { flex: none; width: 1.9em; display: grid; place-items: center; font: 700 1em/1 system-ui, -apple-system, "Segoe UI", sans-serif; }
-.button .glyph svg { width: 1.1em; height: 1.1em; display: block; }
-.button.pill { padding-right: 14px; }
-.button .label { font: 600 13px/1 system-ui, -apple-system, "Segoe UI", sans-serif; white-space: nowrap; margin-left: -4px; }
-.button.active { background: #f5a524; color: #1d1d22; box-shadow: 0 4px 14px rgba(0,0,0,.28); }
-.button:focus-visible { outline: 3px solid #8ab4ff; outline-offset: 2px; }
-.dot { position: absolute; top: 0; right: 0; width: 11px; height: 11px; border-radius: 50%; background: #e5484d; border: 2px solid #fff; }
+.button:active { scale: .95; }
+.button .glyph { flex: none; width: calc(100% - 4px); max-width: 32px; aspect-ratio: 1; margin: 0 2px; border-radius: 9999px;
+  display: grid; place-items: center; transition: background 250ms cubic-bezier(0.23,0.88,0.26,0.92); }
+.button:hover .glyph { background: hsla(0,0%,100%,.13); }
+.button .glyph svg { width: 100%; height: 100%; display: block; }
+.button.pill .glyph { width: auto; height: calc(100% - 4px); }
+.button .label { display: flex; align-items: center; height: calc(100% - 4px); padding: 0 8px; margin-right: 2px; white-space: nowrap;
+  font: 500 13px/1 __nextjs-Geist, Geist, -apple-system, "Source Sans Pro", system-ui, sans-serif; color: #fff;
+  font-variant-numeric: tabular-nums; }
+.button.active { background: rgba(217,119,6,.95); }
+.button:focus-visible { outline: 2px solid #8ab4ff; outline-offset: 3px; }
+.dot { position: absolute; top: 2px; right: 0; width: 8px; height: 8px; border-radius: 50%; background: #fff;
+  box-shadow: 0 0 0 1px #171717; pointer-events: none; }
 .count { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; border-radius: 9px; padding: 0 5px;
   background: #e5484d; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
 .stack { position: fixed; display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
@@ -39,8 +50,11 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .notice .close { flex: none; width: 28px; height: 28px; border: 0; border-radius: 6px; padding: 6px; background: none;
   color: inherit; cursor: pointer; }
 .notice .close svg { width: 100%; height: 100%; display: block; }
-.notes-button { border: 0; border-radius: 999px; padding: 9px 16px; cursor: pointer; font-weight: 600; background: #1d1d22;
-  color: #fff; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
+.notes-button { height: 36px; border: 0; border-radius: 9999px; padding: 0 14px; cursor: pointer; color: #fff;
+  font: 500 13px/1 __nextjs-Geist, Geist, -apple-system, "Source Sans Pro", system-ui, sans-serif;
+  background: rgba(0,0,0,.8); -webkit-backdrop-filter: blur(48px); backdrop-filter: blur(48px);
+  box-shadow: 0 0 0 1px #171717, inset 0 0 0 1px hsla(0,0%,100%,.14), 0 16px 32px -8px rgba(0,0,0,.24); }
+.notes-button:hover { background: rgba(40,40,40,.85); }
 .toast { position: fixed; left: 50%; bottom: max(80px, calc(env(safe-area-inset-bottom) + 70px)); transform: translateX(-50%);
   background: #1d1d22; color: #fff; padding: 10px 16px; border-radius: 10px; box-shadow: 0 4px 16px rgba(0,0,0,.3);
   max-width: calc(100vw - 24px); }
@@ -79,7 +93,11 @@ textarea:focus { outline: 2px solid #8ab4ff; border-color: transparent; }
 }
 `;
 
-export const checkIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"
-  stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
+/** An R drawn like the Next.js mark's N: a 1.86 stroke, the same height, centred in 32 px. */
+export const rIcon = `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.86" stroke-linejoin="round"
+  aria-hidden="true"><path d="M12.6 21.8V10.2h4.2a3 3 0 0 1 0 6h-4.2"/><path d="M16.4 16.2l3.6 5.6"/></svg>`;
+/** The check shown while marking, the same stroke as the R. */
+export const checkIcon = `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.86" stroke-linecap="round"
+  stroke-linejoin="round" aria-hidden="true"><path d="M11 16.4l3.4 3.4 6.6-7.2"/></svg>`;
 export const closeIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
   aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>`;

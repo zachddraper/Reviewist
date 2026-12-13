@@ -353,16 +353,16 @@ test("the badge: R at rest, a pill counting this session's notes, a check while 
     const o = overlay(page);
     const button = o.locator("button.button");
     const shown = async () => Number(/(\d+) notes?/.exec((await o.locator("button.button .label").textContent({ timeout: 100 }).catch(() => "")) ?? "")?.[1] ?? 0);
-    await o.locator("button.button .glyph", { hasText: "R" }).waitFor();
+    await o.locator('button.button .glyph[data-glyph="R"]').waitFor();
     const before = await shown();
 
     // Marking: amber with a check, and pressing the check stops it.
     await button.click();
     await waitFor(async () => assert.ok(await button.evaluate((b) => b.classList.contains("active"))), 3000);
-    assert.equal(await o.locator("button.button .glyph svg").count(), 1);
+    assert.equal(await o.locator('button.button .glyph[data-glyph="check"]').count(), 1);
     await button.click();
     await waitFor(async () => assert.equal(await page.evaluate("window.__reviewist?.state()"), "idle"), 3000);
-    assert.equal(await o.locator("button.button .glyph").textContent(), "R");
+    assert.equal(await o.locator("button.button .glyph").getAttribute("data-glyph"), "R");
 
     // A new note adds to the pill.
     await button.click();
