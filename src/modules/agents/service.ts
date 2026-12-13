@@ -12,7 +12,7 @@ import { findNote, isUnreadable, NoteError, parseId, resolveRef } from "../notes
 import { getSetting } from "../settings/index.ts";
 import { type App, findAppByAbbreviation, listApps } from "../setup/index.ts";
 import { claudeChecks, claudeLog, claudeSessions, lastActivity, openInDesktop, sessionName, startClaude, stopClaude } from "./claude-code.ts";
-import { startCustom, tail } from "./custom.ts";
+import { exitOf, startCustom, tail } from "./custom.ts";
 import { buildPrompt, reviewistCommand } from "./prompt.ts";
 import { createRun, getRun, isEnded, listRuns, type Run, updateRun } from "./runs.ts";
 import { AgentError, defaultAgent, findAgent, listAgents } from "./store.ts";
@@ -102,13 +102,12 @@ export async function sendNotes(db: Database, refs: readonly string[], options: 
     const worktree = path.join(worktreesHome(), name);
     fs.mkdirSync(worktreesHome(), { recursive: true });
     const logFile = path.join(runDir, "log.txt");
-    const child = startCustom({ command: agent.command ?? "", projectDir: app.projectDir, worktree, branch: `reviewist/${name}`, promptFile, logFile });
-    // While this process lives it hears how the command ended.
-    child.once("exit", (code, signal) => {
+    const child = startCustom({ command: agent.command ?? "", projectDir: app.projectDir, worktree, branch: `reviewist/${name}`, runDir, promptFile, logFile });
+    // While this process lives it hears when the runner ends; how the command ended is in its exit file.
+    child.once("exit", () => {
       try {
         const now = getRun(db, run.id);
-        if (!now || isEnded(now.state)) return;
-        updateRun(db, run.id, code === 0 ? { state: "finished", detail: "Finished" } : { state: "failed", detail: signal ? `Stopped by ${signal}` : `Stopped with exit code ${code}` });
+        if (now && !isEnded(now.state)) updateRun(db, run.id, customEnd(now));
       } catch {
         // The database is closed: the next look at the run decides.
       }
@@ -125,6 +124,15 @@ export async function sendNotes(db: Database, refs: readonly string[], options: 
     updateRun(db, run.id, { state: "failed", detail: (err as Error).message });
     throw new AgentError((err as Error).message);
   }
+}
+
+/** How a custom run ended, from its runner's exit file. */
+function customEnd(r: Run): Partial<Run> {
+  const exit = exitOf(r.runDir);
+  if (!exit) return { state: "stopped", detail: "The command isn't running" };
+  if (exit.error) return { state: "failed", detail: exit.error };
+  if (exit.code === 0) return { state: "finished", detail: lastActivity(tail(path.join(r.runDir, "log.txt"), 4000)) ?? "Finished" };
+  return { state: "failed", detail: exit.signal ? `Stopped by ${exit.signal}` : `Stopped with exit code ${exit.code}` };
 }
 
 /** Notes all Ready to check or closed: the session did its job. */
@@ -155,10 +163,7 @@ export async function refreshRuns(db: Database, runs: Run[] = listRuns(db, undef
     if (r.pid && isRunning(r.pid)) {
       const line = lastActivity(tail(path.join(r.runDir, "log.txt"), 4000));
       if (line && line !== r.detail) updateRun(db, r.id, { detail: line });
-    } else {
-      const app = apps.get(r.appId);
-      updateRun(db, r.id, app && notesDone(app, r) ? { state: "finished", detail: "Finished" } : { state: "stopped", detail: "The command isn't running" });
-    }
+    } else updateRun(db, r.id, customEnd(r));
   }
 
   const claude = due.filter((r) => r.agentType === "claude-code" && r.session);

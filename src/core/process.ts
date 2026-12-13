@@ -67,13 +67,6 @@ export function startDetached(file: string, args: readonly string[], options: Sp
   return child;
 }
 
-/** Starts a command line through the system's shell, kept running after Reviewist stops, with no window. */
-export function startShellDetached(command: string, options: SpawnOptions): ChildProcess {
-  const child = spawn(command, { ...options, shell: true, detached: true, windowsHide: true });
-  child.unref();
-  return child;
-}
-
 /** Whether a process with this id is running. */
 export function isRunning(pid: number): boolean {
   try {
@@ -84,7 +77,7 @@ export function isRunning(pid: number): boolean {
   }
 }
 
-/** Stops a process started with startDetached or startShellDetached, and what it started. */
+/** Stops a process started with startDetached, and what it started. */
 export async function stopTree(pid: number): Promise<void> {
   if (windows) {
     await runProgram("taskkill", ["/pid", String(pid), "/t", "/f"]);

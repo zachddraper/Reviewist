@@ -185,7 +185,7 @@ test("a custom agent runs its command in a worktree, with the prompt on its inpu
   }
   const text = fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "(no log)";
   assert.match(text, new RegExp(n.id), `the log: ${text}; run: ${JSON.stringify(getRun(db, run.id))}`);
-  assert.ok(["finished", "stopped"].includes(getRun(db, run.id)?.state ?? ""), `state ${getRun(db, run.id)?.state}, log: ${text}`);
+  assert.equal(getRun(db, run.id)?.state, "finished", `log: ${text}`);
 });
 
 test("a session can be stopped", async () => {
