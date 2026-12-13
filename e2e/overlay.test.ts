@@ -308,7 +308,7 @@ test("dev auto-update: 'Update available, reload?' reloads Reviewist only and ke
   }
 });
 
-test("the button stays on the Next.js badge's mark when the badge widens into an issues pill", async () => {
+test("the button stays by the screen's edge when the Next.js badge widens into an issues pill", async () => {
   // The plain app pretends to be Next.js, with a stand-in for its badge at the top right.
   const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
   await page.route("**/__reviewist/overlay.js*", async (r) => {
@@ -325,21 +325,18 @@ test("the button stays on the Next.js badge's mark when the badge widens into an
         '<div data-issues style="display:none;width:87px;height:32px"></div></div>';
       document.body.append(portal);
     }`);
-    const centre = async (sel: "mark" | "button") => {
-      const box = sel === "mark" ? await page.locator("nextjs-portal").locator("#next-logo").boundingBox() : await overlay(page).locator("button.button").boundingBox();
-      assert.ok(box);
-      return { x: box.x + box.width / 2, top: box.y, bottom: box.y + box.height };
-    };
-    const onMark = async () =>
+    // The badge's end by the screen's edge: 20 px from the right, 36 px tall.
+    const byEdge = async () =>
       waitFor(async () => {
-        const [m, b] = [await centre("mark"), await centre("button")];
-        assert.ok(Math.abs(m.x - b.x) < 1, `button centre ${b.x}, mark centre ${m.x}`);
-        assert.ok(Math.abs(b.top - (m.bottom + 2) - 9) < 1, `9 px below the badge: button top ${b.top}, mark bottom ${m.bottom}`);
+        const b = await overlay(page).locator("button.button").boundingBox();
+        assert.ok(b);
+        assert.ok(Math.abs(b.x + b.width / 2 - (1200 - 20 - 18)) < 1, `button centre ${b.x + b.width / 2}`);
+        assert.ok(Math.abs(b.y - (20 + 36 + 9)) < 1, `button top ${b.y}, 9 px below the badge`);
       }, 3000);
-    await onMark();
-    // The pill grows to the left; the mark moves with it, and so does the button.
+    await byEdge();
+    // The pill grows to the left, away from the screen's edge; the button stays where it was.
     await page.evaluate(`document.querySelector("nextjs-portal").shadowRoot.querySelector("[data-issues]").style.display = "block"`);
-    await onMark();
+    await byEdge();
   } finally {
     await page.close();
   }

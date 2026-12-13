@@ -129,14 +129,13 @@ function boot(): void {
     const s = button.style;
     const whole = profile.badge?.()?.getBoundingClientRect();
     if (whole && whole.width > 0 && whole.height > 0) {
-      // The badge's round mark, a square as tall as the badge. When the badge widens into a
-      // pill, the button stays with the mark.
-      const mark = profile.mark?.()?.getBoundingClientRect();
-      const centre = mark && mark.width > 0 ? mark.left + mark.width / 2 : whole.left + whole.width / 2;
+      // A square as tall as the badge, on its side by the screen's edge. When the badge widens
+      // into a pill, such as Next.js's "1 Issue", it grows away from that edge and the button stays.
+      const leftSide = whole.left + whole.width / 2 < window.innerWidth / 2;
+      const centre = leftSide ? whole.left + whole.height / 2 : whole.right - whole.height / 2;
       const badge = { left: centre - whole.height / 2, right: centre + whole.height / 2, top: whole.top, bottom: whole.bottom, width: whole.height, height: whole.height };
       const size = Math.round(Math.max(28, Math.min(56, badge.height)));
       const atBottom = badge.top + badge.height / 2 > window.innerHeight / 2;
-      const leftSide = whole.left + whole.width / 2 < window.innerWidth / 2;
       let top = atBottom ? badge.top - gap - size : badge.bottom + gap;
       let left = centre - size / 2;
       const menu = profile.menu?.()?.getBoundingClientRect();
@@ -880,7 +879,7 @@ function boot(): void {
       const b = e?.getBoundingClientRect();
       return b ? `${b.left},${b.top},${b.width},${b.height}` : "-";
     };
-    const key = `${r(profile.badge?.())}|${r(profile.mark?.())}|${r(profile.menu?.())}|${window.innerWidth}x${window.innerHeight}`;
+    const key = `${r(profile.badge?.())}|${r(profile.menu?.())}|${window.innerWidth}x${window.innerHeight}`;
     if (key !== placedFor) {
       placedFor = key;
       place();
