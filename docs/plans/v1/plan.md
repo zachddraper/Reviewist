@@ -1,6 +1,7 @@
 # Reviewist v1 plan
 
-Approved by the owner on 2026-12-12.
+Approved by the owner on 2026-12-12. Updated the same day with what
+[step 1](step-1-findings.md) found; see [decision 0003](../../decisions/0003-step-1-changes.md).
 
 ## Goal
 Mark a problem in any web app you're building, on phone or desktop, and get it fixed
@@ -14,6 +15,10 @@ without losing track of it. Dev and review builds only, open source, no sign-in.
 - Reviewist sits in front of the dev server and adds its button to every page before the
   app's own code runs. If the app won't start or a page breaks, Reviewist still shows its
   own page, so the error can be saved as a note.
+- Reviewist takes over the address the app already uses, so sign-in keeps working. The dev
+  server moves to another port.
+- For Next.js, Reviewist presents the dev server's own address on Next.js's dev requests.
+  Without that, pages opened from a phone load but don't respond.
 - Notes live in the project being reviewed. One inbox on the PC covers every connected app.
 
 ## Modules
@@ -56,12 +61,18 @@ the missing captures. The user submits it, and only then needs a GitHub account.
 | Without the button | Long-press | Right-click, then Feedback |
 
 - Hold time starts at 0.4 seconds. Hold time and the long-press shortcut are settings.
+- A tap or click outlines the smallest component the item belongs to, or the item itself when
+  the app has no components Reviewist can see. It always shows something.
+- A mark stays where it was made on the page and moves with it when scrolling. Its corners are
+  rounded.
 - Mark mode pauses the app, so taps don't press its buttons.
 - Long-press doesn't apply to links, images and text fields; use the button there.
 - Right-click opens Reviewist's menu (Feedback, Copy, Open link in new tab). Shift +
   right-click opens the browser's own menu.
 - The button sits beside the Next.js badge and follows it without covering it. If the
   badge can't be found, the button uses its own corner.
+- If the page removes the button, it puts itself back. If the dev server stops while a page is
+  open, the overlay says so.
 - The note sheet has the note, tags (Bug, Idea, Confusing, Wording) and Save.
 - A note that can't be sent is kept on the device and retried.
 
@@ -69,6 +80,10 @@ the missing captures. The user submits it, and only then needs a GitHub account.
 Component, file and line; about 20 lines of source around it; the marked item's HTML,
 trimmed and without password fields; the commit and whether there were uncommitted changes.
 For a box, use the smallest component that contains it.
+
+The location is looked up on the PC from the app's source maps. If the exact line can't be
+found, which is common in Safari and other iPhone browsers, the note uses the line where the
+component starts.
 
 ### Notes folder
     reviewist/
@@ -122,7 +137,9 @@ check. If a file is edited to Closed by anyone else, the inbox shows Ready to ch
 | Send to agent, GitHub issue | No | Yes |
 | Settings, setup, archive, updates | No | Yes |
 
-The full inbox answers only to the PC itself.
+The full inbox answers only to the PC itself. It has its own port, which is never shared:
+Tailscale passes phone requests on from the PC's own address, so the sender's address can't be
+used to tell them apart.
 
 ### Agents
 - Agents are added in settings: name, type and how to start them. The button uses the
@@ -131,6 +148,10 @@ The full inbox answers only to the PC itself.
 - v1 types: Claude Code, and Custom (a command that starts any other agent).
 - Sending starts a new session on the PC in its own worktree for the chosen note or notes.
   It reads the note folder, fixes, replies and marks Ready to check. It never merges.
+- For Claude Code, the session runs in the background and the inbox shows its progress. Once it
+  stops, "Open in Claude" moves it to the Claude desktop app.
+- Setup checks that Claude Code's command-line tool is signed in (separate from the desktop
+  app) and that Claude trusts the project folder, and says how to fix either.
 - "Copy prompt" covers a session that is already open.
 - Agents can install and connect Reviewist, and list, read, create, reply to and move
   notes, all by command. A short guide for agents ships with it.
@@ -162,13 +183,11 @@ Everything above is configurable. Safeguards start on, and only the owner can tu
 ## Build order
 Each step gets its own thread, branch and pull request.
 
-1. **Test the risky parts.** Done when each has a yes or no, with what was tried:
-   - sign-in and live reload work through the gateway on the first real app, on iPhone too
-   - the button still appears when a page crashes and when the dev server won't start
-   - the file and line of a marked item can be found
-   - the button can follow the Next.js badge
-   - a session started by "Send to agent" shows in the Claude desktop app
-   - long-press works on iPhone without the system menu getting in the way
+1. **Test the risky parts.** Done 2026-12-12: the design works. See the
+   [findings](step-1-findings.md). Still to check along the way:
+   - a full Google sign-in, and use from the iPhone, when the first real app is connected
+   - finding a component by name on the first real app, in step 3
+   - moving a session that is waiting for an answer to the desktop app, in step 5
 2. **Project setup, then `gateway`, `setup`, `notes` and `settings`.** Done when a sample
    app can be connected with one command and a note written by command appears in its folder.
 3. **`overlay` and `capture`.** Done when a note can be marked and saved on phone and
@@ -186,7 +205,6 @@ module branch -> `dev` -> `main` (first release, tagged `v1.0.0`).
 See [decision 0002](../../decisions/0002-version-control.md).
 
 ## Open
-- What step 1 finds, and what changes because of it
 - The package name people install
 - Version numbers after `v1.0.0`, and how a release is rolled back
 
