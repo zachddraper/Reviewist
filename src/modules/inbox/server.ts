@@ -8,6 +8,7 @@ import net from "node:net";
 import type { Database } from "../../core/db/index.ts";
 import { requestHeader } from "../../core/gateway/index.ts";
 import { HttpError, readJson, sendJson } from "../../core/http.ts";
+import { handleAgents } from "../agents/index.ts";
 import { archiveCount, clearArchive, NoteError } from "../notes/index.ts";
 import { bundleReader } from "../overlay/index.ts";
 import { type App, findAppByAbbreviation, listApps } from "../setup/index.ts";
@@ -83,6 +84,7 @@ export function startInbox(options: { db: Database; port: number; host?: string 
     if (rest === "inbox" && req.method === "GET") {
       return sendJson(res, 200, await inboxData(db, { includeArchived: url.searchParams.get("closed") === "1" }));
     }
+    if (await handleAgents(req, res, rest, db, url.searchParams)) return;
     const clear = /^apps\/([A-Za-z0-9]+)\/clear-archive$/.exec(rest);
     if (clear) {
       if (req.method !== "POST") throw new HttpError(405, "Use POST.");

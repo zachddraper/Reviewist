@@ -12,7 +12,8 @@ type Base = {
 export type SettingDefinition =
   | (Base & { type: "boolean"; default: boolean })
   | (Base & { type: "number"; default: number; min: number; max: number })
-  | (Base & { type: "choice"; default: string; choices: readonly string[] });
+  | (Base & { type: "choice"; default: string; choices: readonly string[] })
+  | (Base & { type: "text"; default: string; maxLength: number });
 
 export type SettingValue = boolean | number | string;
 
@@ -63,6 +64,22 @@ export const definitions: readonly SettingDefinition[] = [
     min: 1024,
     max: 65535,
     perApp: false,
+  },
+  {
+    key: "agents.default",
+    description: "Name of the agent Send uses first. Empty: the first agent added",
+    type: "text",
+    default: "",
+    maxLength: 60,
+    perApp: true,
+  },
+  {
+    key: "agents.permissionMode",
+    description: "What a Claude Code session started by Send may do without asking: auto, acceptEdits (edits and note commands only) or bypassPermissions (everything)",
+    type: "choice",
+    default: "auto",
+    choices: ["auto", "acceptEdits", "bypassPermissions"],
+    perApp: true,
   },
 ];
 

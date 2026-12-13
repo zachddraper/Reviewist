@@ -3,8 +3,8 @@
 Mark a problem in any web app you're building, on phone or desktop, and hand it to an
 agent or a developer to fix. Runs on dev and review builds only. Being built: see
 [the v1 plan](docs/plans/v1/plan.md). So far it connects a project, runs its dev server behind
-Reviewist, saves notes marked on the page or written by command, and has an inbox for taking
-each note from New to Closed.
+Reviewist, saves notes marked on the page or written by command, has an inbox for taking
+each note from New to Closed, and sends notes to Claude Code or another agent.
 
 ## Layout
 - `src/app/`: entry points (command line, server, inbox pages, overlay), kept thin
@@ -58,6 +58,22 @@ popups look like the Next.js dev tools menu, light or dark as the device is.
 Inside the app, on any device: tap the badge, then **Notes** (or double-click the badge). This lists the app's open notes,
 with Reply, Show me, Close note, and Reopen for a note that is Ready to check or Won't do.
 Closed notes are under **Archived**, where they can be reopened. Show me opens the note's page with its mark on it, beside the original screenshot.
+
+### Agents
+In the inbox, open a note (or tick several from one app) and press **Send to Claude**. The first
+time, **Set up an agent** adds one: Claude Code, or a custom command that gets the prompt on its
+standard input. Claude Code needs its command-line tool signed in (`claude auth login`) and the
+project trusted (run `claude` in it once); the form checks both. Each send starts a background
+session in a worktree of its own, which reads the notes, fixes them, replies and marks them Ready
+to check. It never merges. The note and the **Agents** tab show its state and last activity;
+**Open in Claude** moves a Claude Code session to the Claude desktop app once it stops, and
+**Copy prompt** covers a session you already have open. The `agents.permissionMode` setting says
+what a session may do without asking (default `auto`).
+
+    reviewist agents add Claude --type claude-code
+    reviewist send FB-42 FB-43
+    reviewist runs
+    reviewist guide            # the short guide for agents
 
 Notes by command (agents use the same commands):
 

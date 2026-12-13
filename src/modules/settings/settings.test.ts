@@ -50,5 +50,13 @@ test("a value stored outside its limits falls back to the default", () => {
 test("lists only per-app settings for an app", () => {
   const db = openDatabase(":memory:");
   const keys = listSettings(db, 1).map((s) => s.key);
-  assert.deepEqual(keys, ["setup.profile", "notes.trackInGit"]);
+  assert.deepEqual(keys, ["setup.profile", "notes.trackInGit", "agents.default", "agents.permissionMode"]);
+});
+
+test("text settings take one line of limited length", () => {
+  assert.equal(parseValue("agents.default", "Claude"), "Claude");
+  assert.equal(parseValue("agents.default", ""), "");
+  assert.throws(() => parseValue("agents.default", "x".repeat(61)), SettingError);
+  const db = openDatabase(":memory:");
+  assert.throws(() => setSetting(db, "agents.default", "a\nb"), SettingError);
 });
