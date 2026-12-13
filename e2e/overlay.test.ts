@@ -326,7 +326,7 @@ test("the button stays by the screen's edge when the Next.js badge widens into a
       document.body.append(portal);
     }`);
     // The badge's end by the screen's edge: 20 px from the right, 36 px tall. Notes saved by the
-    // tests above make the button a pill, which also keeps its end by the edge.
+    // tests above bring out the Notes pill, which grows to the left of the button.
     const byEdge = async () =>
       waitFor(async () => {
         const b = await overlay(page).locator("button.button").boundingBox();
@@ -334,6 +334,8 @@ test("the button stays by the screen's edge when the Next.js badge widens into a
         assert.ok(Math.abs(b.x + b.width - (1200 - 20)) < 1, `button's right end ${b.x + b.width}`);
         assert.equal(b.height, 36);
         assert.ok(Math.abs(b.y - (20 + 36 + 9)) < 1, `button top ${b.y}, 9 px below the badge`);
+        const p = await overlay(page).locator(".notes-pill").boundingBox();
+        assert.ok(p && Math.abs(p.x + p.width - (1200 - 20)) < 1 && p.x < b.x, "the pill grows away from the edge");
       }, 3000);
     await byEdge();
     // The pill grows to the left, away from the screen's edge; the button stays where it was.
@@ -364,14 +366,23 @@ test("the badge: R at rest, a pill counting this session's notes, a check while 
     await page.goto(url);
     const o = overlay(page);
     const button = o.locator("button.button");
-    const shown = async () => Number(/Notes:\s*(\d+)/.exec((await o.locator("button.button .label").textContent({ timeout: 100 }).catch(() => "")) ?? "")?.[1] ?? 0);
+    const shown = async () => Number((await o.locator(".notes-pill:not([hidden]) .num").textContent({ timeout: 100 }).catch(() => "")) || 0);
     await o.locator('button.button .glyph[data-glyph="R"]').waitFor();
     const before = await shown();
 
-    // Marking: amber with a check, and pressing the check stops it.
+    // Marking: amber with a check, where it was, and the grey Notes pill comes out from under it,
+    // away from the screen's edge. Pressing the check stops it.
+    const rest = await button.boundingBox();
     await button.click();
     await waitFor(async () => assert.ok(await button.evaluate((b) => b.classList.contains("active"))), 3000);
     assert.equal(await o.locator('button.button .glyph[data-glyph="check"]').count(), 1);
+    await page.waitForTimeout(300);
+    const [on, pill] = [await button.boundingBox(), await o.locator(".notes-pill").boundingBox()];
+    assert.ok(rest && on && pill);
+    assert.deepEqual([on.x, on.y, on.width], [rest.x, rest.y, 36], "the badge stays put");
+    assert.ok(Math.abs(pill.x + pill.width - (on.x + on.width)) < 1 && pill.x < on.x - 30, `pill ${pill.x}..${pill.x + pill.width}`);
+    assert.equal(pill.y, on.y);
+    assert.match((await o.locator(".notes-pill").textContent()) ?? "", /^Notes/);
     await page.waitForTimeout(400); // two quick presses would open the notes list
     await button.click();
     await waitFor(async () => assert.equal(await page.evaluate("window.__reviewist?.state()"), "idle"), 3000);
@@ -405,7 +416,7 @@ test("the badge: R at rest, a pill counting this session's notes, a check while 
     fs.writeFileSync(noteFile(id), readNote(id).replace(/^status: New$/m, "status: Ready to check"));
     await waitFor(async () => assert.equal(await o.locator(".dot").count(), 1), 10_000);
     await button.click();
-    await o.locator(".notes-button").click();
+    await o.locator(".notes-pill").click();
     await waitFor(async () => assert.equal(await o.locator(".dot").count(), 0), 3000);
     await page.keyboard.press("Escape");
     await page.reload();

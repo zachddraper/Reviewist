@@ -37,7 +37,7 @@ export function notesUi(root: ShadowRoot, options: { app: string; appName: strin
   let anchor: Anchor | undefined;
 
   /** Like a popover on the button that opened it: grows out of it and shrinks back into it. */
-  const place = () => panel && anchor && placePopover(panel.element, anchor, { width: 380 });
+  const place = () => panel && anchor && placePopover(panel.element, anchor, { width: 320 });
   window.addEventListener("resize", () => void place());
 
   const close = () => {

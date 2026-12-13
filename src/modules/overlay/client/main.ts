@@ -84,7 +84,11 @@ function boot(): void {
   const marks = el("div", "marks");
   const button = el("button", "button");
   button.type = "button";
-  root.append(style, marks, button);
+  // The grey Notes pill comes out from under the button, away from the nearest screen edge.
+  const pill = el("button", "notes-pill");
+  pill.type = "button";
+  pill.hidden = true;
+  root.append(style, marks, pill, button);
   const isOurs = (n: Node | null | undefined) => !!n && (n === host || host.contains(n));
 
   // React can remove nodes it didn't render, and frameworks add their own overlays later, so
@@ -114,6 +118,10 @@ function boot(): void {
   // started, amber with a check while marking (pressing it stops), and a dot when a note changed.
   const count = el("span", "count");
   let badge: BadgeState = { session: 0, changed: false };
+  /** Whether the notes list is open; set once the notes UI exists. */
+  let notesOpen = () => false;
+  /** The Notes pill shows the session's notes, and stays while marking or while the list is open. */
+  const pillWanted = () => badge.session > 0 || state !== "idle" || notesOpen();
   const renderButton = () => {
     const on = state !== "idle";
     const n = badge.session;
@@ -121,25 +129,27 @@ function boot(): void {
     glyph.innerHTML = on ? checkIcon : rIcon;
     glyph.dataset.glyph = on ? "check" : "R";
     button.replaceChildren(glyph);
-    if (n) {
-      // "Notes:" on the left, the count on the right in a slot as wide as three digits, so
-      // the pill keeps its width as the count grows.
-      const label = el("span", "label");
-      const word = el("span");
-      word.textContent = "Notes:";
-      const num = el("span", "num");
-      num.textContent = String(n);
-      label.append(word, num);
-      button.append(label);
-    }
-    const pill = n > 0;
-    if (button.classList.contains("pill") !== pill) placedFor = "";
-    button.classList.toggle("pill", pill);
     button.classList.toggle("active", on);
     if (count.textContent) button.append(count);
     else if (badge.changed) button.append(el("span", "dot"));
     const about = [n ? `${n} note${n === 1 ? "" : "s"} this session` : "", badge.changed ? "a note changed" : ""].filter(Boolean).join(", ");
     button.setAttribute("aria-label", `Reviewist: ${on ? "stop marking" : "mark a problem"}${about ? ` (${about})` : ""}`);
+    // "Notes" and the count, in a slot as wide as three digits so the pill keeps its width.
+    const word = el("span", "word");
+    word.textContent = "Notes";
+    pill.replaceChildren(word);
+    if (n) {
+      const num = el("span", "num");
+      num.textContent = String(n);
+      pill.append(num);
+    }
+    pill.setAttribute("aria-label", `Open notes${n ? ` (${n} this session)` : ""}`);
+    const show = pillWanted();
+    if (pill.hidden === show) {
+      pill.hidden = !show;
+      syncPill();
+      if (show) emerge();
+    }
   };
   renderButton();
   // One press turns marking on or off; two quick presses (a double-click, or a double-tap on a
@@ -281,7 +291,7 @@ function boot(): void {
     const b = button.getBoundingClientRect();
     button.classList.add("following");
     st.height = st.minWidth = `${size}px`;
-    st.width = button.classList.contains("pill") ? "auto" : `${size}px`;
+    st.width = `${size}px`;
     st.right = st.bottom = "";
     train.pos = { x: at.x - b.width / 2, y: at.y - size / 2 };
     st.left = `${train.pos.x}px`;
@@ -297,10 +307,12 @@ function boot(): void {
     place();
     const to = button.getBoundingClientRect();
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    button.animate([{ translate: `${from.left - to.left}px ${from.top - to.top}px` }, { translate: "0 0" }], {
-      duration: 260,
-      easing: "cubic-bezier(0.23,0.88,0.26,0.92)",
-    });
+    for (const e of [button, pill]) {
+      e.animate([{ translate: `${from.left - to.left}px ${from.top - to.top}px` }, { translate: "0 0" }], {
+        duration: 260,
+        easing: "cubic-bezier(0.23,0.88,0.26,0.92)",
+      });
+    }
   };
   const menuOpen = () => {
     const m = profile.menu?.();
@@ -321,7 +333,7 @@ function boot(): void {
       const across = pivot ? corner.x + corner.width + gap : corner.x + (corner.height - size) / 2;
       const other = { top: "bottom", bottom: "top", left: "right", right: "left" } as const;
       s.height = s.minWidth = `${size}px`;
-      s.width = button.classList.contains("pill") ? "auto" : `${size}px`;
+      s.width = `${size}px`;
       s[other[corner.v]] = "";
       s[corner.v] = `${along}px`;
       s[other[corner.h]] = "";
@@ -347,14 +359,13 @@ function boot(): void {
         top = badge.top + badge.height / 2 - size / 2;
         left = leftSide ? whole.right + gap : whole.left - gap - size;
       }
-      // As a pill it grows away from the screen's edge, like the badge's own "1 Issue".
-      const pill = button.classList.contains("pill");
+      // Held from the nearest side edge, so the Notes pill can grow away from it.
       s.height = s.minWidth = `${size}px`;
-      s.width = pill ? "auto" : `${size}px`;
+      s.width = `${size}px`;
       s.bottom = "";
       s.top = `${Math.max(gap, Math.min(window.innerHeight - size - gap, top))}px`;
       left = Math.max(gap, Math.min(window.innerWidth - size - gap, left));
-      if (pill && !leftSide) {
+      if (!leftSide) {
         s.left = "";
         s.right = `${window.innerWidth - left - size}px`;
       } else {
@@ -363,7 +374,7 @@ function boot(): void {
       }
     } else {
       s.top = s.left = s.height = s.minWidth = "";
-      s.width = button.classList.contains("pill") ? "auto" : "";
+      s.width = "";
       s.right = "max(16px, env(safe-area-inset-right))";
       s.bottom = "max(16px, env(safe-area-inset-bottom))";
     }
@@ -395,7 +406,43 @@ function boot(): void {
   const layoutTop = (e: HTMLElement) =>
     e.style.top && e.style.top !== "auto" ? parseFloat(e.style.top) : window.innerHeight - parseFloat(e.style.bottom || "0") - e.offsetHeight;
 
+  /**
+   * Holds the Notes pill from the same edges as the button, so the browser moves both together,
+   * with the button's end under the button and the rest toward the middle of the screen.
+   */
+  function syncPill() {
+    if (pill.hidden) return;
+    const s = button.style;
+    const p = pill.style;
+    const size = parseFloat(s.height) || 36;
+    const toLeft = s.right ? true : s.left ? parseFloat(s.left) + size / 2 >= window.innerWidth / 2 : true;
+    p.height = `${size}px`;
+    p.setProperty("--under", `${size}px`);
+    p.top = s.top;
+    p.bottom = s.bottom;
+    if (toLeft) {
+      p.left = "";
+      p.right = s.right || `${window.innerWidth - parseFloat(s.left) - size}px`;
+    } else {
+      p.right = "";
+      p.left = s.left;
+    }
+    pill.classList.toggle("to-right", !toLeft);
+    pill.classList.toggle("following", button.classList.contains("following"));
+  }
+  /** The pill slides out from under the button. */
+  function emerge() {
+    if (pill.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const under = `calc(100% - ${pill.style.height || "36px"})`;
+    const from = pill.classList.contains("to-right") ? `inset(0 ${under} 0 0 round 9999px)` : `inset(0 0 0 ${under} round 9999px)`;
+    pill.animate([{ clipPath: from }, { clipPath: "inset(0 0 0 0 round 9999px)" }], {
+      duration: 260,
+      easing: "cubic-bezier(0.23,0.88,0.26,0.92)",
+    });
+  }
+
   function placeBanner() {
+    syncPill();
     const b = button.getBoundingClientRect();
     const leftSide = b.left + b.width / 2 < window.innerWidth / 2;
     stack.classList.toggle("left", leftSide);
@@ -580,16 +627,20 @@ function boot(): void {
   });
   // The notes list and the note sheet open on Reviewist's button the way Next.js's menu opens on
   // its badge: the same gap, lined up with the button's outer edge.
+  notesOpen = () => notes.isOpen();
   const openNotes = () => {
-    const from = button.getBoundingClientRect();
+    // From the button and its pill together, which stay out while the list is open.
+    const b = button.getBoundingClientRect();
+    const p = pill.hidden ? b : pill.getBoundingClientRect();
+    const left = Math.min(b.left, p.left);
+    const right = Math.max(b.right, p.right);
+    const from = new DOMRect(left, b.top, right - left, b.height);
     stopAll();
     closeMenu();
     notes.open(from);
+    renderButton();
   };
-  const notesButton = el("button", "notes-button");
-  notesButton.type = "button";
-  notesButton.textContent = "Notes";
-  notesButton.addEventListener("click", (e) => {
+  pill.addEventListener("click", (e) => {
     e.stopPropagation();
     openNotes();
   });
@@ -707,7 +758,7 @@ function boot(): void {
   function showShield() {
     if (shield) return;
     shield = el("div", "shield");
-    root.insertBefore(shield, button);
+    root.insertBefore(shield, pill);
     wireShield(shield);
   }
 
@@ -715,8 +766,6 @@ function boot(): void {
     notes.close();
     state = "marking";
     showShield();
-    stack.append(notesButton);
-    placeBanner();
     hint = el("div", "hint");
     hint.textContent = coarse
       ? "Tap an item, or hold and then drag to box an area."
@@ -728,7 +777,6 @@ function boot(): void {
   function stopAll() {
     state = "idle";
     target = undefined;
-    notesButton.remove();
     shield?.remove();
     shield = undefined;
     hint?.remove();
@@ -879,7 +927,7 @@ function boot(): void {
     const lift = () => {
       spot ??= button.getBoundingClientRect();
       const keyboard = vv ? window.innerHeight - vv.height - vv.offsetTop : 0;
-      placePopover(form, spot, { width: 360, lift: keyboard > 0 ? keyboard + gap : 0 });
+      placePopover(form, spot, { width: 320, lift: keyboard > 0 ? keyboard + gap : 0 });
       placeBanner();
     };
     vv?.addEventListener("resize", lift, { signal });
@@ -944,7 +992,6 @@ function boot(): void {
 
   function compose() {
     state = "composing";
-    notesButton.remove();
     notes.close();
     showShield();
     hint?.remove();
@@ -1114,6 +1161,7 @@ function boot(): void {
       return void requestAnimationFrame(track);
     }
     if (train) dock();
+    if (pillWanted() === pill.hidden) renderButton();
     const key = corner && corner !== "moving"
       ? `${corner.key}|${menuOpen()}|${button.className}`
       : `${r(badgeEl)}|${r(profile.menu?.())}|${window.innerWidth}x${window.innerHeight}`;

@@ -64,7 +64,7 @@ async function phoneNote(context: BrowserContext, id: string): Promise<Page> {
   await page.goto(url);
   const o = overlay(page);
   await o.locator("button.button").tap();
-  await o.locator(".notes-button").tap();
+  await o.locator(".notes-pill").tap();
   await o.locator(".row", { hasText: id }).tap();
   await o.locator(".detail h3").waitFor();
   return page;
@@ -145,7 +145,7 @@ test("a note goes from New to Closed: replied to and sent back on the phone, che
   await page.goto(url);
   o = overlay(page);
   await o.locator("button.button").tap();
-  await o.locator(".notes-button").tap();
+  await o.locator(".notes-pill").tap();
   await o.locator(".panel-body .tabs").waitFor();
   assert.equal(await o.locator(".row", { hasText: id }).count(), 0, "not in the open list");
   await o.locator(".tab", { hasText: "Archived" }).tap();
