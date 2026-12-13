@@ -165,9 +165,62 @@ function boot(): void {
   // The button matches the framework's badge in size and stacks above it, or below it when the
   // badge is at the top. While the badge's menu is open it pivots around the badge to sit level
   // with it, beside it, keeping the same gap to the badge. Without a badge it uses its own corner.
+  /**
+   * Where the badge is held, read from the badge's own fixed box: the screen edges its style
+   * names and how far from them, and its size. The button is then held from the same edges, so
+   * the browser moves both together; nothing is measured while the page scrolls, when an
+   * iPhone's measurements shift as Safari's bars shrink. Undefined while the badge is being
+   * dragged or its box can't be read; the button then follows its measured position instead.
+   */
+  let fixedBox: HTMLElement | undefined;
+  const cornerOf = (badge: Element | null | undefined) => {
+    if (!badge) return undefined;
+    if (!fixedBox?.isConnected || !fixedBox.contains(badge)) {
+      fixedBox = undefined;
+      for (let e: Element | null = badge; e; e = e.parentElement ?? ((e.getRootNode() as ShadowRoot).host ?? null)) {
+        if (getComputedStyle(e).position === "fixed") {
+          if (e instanceof HTMLElement) fixedBox = e;
+          break;
+        }
+      }
+    }
+    const box = fixedBox;
+    if (!box) return undefined;
+    const st = box.style;
+    const px = (v: string) => (/^-?\d+(\.\d+)?px$/.test(v.trim()) ? parseFloat(v) : undefined);
+    const moving = (st.transform && st.transform !== "none") || (st.translate && st.translate !== "none") || getComputedStyle(box).transform !== "none";
+    const v = px(st.top) !== undefined ? "top" : px(st.bottom) !== undefined ? "bottom" : undefined;
+    const h = px(st.left) !== undefined ? "left" : px(st.right) !== undefined ? "right" : undefined;
+    if (moving || !v || !h || box.offsetHeight === 0) return undefined;
+    return { v, y: px(st[v]) as number, h, x: px(st[h]) as number, width: box.offsetWidth, height: box.offsetHeight, key: `${st.cssText}|${box.offsetWidth}x${box.offsetHeight}` } as const;
+  };
+  const menuOpen = () => {
+    const m = profile.menu?.();
+    return m instanceof HTMLElement ? m.offsetHeight > 0 : !!m && m.getBoundingClientRect().height > 0;
+  };
+
   const place = () => {
     const s = button.style;
-    const whole = profile.badge?.()?.getBoundingClientRect();
+    const badgeEl = profile.badge?.();
+    const corner = cornerOf(badgeEl);
+    if (corner) {
+      // Held from the badge's own edges: stacked away from its edge with the gap, lined up with
+      // its end by the side edge; while its menu is open, level with it and beside it.
+      const size = Math.round(Math.max(28, Math.min(56, corner.height)));
+      const pivot = menuOpen();
+      const along = pivot ? corner.y + (corner.height - size) / 2 : corner.y + corner.height + gap;
+      const across = pivot ? corner.x + corner.width + gap : corner.x + (corner.height - size) / 2;
+      const other = { top: "bottom", bottom: "top", left: "right", right: "left" } as const;
+      s.height = s.minWidth = `${size}px`;
+      s.width = button.classList.contains("pill") ? "auto" : `${size}px`;
+      s[other[corner.v]] = "";
+      s[corner.v] = `${along}px`;
+      s[other[corner.h]] = "";
+      s[corner.h] = `${across}px`;
+      placeBanner();
+      return;
+    }
+    const whole = badgeEl?.getBoundingClientRect();
     if (whole && whole.width > 0 && whole.height > 0) {
       // A square as tall as the badge, on its side by the screen's edge. When the badge widens
       // into a pill, such as Next.js's "1 Issue", it grows away from that edge and the button stays.
@@ -189,17 +242,8 @@ function boot(): void {
       const pill = button.classList.contains("pill");
       s.height = s.minWidth = `${size}px`;
       s.width = pill ? "auto" : `${size}px`;
-      top = Math.max(gap, Math.min(window.innerHeight - size - gap, top));
-      // Anchored to the same screen edge as the badge, so the browser moves both together. On an
-      // iPhone the screen's height changes while scrolling as Safari's bars shrink, and a badge at
-      // the bottom moves with it; placed from the top, the button would lag until scrolling stops.
-      if (atBottom) {
-        s.top = "";
-        s.bottom = `${window.innerHeight - top - size}px`;
-      } else {
-        s.bottom = "";
-        s.top = `${top}px`;
-      }
+      s.bottom = "";
+      s.top = `${Math.max(gap, Math.min(window.innerHeight - size - gap, top))}px`;
       left = Math.max(gap, Math.min(window.innerWidth - size - gap, left));
       if (pill && !leftSide) {
         s.left = "";
@@ -948,7 +992,13 @@ function boot(): void {
       const b = e?.getBoundingClientRect();
       return b ? `${b.left},${b.top},${b.width},${b.height}` : "-";
     };
-    const key = `${r(profile.badge?.())}|${r(profile.menu?.())}|${window.innerWidth}x${window.innerHeight}`;
+    // Held from the badge's edges, only a change to its style, size or menu moves the button;
+    // otherwise it follows the badge's measured position, such as while it's dragged.
+    const badgeEl = profile.badge?.();
+    const corner = cornerOf(badgeEl);
+    const key = corner
+      ? `${corner.key}|${menuOpen()}|${button.className}`
+      : `${r(badgeEl)}|${r(profile.menu?.())}|${window.innerWidth}x${window.innerHeight}`;
     if (key !== placedFor) {
       placedFor = key;
       place();
