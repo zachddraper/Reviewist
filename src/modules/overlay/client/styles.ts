@@ -19,9 +19,13 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   background: rgba(0,0,0,.8); color: #fff; -webkit-backdrop-filter: blur(48px); backdrop-filter: blur(48px);
   box-shadow: 0 0 0 1px #171717, inset 0 0 0 1px rgba(245,158,11,.9), 0 16px 32px -8px rgba(0,0,0,.24);
   display: flex; align-items: center; user-select: none; -webkit-user-select: none;
-  transition: scale 150ms cubic-bezier(0.23,0.88,0.26,0.92), background 150ms ease;
+  /* It trails the framework's badge slightly when that moves, as if following it. */
+  transition: scale 150ms cubic-bezier(0.23,0.88,0.26,0.92), background 150ms ease,
+    top 220ms cubic-bezier(0.23,0.88,0.26,0.92), right 220ms cubic-bezier(0.23,0.88,0.26,0.92),
+    bottom 220ms cubic-bezier(0.23,0.88,0.26,0.92), left 220ms cubic-bezier(0.23,0.88,0.26,0.92);
   -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .button:active { scale: .95; }
+@media (prefers-reduced-motion: reduce) { .button { transition: background 150ms ease; } }
 .button .glyph { flex: none; width: calc(100% - 4px); max-width: 32px; aspect-ratio: 1; margin: 0 2px; border-radius: 9999px;
   display: grid; place-items: center; transition: background 250ms cubic-bezier(0.23,0.88,0.26,0.92); }
 .button:hover .glyph { background: hsla(0,0%,100%,.13); }

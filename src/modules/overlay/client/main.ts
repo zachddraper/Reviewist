@@ -188,7 +188,12 @@ function boot(): void {
     if (!box) return undefined;
     const st = box.style;
     const px = (v: string) => (/^-?\d+(\.\d+)?px$/.test(v.trim()) ? parseFloat(v) : undefined);
-    const moving = (st.transform && st.transform !== "none") || (st.translate && st.translate !== "none") || getComputedStyle(box).transform !== "none";
+    // A badge being dragged is moved with a transform on its box or inside it.
+    let moving = false;
+    for (let e: Element | null = badge; e && !moving; e = e === box ? null : e.parentElement ?? ((e.getRootNode() as ShadowRoot).host ?? null)) {
+      const cs = getComputedStyle(e);
+      moving = cs.transform !== "none" || (cs.translate !== "none" && cs.translate !== "");
+    }
     const v = px(st.top) !== undefined ? "top" : px(st.bottom) !== undefined ? "bottom" : undefined;
     const h = px(st.left) !== undefined ? "left" : px(st.right) !== undefined ? "right" : undefined;
     if (moving || !v || !h || box.offsetHeight === 0) return undefined;
