@@ -202,6 +202,7 @@ Each step gets its own thread, branch and pull request.
    is enough. Changes to Reviewist's server-side parts, such as how notes are saved, still need
    `reviewist dev` restarted. Done when a rebuilt overlay shows after a refresh while the dev
    server keeps running. See [decision 0005](../../decisions/0005-overlay-reload.md).
+   Done 2026-12-13: [PR #6](https://github.com/zachddraper/Reviewist/pull/6).
 3c. **Dev auto-update.** For working on Reviewist only, when it runs from a git checkout on the
    owner's PC; off by default, and a setting turns it on. Each page load starts a quick check in
    the background, so the page doesn't wait, and only one check runs at a time. It fetches the
