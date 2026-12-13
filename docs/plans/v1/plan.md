@@ -3,6 +3,7 @@
 Approved by the owner on 2026-12-12. Updated the same day with what
 [step 1](step-1-findings.md) found; see [decision 0003](../../decisions/0003-step-1-changes.md).
 Updated 2026-12-13 with step 3b; see [decision 0005](../../decisions/0005-overlay-reload.md).
+Updated 2026-12-13 with step 3c; see [decision 0006](../../decisions/0006-dev-auto-update.md).
 
 ## Goal
 Mark a problem in any web app you're building, on phone or desktop, and get it fixed
@@ -200,6 +201,21 @@ Each step gets its own thread, branch and pull request.
    is enough. Changes to Reviewist's server-side parts, such as how notes are saved, still need
    `reviewist dev` restarted. Done when a rebuilt overlay shows after a refresh while the dev
    server keeps running. See [decision 0005](../../decisions/0005-overlay-reload.md).
+3c. **Dev auto-update.** For working on Reviewist only, when it runs from a git checkout on the
+   owner's PC; off by default, and a setting turns it on. Each page load starts a quick check in
+   the background, so the page doesn't wait, and only one check runs at a time. It fetches the
+   branch the Reviewist folder is on. When there are new commits, it pulls them, runs
+   `npm install` if the lockfile changed, then `npm run build`. Then the overlay shows
+   "Update available, reload?". Clicking it reloads Reviewist only: the overlay removes itself and
+   loads the new bundle, keeping any note not yet saved, while the app's page stays as it is.
+   This covers overlay changes. If server-side files changed, that isn't enough: the popup says
+   `reviewist dev` needs a restart instead. Nothing runs while the app isn't being used. To follow another branch,
+   `npm run follow -- <branch>` switches the folder to it and builds; each step's pull request
+   names its branch. It only moves forward: if the folder has uncommitted changes, or the branch
+   was rewritten, it stops and says so, and never discards anything. Done when a commit pushed to
+   the followed branch shows in the linked app after clicking the popup, with no `git pull`, no
+   build by hand, no page refresh and, for an overlay change, no restart. See
+   [decision 0006](../../decisions/0006-dev-auto-update.md).
 4. **`inbox`.** Done when a note can go from New to Closed, with the access limits tested.
    Pause: the owner tries it.
 5. **`agents`.** Done when a note sent to Claude Code comes back Ready to check.
