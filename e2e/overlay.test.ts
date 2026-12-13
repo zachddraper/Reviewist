@@ -339,6 +339,18 @@ test("the button stays by the screen's edge when the Next.js badge widens into a
     // The pill grows to the left, away from the screen's edge; the button stays where it was.
     await page.evaluate(`document.querySelector("nextjs-portal").shadowRoot.querySelector("[data-issues]").style.display = "block"`);
     await byEdge();
+
+    // With the badge at the bottom, the button is held from the bottom too, so it moves with the
+    // badge as soon as the screen's height changes, as on an iPhone while Safari's bars shrink.
+    await page.evaluate(`Object.assign(document.querySelector("nextjs-portal").shadowRoot.querySelector("[data-next-badge]").style, { top: "auto", bottom: "20px" })`);
+    await waitFor(async () => {
+      const b = await overlay(page).locator("button.button").boundingBox();
+      assert.ok(b && Math.abs(b.y + b.height - (800 - 20 - 36 - 9)) < 1, `button bottom ${b && b.y + b.height}`);
+    }, 3000);
+    assert.notEqual(await overlay(page).locator("button.button").evaluate((e) => e.style.bottom), "");
+    await page.setViewportSize({ width: 1200, height: 700 });
+    const b = await overlay(page).locator("button.button").boundingBox();
+    assert.ok(b && Math.abs(b.y + b.height - (700 - 20 - 36 - 9)) < 1, "moved with the badge at once");
   } finally {
     await page.close();
   }

@@ -187,10 +187,19 @@ function boot(): void {
       }
       // As a pill it grows away from the screen's edge, like the badge's own "1 Issue".
       const pill = button.classList.contains("pill");
-      s.bottom = "";
       s.height = s.minWidth = `${size}px`;
       s.width = pill ? "auto" : `${size}px`;
-      s.top = `${Math.max(gap, Math.min(window.innerHeight - size - gap, top))}px`;
+      top = Math.max(gap, Math.min(window.innerHeight - size - gap, top));
+      // Anchored to the same screen edge as the badge, so the browser moves both together. On an
+      // iPhone the screen's height changes while scrolling as Safari's bars shrink, and a badge at
+      // the bottom moves with it; placed from the top, the button would lag until scrolling stops.
+      if (atBottom) {
+        s.top = "";
+        s.bottom = `${window.innerHeight - top - size}px`;
+      } else {
+        s.bottom = "";
+        s.top = `${top}px`;
+      }
       left = Math.max(gap, Math.min(window.innerWidth - size - gap, left));
       if (pill && !leftSide) {
         s.left = "";
