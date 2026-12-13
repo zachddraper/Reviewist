@@ -1,0 +1,14 @@
+node_modules/
+dist/
+build/
+coverage/
+test-results/
+playwright-report/
+.env*
+!.env.example
+*.log
+*.tsbuildinfo
+*.sqlite
+*.sqlite-*
+.claude/settings.local.json
+.claude/worktrees/

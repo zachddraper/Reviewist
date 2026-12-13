@@ -1,0 +1,194 @@
+# Reviewist v1 plan
+
+Approved by the owner on 2026-12-12.
+
+## Goal
+Mark a problem in any web app you're building, on phone or desktop, and get it fixed
+without losing track of it. Dev and review builds only, open source, no sign-in.
+
+## How it works
+`device -> Reviewist -> the app's dev server`
+
+- One command connects a project. It changes the command that starts the dev server, not
+  the app's pages.
+- Reviewist sits in front of the dev server and adds its button to every page before the
+  app's own code runs. If the app won't start or a page breaks, Reviewist still shows its
+  own page, so the error can be saved as a note.
+- Notes live in the project being reviewed. One inbox on the PC covers every connected app.
+
+## Modules
+| Module | Owns |
+|---|---|
+| `setup` | Connecting a project, detecting its framework, saying what is supported |
+| `overlay` | The button, mark mode, long-press and right-click menu, the note sheet |
+| `capture` | Screenshot, page, device, version and commit, code location and snippet |
+| `notes` | The `reviewist/` folder: reading, writing, statuses, replies, archive |
+| `inbox` | Listing, filtering and opening notes; Show me |
+| `agents` | Configured agents, Send to agent, Copy prompt, commands for agents and their guide |
+| `github-issues` | Issue preview and creation |
+| `nextjs-errors` | Offering to save a Next.js error as a bug |
+| `updates` | Support requests, update notice, Update and Skip |
+| `settings` | Every setting and its default |
+| `core/gateway` | Passing traffic to the dev server, adding the overlay, access limits |
+
+## Behavior
+
+### Framework profiles
+Setup detects the framework and picks a profile, which can be changed in settings.
+
+| Profile | Captures |
+|---|---|
+| Next.js | Everything, plus error detection |
+| React | Component, file and line where available, source, HTML |
+| Anything else | HTML, position in the page, commit if the project uses git |
+
+Unsupported framework: say so, show what notes will include, and let the user start anyway.
+"Request support" checks for an existing issue, then opens a filled-in issue tagged
+"add support" on Reviewist's GitHub page. It contains only the framework, its version and
+the missing captures. The user submits it, and only then needs a GitHub account.
+
+### Marking
+| | Phone | Desktop |
+|---|---|---|
+| Pick one item | Tap | Click |
+| Box an area | Hold, then drag | Click and drag |
+| Scroll while marking | Drag one finger | Mouse wheel |
+| Without the button | Long-press | Right-click, then Feedback |
+
+- Hold time starts at 0.4 seconds. Hold time and the long-press shortcut are settings.
+- Mark mode pauses the app, so taps don't press its buttons.
+- Long-press doesn't apply to links, images and text fields; use the button there.
+- Right-click opens Reviewist's menu (Feedback, Copy, Open link in new tab). Shift +
+  right-click opens the browser's own menu.
+- The button sits beside the Next.js badge and follows it without covering it. If the
+  badge can't be found, the button uses its own corner.
+- The note sheet has the note, tags (Bug, Idea, Confusing, Wording) and Save.
+- A note that can't be sent is kept on the device and retried.
+
+### Code snippet
+Component, file and line; about 20 lines of source around it; the marked item's HTML,
+trimmed and without password fields; the commit and whether there were uncommitted changes.
+For a box, use the smallest component that contains it.
+
+### Notes folder
+    reviewist/
+      .gitignore            ignores everything in this folder
+      FB-000042/
+        NOTE.md
+        screenshot.jpg
+      archived/
+        FB-000031/
+
+- Laid out like a skill. `NOTE.md` starts with name, description, status, tags, page,
+  app version and commit; then the note, code location, snippet, screenshot and replies.
+- **Note IDs** are also the folder names: the app's abbreviation, then a six-digit count,
+  from `FB-000001` to `FB-999999`. The title is only in `NOTE.md`.
+- Each project counts from 1. Numbers are never reused, even after the archive is cleared,
+  so the last number used is remembered. Two notes saved at once never get the same number.
+- Setup suggests the abbreviation from the app's name. It must be unique among connected
+  apps, and is fixed once the first note exists.
+- Search and commands also accept the short form: `FB-42`, or `42` within one app.
+- This folder is the one source of truth. Hand edits show up in the inbox. A file that
+  can't be read is flagged, never overwritten.
+- It is always in the main checkout, even when reviewing from a worktree.
+- Closing a note moves its whole folder to `archived/`; reopening moves it back.
+- "Clear archive" deletes everything in `archived/` for good, after confirming the count.
+- No backup copy is kept.
+
+### Statuses
+| Status | Meaning |
+|---|---|
+| New | Just saved |
+| In progress | Being fixed |
+| Ready to check | A fix is in |
+| Closed | The owner checked it |
+| Won't do | Decided against |
+
+Reopening asks for a reply and returns the note to New. Agents can go as far as Ready to
+check. If a file is edited to Closed by anyone else, the inbox shows Ready to check.
+"Show me" opens the page with the mark on it, beside the original screenshot.
+
+### Inbox
+- Sort and filter by app, version, status and tag.
+- "May be outdated" shows on a note when the marked file has changed since the commit the
+  note was made on. It needs git and a known file, and never changes the status by itself.
+
+### Access
+| | In the app being reviewed | On the PC itself |
+|---|---|---|
+| Add notes | Yes | Yes |
+| See open notes | This app only | All apps |
+| Reply, Show me, Close, Reopen | This app only | Yes |
+| Send to agent, GitHub issue | No | Yes |
+| Settings, setup, archive, updates | No | Yes |
+
+The full inbox answers only to the PC itself.
+
+### Agents
+- Agents are added in settings: name, type and how to start them. The button uses the
+  configured name ("Send to Claude"); with several, the default shows and an arrow lists
+  the rest. With none, it says "Set up an agent". Each app can have its own default.
+- v1 types: Claude Code, and Custom (a command that starts any other agent).
+- Sending starts a new session on the PC in its own worktree for the chosen note or notes.
+  It reads the note folder, fixes, replies and marks Ready to check. It never merges.
+- "Copy prompt" covers a session that is already open.
+- Agents can install and connect Reviewist, and list, read, create, reply to and move
+  notes, all by command. A short guide for agents ships with it.
+- Agents get no command to close a note, create a GitHub issue without the owner's OK, or
+  turn off a safeguard.
+
+### GitHub issues
+- Always started by hand, with an editable preview. Nothing posts until Create is pressed.
+- Contains the note, page, device, version, commit, code location and snippet. The HTML is
+  left out, because it can hold private data.
+- Posts through the GitHub command-line tool on the PC. Without it, the filled-in GitHub
+  page opens instead. Reviewist never stores a GitHub key.
+- The issue names the screenshot file; "Copy screenshot" lets the user paste it in.
+- The note links to its issue, and the button becomes "View issue".
+- Tracking the `reviewist/` folder in git is a per-app setting, off by default.
+
+### Next.js errors
+A new error offers "Save as bug?" with the error, file and line filled in. Each error asks
+once. Nothing is saved unless the user says yes.
+
+### Updates
+Reviewist checks once a day for a published release and shows what changed. Update installs
+it and returns to the old version if that fails. Skip hides that version. Apps whose
+framework became supported switch to the new profile.
+
+### Settings
+Everything above is configurable. Safeguards start on, and only the owner can turn one off.
+
+## Build order
+Each step gets its own thread, branch and pull request.
+
+1. **Test the risky parts.** Done when each has a yes or no, with what was tried:
+   - sign-in and live reload work through the gateway on the first real app, on iPhone too
+   - the button still appears when a page crashes and when the dev server won't start
+   - the file and line of a marked item can be found
+   - the button can follow the Next.js badge
+   - a session started by "Send to agent" shows in the Claude desktop app
+   - long-press works on iPhone without the system menu getting in the way
+2. **Project setup, then `gateway`, `setup`, `notes` and `settings`.** Done when a sample
+   app can be connected with one command and a note written by command appears in its folder.
+3. **`overlay` and `capture`.** Done when a note can be marked and saved on phone and
+   desktop. Pause: the owner tries it.
+4. **`inbox`.** Done when a note can go from New to Closed, with the access limits tested.
+   Pause: the owner tries it.
+5. **`agents`.** Done when a note sent to Claude Code comes back Ready to check.
+6. **`github-issues` and `nextjs-errors`.**
+7. **`updates`,** then the first release, `v1.0.0`.
+
+Connecting the first real app is a small change in that app's own repo, in its own thread.
+
+## Version control
+module branch -> `dev` -> `main` (first release, tagged `v1.0.0`).
+See [decision 0002](../../decisions/0002-version-control.md).
+
+## Open
+- What step 1 finds, and what changes because of it
+- The package name people install
+- Version numbers after `v1.0.0`, and how a release is rolled back
+
+## After v1
+Browser extension, more ready-made agent types, more framework profiles.
