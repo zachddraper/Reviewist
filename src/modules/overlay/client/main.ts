@@ -94,31 +94,29 @@ function boot(): void {
     else stopAll();
   });
 
-  // The button stacks above the framework's badge, or below it when the badge is at the top,
-  // and moves beside the badge's menu while that is open. Without a badge it uses its own corner.
+  // The button matches the framework's badge in size and stacks above it, or below it when the
+  // badge is at the top. While the badge's menu is open it only steps sideways, out of the
+  // menu's way, keeping the same gap. Without a badge it uses its own corner.
   const place = () => {
     const s = button.style;
     const badge = profile.badge?.()?.getBoundingClientRect();
-    const size = 44;
     const gap = 8;
     if (badge && badge.width > 0 && badge.height > 0) {
+      const size = Math.round(Math.max(28, Math.min(56, badge.height)));
+      const atBottom = badge.top + badge.height / 2 > window.innerHeight / 2;
       const leftSide = badge.left + badge.width / 2 < window.innerWidth / 2;
+      const top = atBottom ? badge.top - gap - size : badge.bottom + gap;
+      let left = badge.left + badge.width / 2 - size / 2;
       const menu = profile.menu?.()?.getBoundingClientRect();
-      s.bottom = s.right = "";
-      if (menu && menu.width > 0 && menu.height > 0) {
-        const top = badge.top + badge.height / 2 - size / 2;
-        const left = leftSide ? Math.max(badge.right, menu.right) + gap : Math.min(badge.left, menu.left) - gap - size;
-        s.top = `${Math.max(gap, Math.min(window.innerHeight - size - gap, top))}px`;
-        s.left = `${left}px`;
-      } else {
-        const atBottom = badge.top + badge.height / 2 > window.innerHeight / 2;
-        const top = atBottom ? badge.top - gap - size : badge.bottom + gap;
-        const left = badge.left + badge.width / 2 - size / 2;
-        s.top = `${Math.max(gap, Math.min(window.innerHeight - size - gap, top))}px`;
-        s.left = `${Math.max(gap, Math.min(window.innerWidth - size - gap, left))}px`;
+      if (menu && menu.width > 0 && menu.height > 0 && top < menu.bottom && top + size > menu.top) {
+        left = leftSide ? menu.right + gap : menu.left - gap - size;
       }
+      s.bottom = s.right = "";
+      s.width = s.height = `${size}px`;
+      s.top = `${Math.max(gap, Math.min(window.innerHeight - size - gap, top))}px`;
+      s.left = `${Math.max(gap, Math.min(window.innerWidth - size - gap, left))}px`;
     } else {
-      s.top = s.left = "";
+      s.top = s.left = s.width = s.height = "";
       s.right = "max(16px, env(safe-area-inset-right))";
       s.bottom = "max(16px, env(safe-area-inset-bottom))";
     }

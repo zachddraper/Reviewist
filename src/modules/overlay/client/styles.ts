@@ -15,7 +15,7 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .button { position: fixed; width: 44px; height: 44px; border-radius: 50%; border: 0; padding: 0; cursor: pointer;
   background: #1d1d22; color: #fff; box-shadow: 0 4px 14px rgba(0,0,0,.3); display: grid; place-items: center;
   -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
-.button svg { width: 22px; height: 22px; display: block; }
+.button svg { width: 50%; height: 50%; display: block; }
 .button.active { background: #e5484d; }
 .button:focus-visible { outline: 3px solid #8ab4ff; outline-offset: 2px; }
 .count { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; border-radius: 9px; padding: 0 5px;
