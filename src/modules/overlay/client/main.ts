@@ -234,7 +234,12 @@ function boot(): void {
     const end = (t[t.length - 1] as { s: number }).s;
     // The docked distance between centres, kept along the path.
     const behind = Math.max(0, end - (badge.height / 2 + gap + size / 2));
-    if (train.s < behind) train.s = Math.min(behind, train.s + 1.6 * Math.min(window.innerWidth, window.innerHeight) * dt);
+    // It eases toward its place behind the badge, so it trails it a moment, and never faster than
+    // a share of the screen's size per second.
+    if (train.s < behind) {
+      const eased = (behind - train.s) * (1 - Math.exp(-dt / 0.12));
+      train.s = Math.min(behind, train.s + Math.min(eased, 1.6 * Math.min(window.innerWidth, window.innerHeight) * dt));
+    }
     // The path behind the button is no longer needed.
     while (t.length > 2 && (t[1] as { s: number }).s < train.s) t.shift();
     const at = trainTo(train.s);
