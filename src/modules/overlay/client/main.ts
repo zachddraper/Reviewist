@@ -201,45 +201,58 @@ function boot(): void {
     return { v, y: px(st[v]) as number, h, x: px(st[h]) as number, width: box.offsetWidth, height: box.offsetHeight, key: `${st.cssText}|${box.offsetWidth}x${box.offsetHeight}` } as const;
   };
   /**
-   * While the badge is dragged the button follows it on a leash: from wherever it is, it moves
-   * toward the badge until it's the docked gap away, and stays put while it's closer. Its speed
-   * is a share of the screen's size per second, so it lags the same on a phone as on a PC.
-   * Once the badge docks again, the button slides into its usual place. Undefined when docked.
+   * While the badge is dragged the button follows it like a train car: along the exact path the
+   * badge took, the docked distance behind it, so a circle drawn with the badge is traced again
+   * a moment later. Its speed along the path is a share of the screen's size per second, so it
+   * lags the same on a phone as on a PC. When the badge docks, the button rolls to the end of
+   * the path and slides into its usual place. Undefined when docked.
    */
-  let leash: { x: number; y: number; at: number } | undefined;
-  const followBadge = (badge: DOMRect, now: number) => {
-    const b = button.getBoundingClientRect();
-    if (!leash) leash = { x: b.left, y: b.top, at: now };
-    const dt = Math.min(0.05, (now - leash.at) / 1000);
-    leash.at = now;
+  let train: { trail: { x: number; y: number; s: number }[]; at: number; s: number; size: number } | undefined;
+  const trainTo = (s: number) => {
+    const t = (train as NonNullable<typeof train>).trail;
+    let k = 1;
+    while (k < t.length - 1 && (t[k] as { s: number }).s < s) k++;
+    const a = t[k - 1] as { x: number; y: number; s: number };
+    const b = (t[k] ?? a) as { x: number; y: number; s: number };
+    const f = b.s > a.s ? Math.max(0, Math.min(1, (s - a.s) / (b.s - a.s))) : 1;
+    return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+  };
+  /** Moves the button along the badge's path. Returns whether it has caught up. */
+  const followBadge = (badge: DOMRect, now: number, docked: boolean) => {
     const size = Math.round(Math.max(28, Math.min(56, badge.height)));
-    const half = { x: b.width / 2, y: size / 2 };
-    const bx = badge.left + badge.width / 2;
-    const by = badge.top + badge.height / 2;
-    const dx = leash.x + half.x - bx;
-    const dy = leash.y + half.y - by;
-    const dist = Math.hypot(dx, dy);
-    // The docked gap between the edges, measured along the line between their centres.
-    const reach = badge.height / 2 + gap + size / 2;
-    if (dist > reach) {
-      const speed = 1.6 * Math.min(window.innerWidth, window.innerHeight);
-      const step = Math.min(dist - reach, speed * dt, (dist - reach) * Math.min(1, dt * 12));
-      leash.x -= (dx / dist) * step;
-      leash.y -= (dy / dist) * step;
+    const centre = { x: badge.left + badge.width / 2, y: badge.top + badge.height / 2 };
+    if (!train) {
+      const b = button.getBoundingClientRect();
+      train = { trail: [{ x: b.left + b.width / 2, y: b.top + b.height / 2, s: 0 }], at: now, s: 0, size };
     }
+    const dt = Math.min(0.05, (now - train.at) / 1000);
+    train.at = now;
+    const t = train.trail;
+    const last = t[t.length - 1] as { x: number; y: number; s: number };
+    const moved = Math.hypot(centre.x - last.x, centre.y - last.y);
+    if (moved > 0.5) t.push({ ...centre, s: last.s + moved });
+    const end = (t[t.length - 1] as { s: number }).s;
+    // The docked distance between centres, kept along the path.
+    const behind = Math.max(0, end - (badge.height / 2 + gap + size / 2));
+    if (train.s < behind) train.s = Math.min(behind, train.s + 1.6 * Math.min(window.innerWidth, window.innerHeight) * dt);
+    // The path behind the button is no longer needed.
+    while (t.length > 2 && (t[1] as { s: number }).s < train.s) t.shift();
+    const at = trainTo(train.s);
+    const b = button.getBoundingClientRect();
     const st = button.style;
     button.classList.add("following");
     st.height = st.minWidth = `${size}px`;
     st.width = button.classList.contains("pill") ? "auto" : `${size}px`;
     st.right = st.bottom = "";
-    st.left = `${leash.x}px`;
-    st.top = `${leash.y}px`;
+    st.left = `${at.x - b.width / 2}px`;
+    st.top = `${at.y - size / 2}px`;
     placeBanner();
+    return docked && train.s >= behind - 0.5;
   };
   /** Slides the button from where it is into the place `place` gives it. */
   const dock = () => {
     const from = button.getBoundingClientRect();
-    leash = undefined;
+    train = undefined;
     button.classList.remove("following");
     place();
     const to = button.getBoundingClientRect();
@@ -1052,15 +1065,14 @@ function boot(): void {
     // otherwise it follows the badge's measured position, such as while it's dragged.
     const badgeEl = profile.badge?.();
     const corner = cornerOf(badgeEl);
-    if (corner === "moving" && badgeEl) {
-      followBadge(badgeEl.getBoundingClientRect(), performance.now());
+    if (badgeEl && (corner === "moving" || train)) {
+      // Dragged, or docked while the button is still rolling along the path behind it.
+      const caughtUp = followBadge(badgeEl.getBoundingClientRect(), performance.now(), corner !== "moving");
       placedFor = "";
+      if (caughtUp) dock();
       return void requestAnimationFrame(track);
     }
-    if (leash) {
-      dock();
-      placedFor = "";
-    }
+    if (train) dock();
     const key = corner && corner !== "moving"
       ? `${corner.key}|${menuOpen()}|${button.className}`
       : `${r(badgeEl)}|${r(profile.menu?.())}|${window.innerWidth}x${window.innerHeight}`;
