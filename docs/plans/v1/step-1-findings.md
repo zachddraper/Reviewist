@@ -6,7 +6,7 @@ Safari uses, both on the PC. The gateway was about 70 lines of Node with no pack
 
 | # | Question | Answer |
 |---|---|---|
-| 1 | Sign-in and live reload through the gateway | **Yes** on the PC. iPhone: sign-in **yes**, live reload **not confirmed** |
+| 1 | Sign-in and live reload through the gateway | **Yes**, on the PC and on iPhone (sample app) |
 | 2 | Button survives a crash, a compile error and a stopped server | **Yes** |
 | 3 | Component, file and line of a marked item | **Yes** in Chromium, **partly** in Safari's engine |
 | 4 | Button follows the Next.js badge, or uses its own corner | **Yes** |
@@ -25,8 +25,8 @@ Safari uses, both on the PC. The gateway was about 70 lines of Node with no pack
   localhost, and the page never became clickable. It worked once the gateway replaced the
   `Origin` header on Next.js's own dev requests (`/_next`, `/__nextjs`).
 
-- **iPhone, sample app:** pages opened, buttons worked and sign-in finished, over the PC's
-  Tailscale address. No Tailscale setting was changed.
+- **iPhone, sample app:** pages opened, buttons worked, sign-in finished, and an edit on the PC
+  appeared without a refresh, over the PC's Tailscale address. No Tailscale setting was changed.
 
 ## 2. Button when things break
 Present and on top in every case. Tested on both apps unless marked.
@@ -51,6 +51,8 @@ If the server stops while a page is open, the page stays as it was and nothing s
 - **Safari's engine:** own line for 10 of the same 60. It leaves file addresses out of
   server component traces and drops some frames. All 60 still gave component names and the line
   where a parent component is used.
+- **On the iPhone:** taps named the right component in the sample, for browser and server
+  components. File and line weren't looked up there.
 - **Fallback:** looking the component's name up in the build output found the right file and
   line for all 5 components tried in the sample. Not tried on the first real app; two components
   with the same name would give two matches.
@@ -116,8 +118,8 @@ From trying the test page on the iPhone.
 - Tapping an item draws the box around the component it belongs to. A tap must always show
   something.
 
-Both were added to the test page and passed a rehearsal with emulated touch, along with
-naming the component. The owner hasn't tried them on the iPhone yet.
+Both were added to the test page and used on the iPhone: each tap found its component. The owner
+hasn't said yet whether they feel right.
 
 ## Not covered
 Next.js with webpack, older versions, and apps whose security policy (CSP) blocks added scripts.
