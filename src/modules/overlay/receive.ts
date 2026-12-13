@@ -4,7 +4,7 @@
  */
 import type http from "node:http";
 import { CaptureError, capture, type LocateContext, parsePageCapture } from "../capture/index.ts";
-import { createNote, isTag, type NoteTag } from "../notes/index.ts";
+import { addToNote, createNote, isTag, NoteError, type NoteTag, parseId, resolveRef } from "../notes/index.ts";
 import { notesPath } from "./config.ts";
 
 export type ReceiveContext = {
@@ -21,11 +21,15 @@ export type SentNote = {
   text: string;
   tags: NoteTag[];
   capture: unknown;
+  /** Adds this as a new mark on an existing note of this app, instead of a new note. */
+  addTo?: string;
 };
 
 const maxBody = 14 * 1024 * 1024;
 const maxText = 20_000;
 const titleLength = 80;
+/** Who an addition from the app's pages is by. There's no sign-in, so it's the owner's side. */
+const addedBy = "Owner";
 
 class BadRequest extends Error {
   readonly status: number;
@@ -52,7 +56,8 @@ export function parseSentNote(value: unknown): SentNote {
   if (v.text.length > maxText) throw new BadRequest(`A note can be at most ${maxText} characters.`);
   const tags = v.tags ?? [];
   if (!Array.isArray(tags) || !tags.every(isTag)) throw new BadRequest("tags must be a list of Bug, Idea, Confusing or Wording.");
-  return { clientId: v.clientId, text: v.text, tags: [...new Set(tags)], capture: v.capture };
+  if (v.addTo !== undefined && (typeof v.addTo !== "string" || !/^[\w-]{1,32}$/.test(v.addTo))) throw new BadRequest("addTo must be a note ID.");
+  return { clientId: v.clientId, text: v.text, tags: [...new Set(tags)], capture: v.capture, ...(v.addTo ? { addTo: v.addTo } : {}) };
 }
 
 function readBody(req: http.IncomingMessage): Promise<string> {
@@ -107,6 +112,27 @@ export function noteRoutes(ctx: ReceiveContext) {
         throw err;
       }
       const captured = await capture(page, ctx.locate);
+      if (sent.addTo) {
+        // Only an open note of this same app.
+        const id = resolveRef(sent.addTo, ctx.abbreviation);
+        if (!id || parseId(id)?.abbreviation !== ctx.abbreviation) throw new BadRequest(`There's no note ${sent.addTo} in this app.`, 404);
+        const f = captured.fields;
+        let note;
+        try {
+          note = addToNote(ctx.notesProjectDir, id, {
+            by: addedBy,
+            text: sent.text,
+            tags: sent.tags,
+            addition: { page: f.page, device: f.device, mark: f.mark, codeLocation: f.codeLocation },
+            screenshot: Object.values(captured.files)[0],
+          }, ctx.abbreviation);
+        } catch (err) {
+          if (err instanceof NoteError) throw new BadRequest(err.message, /no note/i.test(err.message) ? 404 : 409);
+          throw err;
+        }
+        saved.set(sent.clientId, note.id);
+        return reply(res, 200, { id: note.id, added: true }), true;
+      }
       const note = createNote(
         ctx.notesProjectDir,
         ctx.abbreviation,

@@ -7,7 +7,7 @@
  * of our headings are escaped so they can't start a section.
  */
 import { Document, isMap, isSeq, parseDocument } from "yaml";
-import { isStatus, isTag, type Mark, type Note, type NoteFields, type NoteStatus, type Reply } from "./model.ts";
+import { type Addition, isStatus, isTag, type Mark, type Note, type NoteFields, type NoteStatus, type Reply } from "./model.ts";
 
 export type ParsedNote = Omit<Note, "folder" | "archived">;
 
@@ -122,8 +122,61 @@ function replyHeading(reply: Reply): string {
 
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 
+/** Starts the part of a reply that holds a mark added with it. */
+const additionHeading = "#### Added mark";
+
+function renderAddition(a: Addition): string {
+  const front: Record<string, unknown> = {};
+  if (a.page) front.page = oneLine(a.page);
+  if (a.device) front.device = oneLine(a.device);
+  if (a.mark) front.mark = markFront(a.mark);
+  if (a.codeLocation) front.code_location = a.codeLocation.replace(/\r\n?/g, "\n").trim();
+  const parts = [`${additionHeading}\n`];
+  if (Object.keys(front).length) parts.push(fenced(new Document(front).toString().trimEnd(), "yaml"));
+  if (a.screenshot) parts.push(`![Screenshot](${encodeURI(a.screenshot)})\n`);
+  return parts.join("\n");
+}
+
 export function renderReply(reply: Reply): string {
-  return `${replyHeading(reply)}\n\n${escapeText(reply.text)}\n`;
+  const body = `${replyHeading(reply)}\n\n${escapeText(reply.text)}\n`;
+  return reply.addition ? `${body}\n${renderAddition(reply.addition)}` : body;
+}
+
+/** Splits a reply's lines into its text and the added mark, ignoring headings in code. */
+function parseReplyBody(lines: string[]): { text: string; addition?: Addition } {
+  let open: string | undefined;
+  let at = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] as string;
+    const f = /^\s{0,3}(`{3,}|~{3,})/.exec(line);
+    if (f) {
+      const marker = f[1] as string;
+      if (!open) open = marker;
+      else if (marker[0] === open[0] && marker.length >= open.length && line.trim() === marker) open = undefined;
+    }
+    if (!open && line.trim() === additionHeading) {
+      at = i;
+      break;
+    }
+  }
+  if (at < 0) return { text: unescapeText(lines.join("\n")) };
+  const rest = lines.slice(at + 1).join("\n");
+  const addition: Addition = {};
+  const block = /^\s*(`{3,}|~{3,})yaml[^\n]*\n([\s\S]*?)\n\s*\1\s*$/m.exec(rest);
+  if (block) {
+    const doc = parseDocument(block[2] as string);
+    if (doc.errors.length > 0) throw new NoteFileError(`An added mark isn't valid YAML: ${doc.errors[0]?.message}`);
+    const f = (doc.toJS() ?? {}) as Record<string, unknown>;
+    if (typeof f !== "object" || Array.isArray(f)) throw new NoteFileError("An added mark must be a list of fields.");
+    addition.page = optionalString(f, "page");
+    addition.device = optionalString(f, "device");
+    addition.mark = parseMark(f.mark);
+    addition.codeLocation = optionalString(f, "code_location");
+  }
+  const shot = /!\[[^\]]*\]\(([^)]+)\)/.exec(block ? rest.slice((block.index ?? 0) + block[0].length) : rest)?.[1];
+  if (shot) addition.screenshot = decodeURI(shot);
+  for (const k of Object.keys(addition) as (keyof Addition)[]) if (addition[k] === undefined) delete addition[k];
+  return { text: unescapeText(lines.slice(0, at).join("\n")), addition };
 }
 
 /** The whole file for a new note. */
@@ -200,7 +253,9 @@ function parseReplies(text: string): Reply[] {
   let cur: Reply | undefined;
   let buf: string[] = [];
   const push = () => {
-    if (cur) replies.push({ ...cur, text: unescapeText(buf.join("\n")) });
+    if (!cur) return;
+    const { text, addition } = parseReplyBody(buf);
+    replies.push({ ...cur, text, ...(addition ? { addition } : {}) });
   };
   for (const line of text.split("\n")) {
     const h = /^### (.*) · (\S+)\s*$/.exec(line);
@@ -275,6 +330,21 @@ export function withStatus(raw: string, status: NoteStatus): string {
   const doc = parseDocument(frontText);
   if (doc.errors.length > 0 || !isMap(doc.contents)) throw new NoteFileError("The front matter can't be read.");
   doc.set("status", status);
+  return `---\n${doc.toString({ flowCollectionPadding: false }).trimEnd()}\n---\n${body}`;
+}
+
+/** Adds tags to the front matter, keeping the ones it has, and leaves everything else as written. */
+export function withTags(raw: string, add: readonly string[]): string {
+  const { frontText, body } = splitFrontMatter(raw);
+  const doc = parseDocument(frontText);
+  if (doc.errors.length > 0 || !isMap(doc.contents)) throw new NoteFileError("The front matter can't be read.");
+  const have = (doc.toJS() as { tags?: unknown }).tags;
+  const list = Array.isArray(have) ? have.map(String) : [];
+  const next = [...list, ...add.filter((t) => !list.includes(t))];
+  if (next.length === list.length) return raw;
+  const node = doc.createNode(next);
+  node.flow = true;
+  doc.set("tags", node);
   return `---\n${doc.toString({ flowCollectionPadding: false }).trimEnd()}\n---\n${body}`;
 }
 

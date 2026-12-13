@@ -5,8 +5,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { formatId, maxNumber, parseId, resolveRef } from "./ids.ts";
-import { type Note, type NoteFields, type NoteStatus, type Reply, shownStatus, type UnreadableNote } from "./model.ts";
-import { NoteFileError, parseNote, renderNote, withReply, withStatus } from "./note-file.ts";
+import { type Addition, type Note, type NoteFields, type NoteStatus, type NoteTag, type Reply, shownStatus, type UnreadableNote } from "./model.ts";
+import { NoteFileError, parseNote, renderNote, withReply, withStatus, withTags } from "./note-file.ts";
 
 export class NoteError extends Error {}
 
@@ -199,6 +199,31 @@ export function addReply(projectDir: string, ref: string, reply: Omit<Reply, "at
   if (reply.by.trim() === "") throw new NoteError("A reply needs to say who wrote it.");
   const note = readable(projectDir, ref, abbreviation);
   rewrite(note, (raw) => withReply(raw, { ...reply, at: reply.at ?? new Date().toISOString() }));
+  return readable(projectDir, note.id);
+}
+
+/**
+ * Adds a new mark to an open note: a reply with where it was made, and its screenshot saved
+ * beside the first as screenshot-2.jpg, screenshot-3.jpg and so on. Tags given are added.
+ */
+export function addToNote(
+  projectDir: string,
+  ref: string,
+  input: { by: string; text: string; tags?: readonly NoteTag[]; addition: Omit<Addition, "screenshot">; screenshot?: Uint8Array },
+  abbreviation?: string,
+): Note {
+  if (input.text.trim() === "") throw new NoteError("An addition needs some text.");
+  if (input.by.trim() === "") throw new NoteError("A reply needs to say who wrote it.");
+  const note = readable(projectDir, ref, abbreviation);
+  if (note.archived) throw new NoteError(`${note.id} is closed. Reopen it first.`);
+  const addition: Addition = { ...input.addition };
+  if (input.screenshot) {
+    let n = 2;
+    while (fs.existsSync(path.join(note.folder, `screenshot-${n}.jpg`))) n += 1;
+    addition.screenshot = `screenshot-${n}.jpg`;
+    fs.writeFileSync(path.join(note.folder, addition.screenshot), input.screenshot, { flag: "wx" });
+  }
+  rewrite(note, (raw) => withReply(withTags(raw, input.tags ?? []), { by: input.by, at: new Date().toISOString(), text: input.text, addition }));
   return readable(projectDir, note.id);
 }
 

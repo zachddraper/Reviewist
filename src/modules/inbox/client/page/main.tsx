@@ -337,6 +337,17 @@ function Detail(props: { id: string; app?: InboxApp; tick: number; onChange(): v
                   {r.by} · {when(r.at)}
                 </div>
                 <div className="body">{r.text}</div>
+                {r.addition && (
+                  <div className="added">
+                    <div className="by">Added mark{r.addition.page ? ` · ${r.addition.page}` : ""}{r.addition.device ? ` · ${r.addition.device}` : ""}</div>
+                    {r.addition.screenshot && (
+                      <a href={api.screenshot(id, r.addition.screenshot)} target="_blank" rel="noreferrer">
+                        <img src={api.screenshot(id, r.addition.screenshot)} alt={`Screenshot added to ${id}`} />
+                      </a>
+                    )}
+                    {r.addition.codeLocation && <pre>{r.addition.codeLocation}</pre>}
+                  </div>
+                )}
               </div>
             ))}
             <textarea placeholder={canReopen ? "Reply, or say why it's being reopened" : "Reply"} value={reply} onChange={(e) => setReply(e.target.value)} aria-label="Reply" />

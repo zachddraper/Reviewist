@@ -136,6 +136,24 @@ export function makePanel(options: PanelOptions): Panel {
       for (const r of n.replyList) {
         const item = el("div", "reply");
         item.append(el("div", "by", `${r.by} · ${when(r.at)}`), el("div", "body", r.text));
+        const a = r.addition;
+        if (a) {
+          const added = el("div", "added");
+          const head = el("div", "added-head");
+          head.append(el("span", undefined, a.page ? `Added mark · ${a.page}` : "Added mark"));
+          if (a.mark && !n.archived) head.append(button("Show me", "link", () => options.showMe({ ...n, page: a.page, mark: a.mark, screenshot: false })));
+          added.append(head);
+          if (a.screenshot) {
+            const img = el("img");
+            img.src = api.screenshot(n.id, a.screenshot);
+            img.alt = `Screenshot added to ${n.id}`;
+            img.loading = "lazy";
+            img.addEventListener("click", () => window.open(img.src, "_blank", "noopener"));
+            added.append(img);
+          }
+          if (a.codeLocation) added.append(el("pre", undefined, a.codeLocation));
+          item.append(added);
+        }
         list.append(item);
       }
       d.append(list);
@@ -194,6 +212,7 @@ export function makePanel(options: PanelOptions): Panel {
     );
     text.addEventListener("input", () => busy(false));
     d.append(text, buttons, error);
+    if (!n.archived && !matchMedia("(pointer: coarse)").matches) d.append(el("div", "keys", "Space adds a new mark to this note"));
     if (canReopen) d.append(el("div", "line", n.archived ? "Write why, then Reopen. It goes back to New." : "To reopen, write why in the reply box."));
     body.replaceChildren(d);
     busy(false);

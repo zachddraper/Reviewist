@@ -97,8 +97,9 @@ export function imageFromOwnPage(req: http.IncomingMessage): boolean {
 
 const screenshotName = /^[\w-]+\.(jpe?g|png)$/i;
 
-function sendScreenshot(res: http.ServerResponse, n: Note): void {
-  const name = n.screenshot;
+function sendScreenshot(res: http.ServerResponse, n: Note, added?: string): void {
+  // The note's own screenshot, or one added with a reply. Only files the note names.
+  const name = added === undefined ? n.screenshot : n.replies.find((r) => r.addition?.screenshot === added)?.addition?.screenshot;
   const file = name && screenshotName.test(name) ? path.join(n.folder, name) : undefined;
   if (!file || !fs.existsSync(file)) throw new HttpError(404, `${n.id} has no screenshot.`);
   res.writeHead(200, {
@@ -110,7 +111,7 @@ function sendScreenshot(res: http.ServerResponse, n: Note): void {
 }
 
 /**
- * Handles `notes`, `notes/<id>`, `notes/<id>/screenshot` and `notes/<id>/<action>` below a
+ * Handles `notes`, `notes/<id>`, `notes/<id>/screenshot[/<file>]` and `notes/<id>/<action>` below a
  * prefix. Resolves false when `rest` isn't one of them. Changes arrive as POST; the caller
  * has already checked that they come from a page on its own address.
  */
@@ -122,7 +123,7 @@ export async function handleNotes(
   options: { inApp: boolean; listScope?: () => AppScope; query?: URLSearchParams },
 ): Promise<boolean> {
   const parts = rest.split("/").map(decodeURIComponent);
-  if (parts[0] !== "notes" || parts.length > 3) return false;
+  if (parts[0] !== "notes" || parts.length > 4 || (parts.length === 4 && parts[2] !== "screenshot")) return false;
   try {
     if (parts.length === 1) {
       if (!options.listScope) return false;
@@ -139,7 +140,7 @@ export async function handleNotes(
     const n = noteIn(scope, ref, !archivedOk);
     if (what === undefined || what === "screenshot") {
       if (req.method !== "GET") throw new HttpError(405, "Use GET.");
-      if (what === "screenshot") return sendScreenshot(res, n), true;
+      if (what === "screenshot") return sendScreenshot(res, n, parts[3]), true;
       return sendJson(res, 200, view(scope.abbreviation, scope.projectDir, n, { inApp: options.inApp })), true;
     }
     const allowed: readonly string[] = options.inApp ? appActions : pcActions;

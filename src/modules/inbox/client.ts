@@ -14,8 +14,8 @@ import type { NoteView } from "./types.ts";
 export type { Anchor, BadgeState };
 
 export type NotesUi = {
-  /** Opens the list of this app's open notes, growing out of `anchor`. */
-  open(anchor: Anchor): void;
+  /** Opens the list of this app's open notes, growing out of `anchor`, on note `id` if given. */
+  open(anchor: Anchor, id?: string): void;
   close(): void;
   isOpen(): boolean;
   /** The note open in the list, if one is. */
@@ -94,7 +94,7 @@ export function notesUi(root: ShadowRoot, options: { app: string; appName: strin
   }
 
   return {
-    open: (from) => open(from),
+    open: (from, id) => open(from, id),
     close,
     isOpen: () => panel !== undefined,
     openNoteId: () => panel?.noteId(),

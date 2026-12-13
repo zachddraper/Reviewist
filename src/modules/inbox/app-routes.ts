@@ -78,7 +78,7 @@ export function appNoteRoutes(scope: AppScope, options: { sessionAfter?: () => n
     const rest = path.slice(appApi.length);
     // Reading notes also needs Reviewist's header, so only a page on this address can ask.
     // Screenshots are shown as images, which can't send it.
-    const image = rest.endsWith("/screenshot") && imageFromOwnPage(req);
+    const image = /\/screenshot(\/[\w.-]+)?$/.test(rest) && imageFromOwnPage(req);
     if (req.method === "GET" && !image && req.headers[requestHeader] !== "1") {
       res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
       res.end("Reviewist only answers this to a page on its own address.");

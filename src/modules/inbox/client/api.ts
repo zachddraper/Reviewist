@@ -31,5 +31,5 @@ export const api = {
   reply: (id: string, text: string) => call<NoteView>(`${at(id)}/reply`, { method: "POST", body: { text } }),
   reopen: (id: string, text: string) => call<NoteView>(`${at(id)}/reopen`, { method: "POST", body: { text } }),
   close: (id: string) => call<{ id: string }>(`${at(id)}/close`, { method: "POST" }),
-  screenshot: (id: string) => `${appApi}${at(id)}/screenshot`,
+  screenshot: (id: string, file?: string) => `${appApi}${at(id)}/screenshot${file ? `/${encodeURIComponent(file)}` : ""}`,
 };

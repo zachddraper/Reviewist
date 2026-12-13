@@ -48,6 +48,13 @@ ${menuTheme}
 .reply { background: var(--rv-soft); border-radius: 8px; padding: 8px 10px; }
 .reply .by { color: var(--rv-muted); font-size: 12px; line-height: 16px; }
 .reply .body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.added { margin-top: 8px; display: grid; gap: 6px; }
+.added-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--rv-muted); font-size: 12px; line-height: 16px; }
+.added-head span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.added img { max-height: 24vh; }
+.added pre { margin: 0; }
+button.link { background: none; border: 0; padding: 0; height: auto; color: var(--rv-text); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.detail .keys { color: var(--rv-muted); font-size: 12px; line-height: 16px; }
 .detail textarea { min-height: 64px; }
 .buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .buttons button { border: 1px solid var(--rv-border); border-radius: 6px; height: 32px; padding: 0 12px; cursor: pointer;

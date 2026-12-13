@@ -32,7 +32,13 @@ export type NoteView = NoteSummary & {
   /** Where it was marked, in page pixels, and a selector for the marked item. */
   mark?: { kind: "item" | "box"; x: number; y: number; width: number; height: number; viewport: string; selector?: string };
   screenshot: boolean;
-  replyList: { by: string; at: string; text: string }[];
+  replyList: {
+    by: string;
+    at: string;
+    text: string;
+    /** A mark added with this reply. Its screenshot is at `notes/<id>/screenshot/<file>`. */
+    addition?: { page?: string; device?: string; mark?: NoteView["mark"]; codeLocation?: string; screenshot?: string };
+  }[];
 };
 
 export type InboxApp = {

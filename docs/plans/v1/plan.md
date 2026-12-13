@@ -104,6 +104,7 @@ component starts.
 
 - Laid out like a skill. `NOTE.md` starts with name, description, status, tags, page,
   app version and commit; then the note, code location, snippet, screenshot and replies.
+  A reply can carry a new mark added to the note later, with its own screenshot.
 - **Note IDs** are also the folder names: the app's abbreviation, then a six-digit count,
   from `FB-000001` to `FB-999999`. The title is only in `NOTE.md`.
 - Each project counts from 1. Numbers are never reused, even after the archive is cleared,

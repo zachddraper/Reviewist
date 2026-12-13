@@ -78,7 +78,7 @@ export function startInbox(options: { db: Database; port: number; host?: string 
     const rest = path.slice("/api/".length);
     // Every API call carries Reviewist's header, which a page on another site can't send unasked.
     // Screenshots are shown as images, which can't send it; the browser says where those come from.
-    const image = req.method === "GET" && rest.endsWith("/screenshot") && imageFromOwnPage(req);
+    const image = req.method === "GET" && /\/screenshot(\/[\w.-]+)?$/.test(rest) && imageFromOwnPage(req);
     if (!image && !fromOwnPage(req)) throw new HttpError(403, "The inbox only answers its own page.");
     if (rest === "inbox" && req.method === "GET") {
       return sendJson(res, 200, await inboxData(db, { includeArchived: url.searchParams.get("closed") === "1" }));

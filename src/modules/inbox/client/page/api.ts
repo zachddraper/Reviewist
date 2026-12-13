@@ -31,5 +31,5 @@ export const api = {
   close: (id: string) => call<NoteView>(`${at(id)}/close`, { method: "POST" }),
   status: (id: string, status: string) => call<NoteView>(`${at(id)}/status`, { method: "POST", body: { status } }),
   clearArchive: (app: string, count: number) => call<{ deleted: number }>(`apps/${encodeURIComponent(app)}/clear-archive`, { method: "POST", body: { count } }),
-  screenshot: (id: string) => `/api/${at(id)}/screenshot`,
+  screenshot: (id: string, file?: string) => `/api/${at(id)}/screenshot${file ? `/${encodeURIComponent(file)}` : ""}`,
 };

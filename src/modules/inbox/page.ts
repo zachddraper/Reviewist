@@ -77,6 +77,9 @@ tr.unreadable td { color: var(--bad); }
 .reply { border-left: 3px solid var(--line); padding: 2px 0 2px 10px; margin-bottom: 8px; }
 .reply .by { color: var(--muted); font-size: 12px; }
 .reply .body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.reply .added { display: grid; gap: 6px; margin-top: 6px; }
+.reply .added img { max-height: 240px; }
+.reply .added pre { margin: 0; }
 textarea { width: 100%; min-height: 70px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); margin: 4px 0 8px; resize: vertical; }
 @media (max-width: 900px) { main.with-detail { grid-template-columns: 1fr; } .detail { position: static; max-height: none; } }
 </style>

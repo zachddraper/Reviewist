@@ -25,6 +25,7 @@ These fill in what the plan leaves open; the plan's own rules are unchanged.
 | Screens | The full inbox in React, bundled by esbuild with the overlay. The notes list in the app is plain DOM inside the overlay, like the rest of it | 0001 picks React for screens; 0004 keeps React out of the app's pages |
 | Notes pill toggles | Pressing the Notes pill while the notes list is open closes it | The owner, 2026-12-13 |
 | Space with the list open | With the notes list open, no note open and nothing being typed, Space closes the list and starts marking | The owner, 2026-12-13 |
+| Space with a note open | Adds to that note instead: marking says "Adding to FB-…", the sheet says "Add to FB-…", and saving adds a reply by Owner with the new mark's page, device, place and code location, and its screenshot as `screenshot-2.jpg`, `-3` and so on. Tags typed are added to the note. The list then opens on the note, which shows the added mark with its own Show me. In `NOTE.md` it is a `#### Added mark` part of the reply, with those fields in a YAML block and the screenshot below. Only open notes of the same app | The owner chose "a new mark and text", 2026-12-13 |
 | Note shortcuts | In the note box, `/tag` (with suggestions as you type) sets that tag and is removed from the text; Enter saves and closes; Shift+Enter adds a new line | The owner, 2026-12-13 |
 
 ## Not included

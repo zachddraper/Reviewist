@@ -414,6 +414,27 @@ test("note shortcuts: /tag sets a tag, Enter saves, Notes toggles the list, Spac
     await waitFor(async () => assert.equal(await page.evaluate("window.__reviewist?.state()"), "marking"), 3000);
     assert.equal(await o.locator(".panel:not([data-closing])").count(), 0);
     await page.keyboard.press("Escape");
+
+    // Space with a note open adds a new mark to that note.
+    await page.waitForTimeout(400);
+    await o.locator("button.button").dblclick();
+    await o.locator(".row", { hasText: id }).click();
+    await o.locator(".detail .keys", { hasText: "Space adds" }).waitFor();
+    await page.keyboard.press(" ");
+    await waitFor(async () => assert.equal(await page.evaluate("window.__reviewist?.state()"), "marking"), 3000);
+    assert.match((await o.locator(".hint").textContent()) ?? "", new RegExp(`Adding to ${id}`));
+    await page.mouse.click(go.x + 5, go.y + 5);
+    assert.equal(await o.locator(".sheet-head strong").textContent(), `Add to ${id}`);
+    await text.pressSequentially("Also here /wording");
+    await text.press("Escape");
+    await text.press("Enter");
+    await waitFor(async () => assert.match((await o.locator(".toast").textContent()) ?? "", new RegExp(`Added to ${id}`)), 5000);
+    await o.locator(".reply .added", { hasText: "Added mark" }).waitFor();
+    assert.equal(await o.locator(".reply .added img").count(), 1);
+    const after = readNote(id);
+    assert.match(after, /^tags: \[Bug, Idea, Wording\]$/m);
+    assert.match(after, /#### Added mark\n\n```yaml\npage: \//);
+    assert.match(after, /!\[Screenshot\]\(screenshot-2\.jpg\)/);
     assert.deepEqual(errors, []);
   } finally {
     await page.close();

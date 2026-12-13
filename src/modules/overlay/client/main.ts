@@ -31,6 +31,8 @@ type Handoff = {
   target?: Target;
   text?: string;
   tags?: string[];
+  /** The open note a new mark is being added to. */
+  addTo?: string;
   /** Set when the overlay reloaded itself for a dev update, so the new one says so. */
   updated?: boolean;
 };
@@ -107,6 +109,8 @@ function boot(): void {
   // ---- State --------------------------------------------------------------------------------
   let state: "idle" | "marking" | "composing" = "idle";
   let target: Target | undefined;
+  /** The note a new mark goes to, when Space was pressed with a note open; else a new note. */
+  let addTo: string | undefined;
   let shield: HTMLElement | undefined;
   let hint: HTMLElement | undefined;
   let sheet: ReturnType<typeof makeSheet> | undefined;
@@ -580,6 +584,7 @@ function boot(): void {
       target,
       text: sheet?.text.value,
       tags: sheet?.chosen(),
+      ...(addTo ? { addTo } : {}),
       ...(updated ? { updated: true } : {}),
     };
     life.abort();
@@ -672,7 +677,7 @@ function boot(): void {
   // The notes list and the note sheet open on Reviewist's button the way Next.js's menu opens on
   // its badge: the same gap, lined up with the button's outer edge.
   notesOpen = () => notes.isOpen();
-  const openNotes = () => {
+  const openNotes = (id?: string) => {
     // From the button and its pill together, which stay out while the list is open.
     const b = button.getBoundingClientRect();
     const p = pill.hidden ? b : pill.getBoundingClientRect();
@@ -681,7 +686,7 @@ function boot(): void {
     const from = new DOMRect(left, b.top, right - left, b.height);
     stopAll();
     closeMenu();
-    notes.open(from);
+    notes.open(from, id);
     renderButton();
   };
   pill.addEventListener("click", (e) => {
@@ -823,14 +828,15 @@ function boot(): void {
     wireShield(shield);
   }
 
-  function startMarking() {
+  function startMarking(to?: string) {
     notes.close();
+    addTo = to;
     state = "marking";
     showShield();
     hint = el("div", "hint");
-    hint.textContent = coarse
+    hint.textContent = (to ? `Adding to ${to}. ` : "") + (coarse
       ? "Tap an item, or hold and then drag to box an area."
-      : "Click an item, or drag to box an area. Esc to stop.";
+      : "Click an item, or drag to box an area. Esc to stop.");
     root.append(hint);
     renderButton();
   }
@@ -838,6 +844,7 @@ function boot(): void {
   function stopAll() {
     state = "idle";
     target = undefined;
+    addTo = undefined;
     shield?.remove();
     shield = undefined;
     hint?.remove();
@@ -943,14 +950,15 @@ function boot(): void {
   function makeSheet() {
     const form = el("form", "sheet");
     form.setAttribute("role", "dialog");
-    form.setAttribute("aria-label", "New note");
+    const to = addTo;
+    form.setAttribute("aria-label", to ? `Add to ${to}` : "New note");
     const head = el("div", "sheet-head");
     const title = el("strong");
-    title.textContent = "New note";
+    title.textContent = to ? `Add to ${to}` : "New note";
     const where = el("span", "where");
     head.append(title, where);
     const text = el("textarea");
-    text.placeholder = "What's wrong, or what would be better?";
+    text.placeholder = to ? "What does this add?" : "What's wrong, or what would be better?";
     text.setAttribute("aria-label", "Note");
     const tagBox = el("div", "tags");
     tagBox.setAttribute("role", "group");
@@ -1101,11 +1109,15 @@ function boot(): void {
         screenshot: await t.shot,
       };
       const clientId = newClientId();
-      const item: Outgoing = { clientId, savedAt: Date.now(), body: { clientId, text: text.value, tags: chosen, capture: page } };
+      const item: Outgoing = { clientId, savedAt: Date.now(), body: { clientId, text: text.value, tags: chosen, capture: page, ...(to ? { addTo: to } : {}) } };
       await keep(item);
       const r = await send(item);
       await updateCount();
-      if (r.ok) {
+      if (r.ok && to) {
+        stopAll();
+        toast(`Added to ${r.id}.`);
+        openNotes(r.id);
+      } else if (r.ok) {
         stopAll();
         toast(`Saved as ${r.id}.`);
       } else if (r.retry) {
@@ -1271,18 +1283,19 @@ function boot(): void {
   window.addEventListener("blur", closeMenu, { signal });
   document.addEventListener("scroll", closeMenu, { capture: true, passive: true, signal });
 
-  // Space with the notes list open takes a new note, unless something is being typed in.
+  // Space with the notes list open takes a new note, or adds a new mark to the note open in it,
+  // unless something is being typed in.
   const typing = (e: Event) => {
     const t = e.composedPath()[0];
     return t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
   };
   document.addEventListener("keydown", (e) => {
     if (e.key !== " " || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !notes.isOpen() || typing(e)) return;
-    if (notes.openNoteId()) return;
+    const open = notes.openNoteId();
     e.preventDefault();
     e.stopPropagation();
     notes.close();
-    startMarking();
+    startMarking(open);
   }, { capture: true, signal });
 
   document.addEventListener("keydown", (e) => {
@@ -1345,8 +1358,9 @@ function boot(): void {
     delete window.__reviewistHandoff;
     if (h?.format !== 1) return;
     if (h.updated) setPillStatus({ text: "Reviewist updated", tone: "done", until: Date.now() + 3000 });
-    if (h.state === "marking") return startMarking();
+    if (h.state === "marking") return startMarking(h.addTo);
     if (h.state !== "composing" || !h.target) return;
+    addTo = h.addTo;
     setTarget(h.target);
     if (!sheet) return;
     sheet.text.value = h.text ?? "";
