@@ -71,7 +71,20 @@ async function gitOrStop(cwd: string, args: string[], message: string): Promise<
 /** Whether `root` is the top of a git checkout, rather than a folder inside some other repository. */
 export async function isCheckout(root: string): Promise<boolean> {
   const r = await git(root, ["rev-parse", "--show-toplevel"]);
-  return r.ok && path.relative(path.resolve(r.out), path.resolve(root)) === "";
+  return r.ok && samePath(r.out, root);
+}
+
+/** Whether two paths name the same folder, also when Windows writes one with short 8.3 names or other casing. */
+function samePath(a: string, b: string): boolean {
+  const real = (p: string) => {
+    try {
+      return fs.realpathSync.native(path.resolve(p));
+    } catch {
+      return path.resolve(p);
+    }
+  };
+  const [x, y] = [real(a), real(b)];
+  return process.platform === "win32" ? x.toLowerCase() === y.toLowerCase() : x === y;
 }
 
 /**
