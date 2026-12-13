@@ -40,7 +40,8 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   background: #1d1d22; color: #fff; padding: 10px 16px; border-radius: 10px; box-shadow: 0 4px 16px rgba(0,0,0,.3);
   max-width: calc(100vw - 24px); }
 .sheet { position: fixed; right: 16px; bottom: 16px; width: 360px; max-width: calc(100vw - 32px); background: #fff; color: #1d1d22;
-  border-radius: 14px; box-shadow: 0 10px 40px rgba(0,0,0,.3); padding: 14px; display: grid; gap: 10px; overflow: auto; }
+  border-radius: 12px; border: 1px solid rgba(0,0,0,.08); box-shadow: 0 1px 1px rgba(0,0,0,.02), 0 4px 8px -4px rgba(0,0,0,.04), 0 16px 24px -8px rgba(0,0,0,.06), 0 10px 30px rgba(0,0,0,.12);
+  padding: 14px; display: grid; gap: 10px; overflow: auto; }
 .sheet-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .sheet-head strong { font-weight: 650; }
 .where { color: #666; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -62,7 +63,7 @@ textarea:focus { outline: 2px solid #8ab4ff; border-color: transparent; }
 .menu button:hover:not(:disabled), .menu button:focus-visible { background: #f0f0f3; outline: none; }
 .menu button:disabled { color: #aaa; cursor: default; }
 @media (prefers-color-scheme: dark) {
-  .sheet, .menu { background: #232327; color: #eee; border-color: #3a3a40; }
+  .sheet, .menu { background: #232327; color: #eee; border-color: rgba(255,255,255,.1); }
   textarea { background: #1b1b1e; border-color: #444; }
   .tags button { background: #232327; color: #eee; border-color: #555; }
   .tags button[aria-pressed="true"] { background: #eee; color: #1d1d22; }

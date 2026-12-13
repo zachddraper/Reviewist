@@ -4,7 +4,7 @@
  * and scripts and ours stay apart. Text from the page is only ever set as text, never as markup.
  */
 import { type Box, describeDevice, htmlOf, inspect, inspectArea, type PageCapture, screenshot, selectorOf } from "../../capture/client.ts";
-import { type Anchor, dropClosing, grow, placePopover, shrink } from "../../../core/client/popover.ts";
+import { dropClosing, gap, grow, placePopover, shrink } from "../../../core/client/popover.ts";
 import { notesUi } from "../../inbox/client.ts";
 import { clientProfiles } from "../../setup/client.ts";
 import { configGlobal, notesPath, type OverlayConfig, requestHeader, type UpdateNotice } from "../config.ts";
@@ -128,7 +128,6 @@ function boot(): void {
   const place = () => {
     const s = button.style;
     const badge = profile.badge?.()?.getBoundingClientRect();
-    const gap = 8;
     if (badge && badge.width > 0 && badge.height > 0) {
       const size = Math.round(Math.max(28, Math.min(56, badge.height)));
       const atBottom = badge.top + badge.height / 2 > window.innerHeight / 2;
@@ -175,6 +174,10 @@ function boot(): void {
    */
   const sideways = (b: DOMRect = button.getBoundingClientRect()) => b.top + b.height / 2 < window.innerHeight / 2;
 
+  /** Where a popover's top is once placed, ignoring the grow and shrink animation's scale. */
+  const layoutTop = (e: HTMLElement) =>
+    e.style.top && e.style.top !== "auto" ? parseFloat(e.style.top) : window.innerHeight - parseFloat(e.style.bottom || "0") - e.offsetHeight;
+
   function placeBanner() {
     const b = button.getBoundingClientRect();
     const leftSide = b.left + b.width / 2 < window.innerWidth / 2;
@@ -184,14 +187,14 @@ function boot(): void {
       // Beside the button, toward the middle of the screen, level with its top.
       stack.style.bottom = "";
       stack.style.top = `${b.top}px`;
-      stack.style.left = leftSide ? `${b.right + 8}px` : "";
-      stack.style.right = leftSide ? "" : `${window.innerWidth - b.left + 8}px`;
+      stack.style.left = leftSide ? `${b.right + gap}px` : "";
+      stack.style.right = leftSide ? "" : `${window.innerWidth - b.left + gap}px`;
       return;
     }
     // Above the note sheet while it's open, so a reload offer can be seen and clicked.
-    const top = sheet ? Math.min(b.top, sheet.form.getBoundingClientRect().top) : b.top;
+    const top = sheet ? Math.min(b.top, layoutTop(sheet.form)) : b.top;
     stack.style.top = "";
-    stack.style.bottom = `${window.innerHeight - top + 8}px`;
+    stack.style.bottom = `${window.innerHeight - top + gap}px`;
     stack.style.left = leftSide ? `${Math.max(12, b.left)}px` : "";
     stack.style.right = leftSide ? "" : `${Math.max(12, window.innerWidth - b.right)}px`;
   }
@@ -348,28 +351,10 @@ function boot(): void {
 
   // ---- Notes: this app's open notes, and Show me (inbox module) ---------------------------------
   const notes = notesUi(root, { appName: config.appName || config.app, toast });
-  /**
-   * Where the Notes button is, or would be: just above Reviewist's button, or beside it when
-   * the controls open sideways. The notes list and the note sheet both grow out of this spot,
-   * opening up from it, or down from it when it's near the top.
-   */
-  let notesSize = { width: 80, height: 38 };
-  const notesSpot = (): Anchor => {
-    const r = notesButton.getBoundingClientRect();
-    if (notesButton.isConnected && r.width > 0) {
-      notesSize = { width: r.width, height: r.height };
-      return r;
-    }
-    const b = button.getBoundingClientRect();
-    const leftSide = b.left + b.width / 2 < window.innerWidth / 2;
-    const { width, height } = notesSize;
-    const side = sideways(b);
-    const left = side ? (leftSide ? b.right + 8 : b.left - 8 - width) : leftSide ? b.left : b.right - width;
-    const top = side ? b.top : b.top - 8 - height;
-    return { left, top, right: left + width, bottom: top + height, width, height };
-  };
+  // The notes list and the note sheet open on Reviewist's button the way Next.js's menu opens on
+  // its badge: the same gap, lined up with the button's outer edge.
   const openNotes = () => {
-    const from = notesSpot();
+    const from = button.getBoundingClientRect();
     stopAll();
     closeMenu();
     notes.open(from);
@@ -661,13 +646,14 @@ function boot(): void {
       e.preventDefault();
       void submit();
     });
-    // A popover on the Notes button's spot, kept above the on-screen keyboard.
+    // A popover on Reviewist's button, like the notes list, kept above the on-screen keyboard.
     const vv = window.visualViewport;
-    let spot: Anchor | undefined;
+    let spot: DOMRect | undefined;
     const lift = () => {
-      spot ??= notesSpot();
+      spot ??= button.getBoundingClientRect();
       const keyboard = vv ? window.innerHeight - vv.height - vv.offsetTop : 0;
-      placePopover(form, spot, { width: 360, lift: keyboard > 0 ? keyboard + 8 : 0 });
+      placePopover(form, spot, { width: 360, lift: keyboard > 0 ? keyboard + gap : 0 });
+      placeBanner();
     };
     vv?.addEventListener("resize", lift, { signal });
     vv?.addEventListener("scroll", lift, { signal });

@@ -6,7 +6,8 @@
 /** A button's box in window pixels, such as from getBoundingClientRect. */
 export type Anchor = { left: number; top: number; right: number; bottom: number; width: number; height: number };
 
-const gap = 8;
+/** The gap between Next.js's badge and its menu, which Reviewist's controls imitate. */
+export const gap = 9;
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
