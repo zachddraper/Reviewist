@@ -2,16 +2,19 @@
  * The inbox's browser code inside the overlay: the notes list for this app, and Show me.
  * Bundled into the overlay script; the full inbox page on the PC is in client/page/.
  */
-import { showKey } from "./paths.ts";
-import type { NoteView } from "./types.ts";
+import { type Anchor, dropClosing, grow, placePopover, shrink } from "../../core/client/popover.ts";
 import { api } from "./client/api.ts";
 import { makePanel, type Panel } from "./client/panel.ts";
 import { showMark, type Shown } from "./client/show.ts";
 import { notesStyles } from "./client/styles.ts";
+import { showKey } from "./paths.ts";
+import type { NoteView } from "./types.ts";
+
+export type { Anchor };
 
 export type NotesUi = {
-  /** Opens the list of this app's open notes. */
-  open(): void;
+  /** Opens the list of this app's open notes, growing out of `anchor`. */
+  open(anchor: Anchor): void;
   close(): void;
   isOpen(): boolean;
   /** Shows a note's mark if Show me opened this page. Call once the overlay has started. */
@@ -27,17 +30,29 @@ export function notesUi(root: ShadowRoot, options: { appName: string; toast(text
   root.append(style);
   let panel: Panel | undefined;
   let shown: Shown | undefined;
+  let anchor: Anchor | undefined;
+
+  /** Like a popover on the button that opened it: grows out of it and shrinks back into it. */
+  const place = () => panel && anchor && placePopover(panel.element, anchor, { width: 380, height: 640 });
+  window.addEventListener("resize", () => void place());
 
   const close = () => {
-    panel?.remove();
+    const p = panel;
     panel = undefined;
+    if (!p) return;
+    p.stop();
+    shrink(p.element);
   };
-  const open = (id?: string) => {
+  const open = (from: Anchor | undefined, id?: string) => {
     shown?.remove();
     shown = undefined;
+    if (from) anchor = from;
     if (!panel) {
+      dropClosing(root);
       panel = makePanel({ appName: options.appName, toast: options.toast, showMe, onClose: close });
       root.append(panel.element);
+      place();
+      grow(panel.element);
     }
     if (id) panel.openNote(id);
   };
@@ -45,7 +60,7 @@ export function notesUi(root: ShadowRoot, options: { appName: string; toast(text
   function show(note: NoteView) {
     close();
     shown?.remove();
-    shown = showMark(root, note, { onOpen: () => open(note.id), onDone: () => (shown = undefined) });
+    shown = showMark(root, note, { onOpen: () => open(undefined, note.id), onDone: () => (shown = undefined) });
   }
 
   /** On this page, show it now; on another, go there and show it when it loads. */
@@ -61,7 +76,7 @@ export function notesUi(root: ShadowRoot, options: { appName: string; toast(text
   }
 
   return {
-    open: () => open(),
+    open: (from) => open(from),
     close,
     isOpen: () => panel !== undefined,
     showPending() {

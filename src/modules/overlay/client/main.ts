@@ -4,6 +4,7 @@
  * and scripts and ours stay apart. Text from the page is only ever set as text, never as markup.
  */
 import { type Box, describeDevice, htmlOf, inspect, inspectArea, type PageCapture, screenshot, selectorOf } from "../../capture/client.ts";
+import { type Anchor, dropClosing, grow, placePopover, shrink } from "../../../core/client/popover.ts";
 import { notesUi } from "../../inbox/client.ts";
 import { clientProfiles } from "../../setup/client.ts";
 import { configGlobal, notesPath, type OverlayConfig, requestHeader, type UpdateNotice } from "../config.ts";
@@ -331,10 +332,29 @@ function boot(): void {
 
   // ---- Notes: this app's open notes, and Show me (inbox module) ---------------------------------
   const notes = notesUi(root, { appName: config.appName || config.app, toast });
+  /**
+   * Where the Notes button is, or would be: just above Reviewist's button, on its side of the
+   * screen. The notes list and the note sheet both grow out of this spot.
+   */
+  let notesSize = { width: 80, height: 38 };
+  const notesSpot = (): Anchor => {
+    const r = notesButton.getBoundingClientRect();
+    if (notesButton.isConnected && r.width > 0) {
+      notesSize = { width: r.width, height: r.height };
+      return r;
+    }
+    const b = button.getBoundingClientRect();
+    const leftSide = b.left + b.width / 2 < window.innerWidth / 2;
+    const { width, height } = notesSize;
+    const left = leftSide ? b.left : b.right - width;
+    const top = b.top - 8 - height;
+    return { left, top, right: left + width, bottom: top + height, width, height };
+  };
   const openNotes = () => {
+    const from = notesSpot();
     stopAll();
     closeMenu();
-    notes.open();
+    notes.open(from);
   };
   const notesButton = el("button", "notes-button");
   notesButton.type = "button";
@@ -483,7 +503,7 @@ function boot(): void {
     shield = undefined;
     hint?.remove();
     hint = undefined;
-    sheet?.form.remove();
+    if (sheet) shrink(sheet.form);
     sheet = undefined;
     clearMark();
     renderButton();
@@ -623,14 +643,17 @@ function boot(): void {
       e.preventDefault();
       void submit();
     });
-    // Keep the sheet above the on-screen keyboard.
+    // A popover on the Notes button's spot, kept above the on-screen keyboard.
     const vv = window.visualViewport;
+    let spot: Anchor | undefined;
     const lift = () => {
-      if (!vv || window.innerWidth > 640) return void (form.style.bottom = "");
-      form.style.bottom = `${Math.max(0, window.innerHeight - vv.height - vv.offsetTop)}px`;
+      spot ??= notesSpot();
+      const keyboard = vv ? window.innerHeight - vv.height - vv.offsetTop : 0;
+      placePopover(form, spot, { width: 360, lift: keyboard > 0 ? keyboard + 8 : 0 });
     };
     vv?.addEventListener("resize", lift, { signal });
     vv?.addEventListener("scroll", lift, { signal });
+    window.addEventListener("resize", () => sheet?.form === form && ((spot = undefined), lift()), { signal });
 
     async function submit() {
       if (!target || save.disabled) return;
@@ -696,8 +719,11 @@ function boot(): void {
     hint?.remove();
     hint = undefined;
     if (!sheet) {
+      dropClosing(root);
       sheet = makeSheet();
       root.append(sheet.form);
+      if (target) sheet.show(target);
+      grow(sheet.form);
       if (!coarse) sheet.text.focus();
     }
     if (target) sheet.show(target);
@@ -836,7 +862,23 @@ function boot(): void {
 
   // Start once everything above is defined.
   place();
-  every(place, 300);
+  // Follow the badge frame by frame, so the button keeps up while it's dragged and moves as soon
+  // as its menu opens or closes. Only a change places it again. Browsers pause this in a hidden tab.
+  let placedFor = "";
+  const track = () => {
+    if (signal.aborted) return;
+    const r = (e: Element | null | undefined) => {
+      const b = e?.getBoundingClientRect();
+      return b ? `${b.left},${b.top},${b.width},${b.height}` : "-";
+    };
+    const key = `${r(profile.badge?.())}|${r(profile.menu?.())}|${window.innerWidth}x${window.innerHeight}`;
+    if (key !== placedFor) {
+      placedFor = key;
+      place();
+    }
+    requestAnimationFrame(track);
+  };
+  requestAnimationFrame(track);
   window.addEventListener("resize", place, { signal });
   document.addEventListener("visibilitychange", checkStatus, { signal });
   every(checkStatus, 4000);

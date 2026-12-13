@@ -39,11 +39,7 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   background: #1d1d22; color: #fff; padding: 10px 16px; border-radius: 10px; box-shadow: 0 4px 16px rgba(0,0,0,.3);
   max-width: calc(100vw - 24px); }
 .sheet { position: fixed; right: 16px; bottom: 16px; width: 360px; max-width: calc(100vw - 32px); background: #fff; color: #1d1d22;
-  border-radius: 14px; box-shadow: 0 10px 40px rgba(0,0,0,.3); padding: 14px; display: grid; gap: 10px; }
-@media (max-width: 640px) {
-  .sheet { left: 0; right: 0; bottom: 0; width: auto; max-width: none; border-radius: 14px 14px 0 0;
-    padding-bottom: max(14px, env(safe-area-inset-bottom)); }
-}
+  border-radius: 14px; box-shadow: 0 10px 40px rgba(0,0,0,.3); padding: 14px; display: grid; gap: 10px; overflow: auto; }
 .sheet-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .sheet-head strong { font-weight: 650; }
 .where { color: #666; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

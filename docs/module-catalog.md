@@ -12,6 +12,7 @@ A module's public API is its `index.ts`. Code that runs in the page has its own 
 | `core/db` | Opening the database and running `db/migrations` | `openDatabase`, `migrate` | Built (step 2) |
 | `core/dev-server` | Starting and stopping the app's dev server on a free port | `freePort`, `runDevServer`, `stopDevServer`, `joinArgs` | Built (step 2) |
 | `core/git` | Finding the main checkout from a worktree; the commit and whether it has uncommitted changes; whether a file changed since a commit | `mainCheckout`, `commitInfo`, `changedSince` | Built (steps 2, 3, 4) |
+| `core/client/popover` | Browser only: placing a panel like a popover on a button, growing out of it and shrinking back | `placePopover`, `grow`, `shrink`, `Anchor` | Built (step 4) |
 | `core/http` | JSON in and out for Reviewist's own routes, with size limits | `HttpError`, `readJson`, `sendJson` | Built (step 4) |
 | `core/dev-update` | Dev only: checking the Reviewist checkout's branch, pulling, installing and rebuilding, whether server-side parts changed, and switching branch (`npm run follow`) | `devUpdater`, `followBranch`, `serverStamp`, `isCheckout` | Built (step 3c). Fast-forward only; a lock file in the git folder keeps two `reviewist dev` processes from updating at once |
 | `core/home` | Where Reviewist keeps its own data (`REVIEWIST_HOME`, else `~/.reviewist`) | `reviewistHome` | Built (step 2) |

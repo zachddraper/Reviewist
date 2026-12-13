@@ -1,12 +1,8 @@
 /** Styles for the notes list and Show me, inside the overlay's shadow root. */
 export const notesStyles = `
-.panel { position: fixed; top: 16px; right: 16px; bottom: 16px; width: 380px; max-width: calc(100vw - 32px);
+.panel { position: fixed; top: 16px; right: 16px; bottom: 16px; width: 380px; max-width: calc(100vw - 16px);
   background: #fff; color: #1d1d22; border-radius: 14px; box-shadow: 0 10px 40px rgba(0,0,0,.3);
   display: flex; flex-direction: column; overflow: hidden; }
-@media (max-width: 640px) {
-  .panel { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-width: none; height: 80vh; height: 80dvh;
-    border-radius: 14px 14px 0 0; }
-}
 .panel-head { display: flex; align-items: center; gap: 8px; padding: 12px 10px 10px 14px; border-bottom: 1px solid #e6e6e6; }
 .panel-head strong { flex: 1; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .icon { flex: none; width: 32px; height: 32px; border: 0; border-radius: 8px; padding: 7px; background: none; color: inherit; cursor: pointer; }

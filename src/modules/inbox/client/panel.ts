@@ -14,7 +14,8 @@ export type PanelOptions = {
   onClose(): void;
 };
 
-export type Panel = { element: HTMLElement; openNote(id: string): void; remove(): void };
+/** `stop` ends its loading; whoever placed the element removes it. */
+export type Panel = { element: HTMLElement; openNote(id: string): void; stop(): void };
 
 const when = (iso: string) => {
   const d = new Date(iso);
@@ -168,9 +169,8 @@ export function makePanel(options: PanelOptions): Panel {
   return {
     element: panel,
     openNote: (id) => void showNote(id),
-    remove() {
+    stop() {
       alive = false;
-      panel.remove();
     },
   };
 }
