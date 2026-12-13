@@ -6,4 +6,4 @@ export type { Inspected } from "./client/react.ts";
 export { screenshot } from "./client/screenshot.ts";
 export type { Box } from "./client/screenshot.ts";
 export { selectorOf } from "./client/selector.ts";
-export type { ComponentStep, PageCapture } from "./page-capture.ts";
+export type { ComponentStep, PageCapture, PageError } from "./page-capture.ts";

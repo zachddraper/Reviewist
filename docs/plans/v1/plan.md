@@ -4,6 +4,7 @@ Approved by the owner on 2026-12-12. Updated the same day with what
 [step 1](step-1-findings.md) found; see [decision 0003](../../decisions/0003-step-1-changes.md).
 Updated 2026-12-13 with step 3b; see [decision 0005](../../decisions/0005-overlay-reload.md).
 Updated 2026-12-13 with step 3c; see [decision 0006](../../decisions/0006-dev-auto-update.md).
+Updated 2026-12-13 with Next.js error capture in step 6; see [decision 0011](../../decisions/0011-github-issues-and-nextjs-errors.md).
 
 ## Goal
 Mark a problem in any web app you're building, on phone or desktop, and get it fixed
@@ -181,6 +182,9 @@ used to tell them apart.
 ### Next.js errors
 A new error offers "Save as bug?" with the error, file and line filled in. Each error asks
 once. Nothing is saved unless the user says yes.
+While marking, pressing Next.js's "Issues" pill or anything in its error popup marks it, and the
+note gets the error's message, stack, file and line and the page. Outside marking, Next.js
+behaves as usual.
 
 ### Updates
 Reviewist checks once a day for a published release and shows what changed. Update installs
@@ -229,7 +233,8 @@ Each step gets its own thread, branch and pull request.
    Pause: the owner tries it. Done 2026-12-13, approved by the owner; see
    [decision 0007](../../decisions/0007-inbox.md).
 5. **`agents`.** Done when a note sent to Claude Code comes back Ready to check.
-6. **`github-issues` and `nextjs-errors`.**
+6. **`github-issues` and `nextjs-errors`,** including marking Next.js's Issues pill and error
+   popup (the owner's choice, 2026-12-13). See [decision 0011](../../decisions/0011-github-issues-and-nextjs-errors.md).
 7. **`updates`,** then the first release, `v1.0.0`.
 
 Connecting the first real app is a small change in that app's own repo, in its own thread.

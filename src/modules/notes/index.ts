@@ -17,5 +17,6 @@ export {
   NoteError,
   notesFolder,
   reopenNote,
+  setIssue,
   setStatus,
 } from "./store.ts";

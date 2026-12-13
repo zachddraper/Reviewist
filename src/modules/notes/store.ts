@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { formatId, maxNumber, parseId, resolveRef } from "./ids.ts";
 import { type Addition, type Note, type NoteFields, type NoteStatus, type NoteTag, type Reply, shownStatus, type UnreadableNote } from "./model.ts";
-import { NoteFileError, parseNote, renderNote, withReply, withStatus, withTags } from "./note-file.ts";
+import { NoteFileError, parseNote, renderNote, withIssue, withReply, withStatus, withTags } from "./note-file.ts";
 
 export class NoteError extends Error {}
 
@@ -191,6 +191,14 @@ export function setStatus(projectDir: string, ref: string, status: NoteStatus, a
   const note = readable(projectDir, ref, abbreviation);
   if (note.archived) throw new NoteError(`${note.id} is closed. Reopen it first.`);
   rewrite(note, (raw) => withStatus(raw, status));
+  return readable(projectDir, note.id);
+}
+
+/** Links a note to the GitHub issue made from it (step 6). Archived notes keep theirs. */
+export function setIssue(projectDir: string, ref: string, url: string, abbreviation?: string): Note {
+  if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+$/.test(url)) throw new NoteError("That isn't a GitHub issue address.");
+  const note = readable(projectDir, ref, abbreviation);
+  rewrite(note, (raw) => withIssue(raw, url));
   return readable(projectDir, note.id);
 }
 

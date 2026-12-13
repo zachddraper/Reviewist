@@ -95,10 +95,10 @@ test("titles come from the first line, cut at a word", () => {
 });
 
 test("the script starts with the config, which can't close a script tag", () => {
-  const js = overlayScript({ app: "FB", appName: "</script><b>", profile: "nextjs", holdTime: 0.4, longPress: true, devUpdate: false }, "boot();");
+  const js = overlayScript({ app: "FB", appName: "</script><b>", profile: "nextjs", holdTime: 0.4, longPress: true, offerErrors: true, devUpdate: false }, "boot();");
   assert.equal(
     js,
-    `window.__reviewistConfig = {"app":"FB","appName":"\\u003c/script>\\u003cb>","profile":"nextjs","holdTime":0.4,"longPress":true,"devUpdate":false,"bundle":"${versionOf("boot();")}"};\nboot();`,
+    `window.__reviewistConfig = {"app":"FB","appName":"\\u003c/script>\\u003cb>","profile":"nextjs","holdTime":0.4,"longPress":true,"offerErrors":true,"devUpdate":false,"bundle":"${versionOf("boot();")}"};\nboot();`,
   );
 });
 

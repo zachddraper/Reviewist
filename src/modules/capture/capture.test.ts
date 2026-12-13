@@ -192,3 +192,34 @@ test("describes the device", () => {
   const ipad = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Safari/605.1.15";
   assert.equal(describeDevice(ipad, 820, 1180, 2, 5), "iPad, Safari 27.0, 820x1180 at 2x");
 });
+
+test("a page's error is checked like the rest of what it sends (step 6)", () => {
+  const base = { page: "/", device: "d", mark: { kind: "item", x: 1, y: 2, width: 3, height: 4, viewport: "390x844" } };
+  assert.deepEqual(parsePageCapture({ ...base, error: { kind: "Runtime Error", message: "Boom", stack: "Error: Boom", location: "src/a.tsx (8:21)" } }).error, {
+    message: "Boom",
+    kind: "Runtime Error",
+    stack: "Error: Boom",
+    location: "src/a.tsx (8:21)",
+  });
+  assert.throws(() => parsePageCapture({ ...base, error: { message: "" } }), CaptureError);
+  assert.throws(() => parsePageCapture({ ...base, error: { message: "x".repeat(5000) } }), CaptureError);
+  assert.throws(() => parsePageCapture({ ...base, error: "Boom" }), CaptureError);
+});
+
+test("a note about an error points at where it was thrown, with its stack mapped to the source", async () => {
+  const { dir, chunkUrl } = project(false);
+  const page = parsePageCapture({
+    page: "/",
+    device: "d",
+    mark: { kind: "item", x: 1, y: 2, width: 3, height: 4, viewport: "390x844" },
+    error: { kind: "Runtime Error", message: "Boom", stack: `Error: Boom\n    at OrderCard (about://React/Server/${chunkUrl}?3:2:1)\n    at lib (http://h/_next/lib.js:1:1)\n    at lib2 (http://h/_next/lib.js:2:1)` },
+  });
+  const c = await capture(page, { projectDir: dir, fetchDev: noDev });
+  assert.equal(c.fields.error, "Runtime Error: Boom\n    at OrderCard (src/order-card.tsx:6)\n    … 2 frames in the framework or libraries");
+  assert.match(c.fields.codeLocation ?? "", /^File: src\/order-card\.tsx, line 6, where the error was thrown/);
+  assert.match(c.fields.snippet ?? "", /<h2>Order<\/h2>/);
+  // Next.js's popup names the place itself, relative to the project.
+  const named = await capture({ ...page, error: { message: "Boom", location: "src/order-card.tsx (3:1)" } }, { projectDir: dir, fetchDev: noDev });
+  assert.match(named.fields.codeLocation ?? "", /^File: src\/order-card\.tsx, line 3,/);
+  assert.equal(named.fields.error, "Boom");
+});

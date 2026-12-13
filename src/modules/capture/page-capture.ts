@@ -35,6 +35,18 @@ export type PageCapture = {
   html?: string;
   /** A JPEG as a data address. */
   screenshot?: string;
+  /** An error the note is about, such as one in Next.js's error popup (step 6). */
+  error?: PageError;
+};
+
+/** An error as the page saw it. Its stack is mapped to the source on the PC. */
+export type PageError = {
+  /** What kind, as the framework names it, such as "Runtime Error". */
+  kind?: string;
+  message: string;
+  stack?: string;
+  /** Where the framework says it happened, such as "src/app/page.tsx (8:21)". */
+  location?: string;
 };
 
 export const limits = {
@@ -44,6 +56,7 @@ export const limits = {
   componentSteps: 12,
   componentName: 200,
   stack: 20_000,
+  errorMessage: 4000,
   html: 50_000,
   /** Base64 characters, about 9 MB of JPEG. */
   screenshot: 12_000_000,
@@ -104,6 +117,17 @@ export function parsePageCapture(value: unknown): PageCapture {
     });
   }
 
+  let error: PageError | undefined;
+  if (value.error !== undefined && value.error !== null) {
+    const e = value.error;
+    if (!isObject(e)) throw new CaptureError("error must be an object.");
+    const message = text(e.message, "error.message", limits.errorMessage, true) as string;
+    const kind = text(e.kind, "error.kind", 100);
+    const stack = text(e.stack, "error.stack", limits.stack);
+    const location = text(e.location, "error.location", 1000);
+    error = { message, ...(kind ? { kind } : {}), ...(stack ? { stack } : {}), ...(location ? { location } : {}) };
+  }
+
   const html = text(value.html, "html", limits.html);
   const screenshot = text(value.screenshot, "screenshot", limits.screenshot);
   if (screenshot && !screenshot.startsWith("data:image/jpeg;base64,")) throw new CaptureError("screenshot must be a JPEG.");
@@ -114,5 +138,6 @@ export function parsePageCapture(value: unknown): PageCapture {
     ...(components?.length ? { components } : {}),
     ...(html ? { html } : {}),
     ...(screenshot ? { screenshot } : {}),
+    ...(error ? { error } : {}),
   };
 }

@@ -125,6 +125,12 @@ tbody tr.static:hover { background: none; }
 .field > span { font-size: 13px; font-weight: 600; }
 .field input { padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .field small { font-size: 12px; }
+.dialog.wide { width: min(640px, 100%); }
+textarea.issue-body { min-height: 260px; resize: vertical; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel);
+  font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; }
+.field input.readonly { color: var(--muted); }
+.field small.bad { color: var(--bad); }
+a.button { display: inline-block; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 12px; color: inherit; text-decoration: none; }
 input.mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
 .tabs.seg { justify-self: start; }
 .checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }

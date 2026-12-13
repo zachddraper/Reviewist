@@ -1,6 +1,7 @@
 /** The inbox page's calls to the full inbox on this PC. */
 import { requestHeader } from "../../paths.ts";
 import type { AgentsData, Check } from "../../../agents/client.ts";
+import type { IssuePreview } from "../../../github-issues/client.ts";
 import type { InboxData, NoteView } from "../../types.ts";
 
 async function call<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
@@ -40,5 +41,7 @@ export const api = {
   runLog: (run: number) => call<{ log: string }>(`agents/runs/${run}/log`),
   stopRun: (run: number) => call<AgentsData>(`agents/runs/${run}/stop`, { method: "POST" }),
   openRun: (run: number) => call<{ opened: boolean; command: string; data: AgentsData }>(`agents/runs/${run}/open`, { method: "POST" }),
+  issuePreview: (id: string) => call<IssuePreview>(`issues/${encodeURIComponent(id)}`),
+  createIssue: (id: string, title: string, body: string) => call<{ url?: string; open?: string }>(`issues/${encodeURIComponent(id)}`, { method: "POST", body: { title, body } }),
   screenshot: (id: string, file?: string) => `/api/${at(id)}/screenshot${file ? `/${encodeURIComponent(file)}` : ""}`,
 };

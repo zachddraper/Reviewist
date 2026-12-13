@@ -18,7 +18,7 @@ export type CodeLocation = {
 /** Lines of source shown on each side of the located line. */
 const around = 10;
 
-const languages: Record<string, string> = {
+export const languages: Record<string, string> = {
   tsx: "tsx",
   jsx: "jsx",
   ts: "ts",
@@ -36,7 +36,7 @@ const languages: Record<string, string> = {
 
 type Found = { file?: string; shown: string; line: number; content?: string; exact: boolean };
 
-function snippetOf(content: string, line: number): { snippet: string; from: number; to: number } {
+export function snippetOf(content: string, line: number): { snippet: string; from: number; to: number } {
   const lines = content.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n");
   const from = Math.max(1, line - around);
   const to = Math.min(lines.length, line + around);

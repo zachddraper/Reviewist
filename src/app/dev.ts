@@ -64,6 +64,7 @@ export async function dev(db: Database, args: string[], portOption: number | und
         profile: profile.id,
         holdTime: getSetting(db, "marking.holdTime") as number,
         longPress: getSetting(db, "marking.longPress") as boolean,
+        offerErrors: getSetting(db, "errors.offerSave", app.id) as boolean,
         devUpdate: autoUpdate(),
       }),
     onPageLoad: () => {

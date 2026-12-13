@@ -72,3 +72,8 @@ export function addWorktree(dir: string, folder: string, branch: string): void {
 export function isRepository(dir: string): boolean {
   return git(dir, ["rev-parse", "--is-inside-work-tree"]) === "true";
 }
+
+/** The address of a remote of the repository `dir` is in, such as origin, or undefined. */
+export function remoteUrl(dir: string, name = "origin"): string | undefined {
+  return git(dir, ["remote", "get-url", name]) || undefined;
+}

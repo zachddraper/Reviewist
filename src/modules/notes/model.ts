@@ -58,6 +58,10 @@ export type NoteFields = {
   html?: string;
   /** File name inside the note's folder. */
   screenshot?: string;
+  /** An error the note was saved from: its kind and message, then its stack (step 6). */
+  error?: string;
+  /** The GitHub issue made from this note, by its address (step 6). */
+  issue?: string;
 };
 
 export type Note = NoteFields & {

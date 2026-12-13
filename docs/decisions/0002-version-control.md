@@ -1,5 +1,5 @@
 # 0002: Version control
-- **Status:** accepted
+- **Status:** accepted; the checks for `dev` changed in [0012](0012-light-checks-for-dev.md)
 - **Date:** 2026-12-12
 - **Decided by:** owner
 
