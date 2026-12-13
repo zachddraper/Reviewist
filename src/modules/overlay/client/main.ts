@@ -5,16 +5,34 @@
  */
 import { type Box, describeDevice, htmlOf, inspect, inspectArea, type PageCapture, screenshot, selectorOf } from "../../capture/client.ts";
 import { clientProfiles } from "../../setup/client.ts";
-import { configGlobal, notesPath, type OverlayConfig, requestHeader } from "../config.ts";
+import { configGlobal, notesPath, type OverlayConfig, requestHeader, type UpdateNotice } from "../config.ts";
 import { drop, keep, newClientId, type Outgoing, waiting } from "./outbox.ts";
 import { closeIcon, markIcon, styles } from "./styles.ts";
 
 declare global {
   interface Window {
-    __reviewist?: { version: number; state(): string };
+    __reviewist?: { version: number; state(): string; reload?(): void };
     [configGlobal]?: Partial<OverlayConfig>;
+    /** Left by an overlay that reloaded itself, for the new one to pick up. */
+    __reviewistHandoff?: Handoff;
   }
 }
+
+/**
+ * What an overlay passes to the newer one that replaces it: the mark and the note not yet
+ * saved. Both run in the same page, so the mark's elements carry over as they are. Change the
+ * format only by adding to it: an older overlay hands over to a newer one.
+ */
+type Handoff = {
+  format: 1;
+  state: "idle" | "marking" | "composing";
+  target?: Target;
+  text?: string;
+  tags?: string[];
+};
+
+const overlayPath = "/__reviewist/overlay.js";
+const statusPath = "/__reviewist/status";
 
 const tags = ["Bug", "Idea", "Confusing", "Wording"] as const;
 /** How far a finger or mouse may move before a press becomes a drag. */
@@ -42,8 +60,15 @@ function boot(): void {
     profile: "other",
     holdTime: 0.4,
     longPress: true,
+    bundle: "",
+    devUpdate: false,
     ...window[configGlobal],
   };
+  // Everything this overlay listens to or repeats stops when it reloads itself.
+  const life = new AbortController();
+  const signal = life.signal;
+  const timers: number[] = [];
+  const every = (fn: () => void, ms: number) => void timers.push(window.setInterval(fn, ms));
   const holdMs = Math.max(100, config.holdTime * 1000);
   const profile = clientProfiles[config.profile] ?? {};
   const coarse = matchMedia("(pointer: coarse)").matches;
@@ -67,8 +92,9 @@ function boot(): void {
     if (host.parentNode !== parent || parent.lastElementChild !== host) parent.appendChild(host);
   };
   attach();
-  new MutationObserver(attach).observe(document.documentElement, { childList: true });
-  setInterval(attach, 1000);
+  const watcher = new MutationObserver(attach);
+  watcher.observe(document.documentElement, { childList: true });
+  every(attach, 1000);
 
   // ---- State --------------------------------------------------------------------------------
   let state: "idle" | "marking" | "composing" = "idle";
@@ -77,7 +103,7 @@ function boot(): void {
   let hint: HTMLElement | undefined;
   let sheet: ReturnType<typeof makeSheet> | undefined;
   let markEl: HTMLElement | undefined;
-  window.__reviewist = { version: 1, state: () => state };
+  window.__reviewist = { version: 1, state: () => state, reload: () => reloadOverlay() };
 
   // ---- Button ---------------------------------------------------------------------------------
   const count = el("span", "count");
@@ -124,40 +150,120 @@ function boot(): void {
   };
 
   // ---- Status: dev server and Reviewist itself ----------------------------------------------
+  // Messages stack above the button: the dev server's state, then any Reviewist update.
+  const stack = el("div", "stack");
+  root.append(stack);
   let banner: HTMLElement | undefined;
   const showBanner = (text: string | undefined) => {
     if (!text) return void (banner?.remove(), (banner = undefined));
     if (!banner) {
       banner = el("div", "banner");
       banner.setAttribute("role", "status");
-      root.append(banner);
+      stack.prepend(banner);
     }
     banner.textContent = text;
     placeBanner();
   };
   function placeBanner() {
-    if (!banner) return;
     const b = button.getBoundingClientRect();
-    banner.style.bottom = `${window.innerHeight - b.top + 8}px`;
-    if (b.left + b.width / 2 < window.innerWidth / 2) {
-      banner.style.left = `${Math.max(12, b.left)}px`;
-      banner.style.right = "";
-    } else {
-      banner.style.right = `${Math.max(12, window.innerWidth - b.right)}px`;
-      banner.style.left = "";
-    }
+    // Above the note sheet while it's open, so a reload offer can be seen and clicked.
+    const top = sheet ? Math.min(b.top, sheet.form.getBoundingClientRect().top) : b.top;
+    stack.style.bottom = `${window.innerHeight - top + 8}px`;
+    const leftSide = b.left + b.width / 2 < window.innerWidth / 2;
+    stack.classList.toggle("left", leftSide);
+    stack.style.left = leftSide ? `${Math.max(12, b.left)}px` : "";
+    stack.style.right = leftSide ? "" : `${Math.max(12, window.innerWidth - b.right)}px`;
   }
+
+  // Dev auto-update (decision 0006): offer to reload the overlay when a newer one is served, or
+  // say that `reviewist dev` needs a restart. A message closed here stays closed in this tab.
+  let notice: HTMLElement | undefined;
+  const dismissedKey = "reviewist.dismissed";
+  const dismissed = () => {
+    try {
+      return sessionStorage.getItem(dismissedKey) ?? "";
+    } catch {
+      return "";
+    }
+  };
+  const showNotice = (text: string | undefined, kind: "reload" | "info" = "info") => {
+    if (!text || (kind === "info" && dismissed() === text)) return void (notice?.remove(), (notice = undefined));
+    if (notice?.dataset.text === text) return;
+    notice?.remove();
+    notice = el("div", `notice ${kind}`);
+    notice.setAttribute("role", "status");
+    notice.dataset.text = text;
+    if (kind === "reload") {
+      const b = el("button", "reload");
+      b.type = "button";
+      b.textContent = text;
+      b.addEventListener("click", () => reloadOverlay());
+      notice.append(b);
+    } else {
+      const words = el("span");
+      words.textContent = text;
+      const close = el("button", "close");
+      close.type = "button";
+      close.setAttribute("aria-label", "Close");
+      close.innerHTML = closeIcon;
+      close.addEventListener("click", () => {
+        try {
+          sessionStorage.setItem(dismissedKey, text);
+        } catch {
+          // No storage: it comes back on the next page.
+        }
+        showNotice(undefined);
+      });
+      notice.append(words, close);
+    }
+    stack.append(notice);
+    placeBanner();
+  };
+  const showUpdate = (u: UpdateNotice | undefined) => {
+    if (!config.devUpdate || !u) return showNotice(undefined);
+    if (u.restart) return showNotice("Reviewist was updated. Restart reviewist dev to use it.");
+    if (u.bundle && config.bundle && u.bundle !== config.bundle) return showNotice("Update available, reload?", "reload");
+    showNotice(u.state === "stopped" ? `Reviewist couldn't update: ${u.message ?? "unknown reason"}` : undefined);
+  };
+
   const checkStatus = async () => {
     if (document.visibilityState !== "visible") return;
     try {
-      const r = await fetch("/__reviewist/status", { cache: "no-store" });
-      const s = (await r.json()) as { devServer?: string };
+      const r = await fetch(statusPath, { cache: "no-store" });
+      const s = (await r.json()) as { devServer?: string; update?: UpdateNotice };
       showBanner(s.devServer === "down" ? "The app's dev server has stopped. You can still save notes." : undefined);
+      showUpdate(s.update);
       void flush();
     } catch {
       showBanner("Reviewist can't be reached. Notes you save wait on this device.");
     }
   };
+
+  // ---- Reloading Reviewist only ---------------------------------------------------------------
+  /** Removes this overlay and loads the newest one, handing over any note not yet saved. */
+  function reloadOverlay() {
+    const handoff: Handoff = {
+      format: 1,
+      state,
+      target,
+      text: sheet?.text.value,
+      tags: sheet?.chosen(),
+    };
+    life.abort();
+    for (const t of timers) clearInterval(t);
+    watcher.disconnect();
+    clearTimeout(toastTimer);
+    host.remove();
+    releaseSelection();
+    window.__reviewistHandoff = handoff;
+    delete window.__reviewist;
+    const script = document.createElement("script");
+    script.src = `${overlayPath}?reload=${Date.now()}`;
+    // If the new overlay can't be loaded, this one starts again with the note.
+    script.onerror = () => boot();
+    script.onload = () => script.remove();
+    (document.head ?? document.documentElement).append(script);
+  }
 
   // ---- Outbox ---------------------------------------------------------------------------------
   const updateCount = async () => {
@@ -274,8 +380,8 @@ function boot(): void {
       if (target) drawMark(markBox(target));
     });
   };
-  document.addEventListener("scroll", follow, { capture: true, passive: true });
-  window.addEventListener("resize", follow);
+  document.addEventListener("scroll", follow, { capture: true, passive: true, signal });
+  window.addEventListener("resize", follow, { signal });
 
   /** The smallest element that holds everything a box touches. */
   const around = (box: Box): { common?: Element; found: Element[] } => {
@@ -388,14 +494,14 @@ function boot(): void {
     if (!down || !shield) return;
     if (!dragging && Math.hypot(e.clientX - down.x, e.clientY - down.y) > slop / 2) dragging = true;
     if (dragging) drawMark(boxFrom(down, e.clientX, e.clientY), true);
-  });
+  }, { signal });
   window.addEventListener("mouseup", (e) => {
     if (!down || !shield) return;
     const start = down;
     down = undefined;
     if (dragging) markBoxArea(boxFrom(start, e.clientX, e.clientY));
     else markItem(start.x, start.y);
-  });
+  }, { signal });
 
   function wireShield(s: HTMLElement) {
     s.addEventListener("mousedown", (e) => {
@@ -500,8 +606,8 @@ function boot(): void {
       if (!vv || window.innerWidth > 640) return void (form.style.bottom = "");
       form.style.bottom = `${Math.max(0, window.innerHeight - vv.height - vv.offsetTop)}px`;
     };
-    vv?.addEventListener("resize", lift);
-    vv?.addEventListener("scroll", lift);
+    vv?.addEventListener("resize", lift, { signal });
+    vv?.addEventListener("scroll", lift, { signal });
 
     async function submit() {
       if (!target || save.disabled) return;
@@ -547,6 +653,10 @@ function boot(): void {
     return {
       form,
       text,
+      chosen: () => tagButtons.filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.textContent ?? ""),
+      choose(names: string[]) {
+        for (const b of tagButtons) b.setAttribute("aria-pressed", String(names.includes(b.textContent ?? "")));
+      },
       show(t: Target) {
         const first = t.inspected.components[0]?.name;
         where.textContent = first ? first : `<${t.subject.localName}>`;
@@ -608,14 +718,14 @@ function boot(): void {
         markItem(p.x, p.y);
       }, holdMs);
       press = p;
-    }, { capture: true, passive: true });
+    }, { capture: true, passive: true, signal });
     document.addEventListener("touchmove", (e) => {
       const t = e.touches[0];
       if (press && t && Math.hypot(t.clientX - press.x, t.clientY - press.y) > slop) {
         clearTimeout(press.timer);
         press = undefined;
       }
-    }, { capture: true, passive: true });
+    }, { capture: true, passive: true, signal });
     const endPress = (e: TouchEvent) => {
       if (press) clearTimeout(press.timer);
       press = undefined;
@@ -625,11 +735,11 @@ function boot(): void {
         setTimeout(releaseSelection, 400);
       }
     };
-    document.addEventListener("touchend", endPress, { capture: true, passive: false });
-    document.addEventListener("touchcancel", endPress, { capture: true });
+    document.addEventListener("touchend", endPress, { capture: true, passive: false, signal });
+    document.addEventListener("touchcancel", endPress, { capture: true, signal });
     document.addEventListener("selectstart", (e) => {
       if (pressedAt && Date.now() - pressedAt < 3000) e.preventDefault();
-    }, true);
+    }, { capture: true, signal });
 
     document.addEventListener("contextmenu", (e) => {
       if (isOurs(e.target as Node)) return;
@@ -641,7 +751,7 @@ function boot(): void {
       if (e.shiftKey || state !== "idle") return;
       e.preventDefault();
       openMenu(e.clientX, e.clientY, e.target as Element);
-    }, true);
+    }, { capture: true, signal });
   }
 
   let menu: HTMLElement | undefined;
@@ -685,9 +795,9 @@ function boot(): void {
   }
   document.addEventListener("pointerdown", (e) => {
     if (menu && !e.composedPath().includes(menu)) closeMenu();
-  }, true);
-  window.addEventListener("blur", closeMenu);
-  document.addEventListener("scroll", closeMenu, { capture: true, passive: true });
+  }, { capture: true, signal });
+  window.addEventListener("blur", closeMenu, { signal });
+  document.addEventListener("scroll", closeMenu, { capture: true, passive: true, signal });
 
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
@@ -696,18 +806,33 @@ function boot(): void {
       e.stopPropagation();
       stopAll();
     }
-  }, true);
+  }, { capture: true, signal });
 
   // Start once everything above is defined.
   place();
-  setInterval(place, 300);
-  window.addEventListener("resize", place);
-  document.addEventListener("visibilitychange", checkStatus);
-  setInterval(checkStatus, 4000);
-  window.addEventListener("online", () => void flush());
-  setInterval(() => void flush(), 20_000);
+  every(place, 300);
+  window.addEventListener("resize", place, { signal });
+  document.addEventListener("visibilitychange", checkStatus, { signal });
+  every(checkStatus, 4000);
+  window.addEventListener("online", () => void flush(), { signal });
+  every(() => void flush(), 20_000);
+  restore();
   void checkStatus();
   void flush();
+
+  /** Picks up the mark and the note an older overlay handed over when it reloaded. */
+  function restore() {
+    const h = window.__reviewistHandoff;
+    delete window.__reviewistHandoff;
+    if (h?.format !== 1) return;
+    if (h.state === "marking") return startMarking();
+    if (h.state !== "composing" || !h.target) return;
+    setTarget(h.target);
+    if (!sheet) return;
+    sheet.text.value = h.text ?? "";
+    sheet.text.dispatchEvent(new Event("input"));
+    sheet.choose(h.tags ?? []);
+  }
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string): HTMLElementTagNameMap[K] {

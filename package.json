@@ -21,7 +21,8 @@
     "lint": "eslint .",
     "test": "node --test --test-concurrency=1 \"src/**/*.test.ts\"",
     "test:e2e": "npm run build && node --test \"e2e/**/*.test.ts\"",
-    "check": "npm run typecheck && npm run lint && npm test"
+    "check": "npm run typecheck && npm run lint && npm test",
+    "follow": "node scripts/follow.ts"
   },
   "dependencies": {
     "@jridgewell/trace-mapping": "^0.3.31",

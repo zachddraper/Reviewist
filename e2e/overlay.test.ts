@@ -238,3 +238,72 @@ test("a rebuilt overlay shows after a refresh while the dev server keeps running
     await page.close();
   }
 });
+
+test("dev auto-update: 'Update available, reload?' reloads Reviewist only and keeps the note being written", async () => {
+  const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  // Turn on auto-update for this page only, without touching the real Reviewist folder.
+  let loads = 0;
+  await page.route("**/__reviewist/overlay.js*", async (r) => {
+    loads++;
+    const res = await r.fetch();
+    let js = (await res.text()).replace('"devUpdate":false', '"devUpdate":true');
+    if (loads > 1) js = js.replace(/"bundle":"\w+"/, '"bundle":"newer"') + "\nwindow.__rvReloads = (window.__rvReloads ?? 0) + 1;";
+    await r.fulfill({ response: res, body: js });
+  });
+  let update: Record<string, unknown> = { state: "idle", restart: false, bundle: "unknown" };
+  await page.route("**/__reviewist/status", (r) => r.fulfill({ json: { devServer: "up", update } }));
+  const poke = () => page.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
+  const noticeText = async (expected: RegExp) =>
+    waitFor(async () => assert.match((await overlay(page).locator(".notice").first().textContent({ timeout: 1000 })) ?? "", expected), 5000);
+  // Gives the status answer time to arrive before checking nothing shows.
+  const noNotice = async () => {
+    await page.waitForTimeout(500);
+    assert.equal(await overlay(page).locator(".notice").count(), 0);
+  };
+  try {
+    await page.goto(url);
+    await page.evaluate("window.__rvSamePage = true");
+    const o = overlay(page);
+
+    // A note is being written when the update arrives.
+    await o.locator("button.button").click();
+    const h1 = await page.locator("#title").boundingBox();
+    assert.ok(h1);
+    await page.mouse.click(h1.x + 5, h1.y + 5);
+    await o.locator("textarea").fill("Not saved yet");
+    await o.locator(".tags button", { hasText: "Idea" }).click();
+
+    update = { state: "idle", restart: false, bundle: "newer" };
+    await poke();
+    await noticeText(/^Update available, reload\?$/);
+    await o.locator(".notice .reload").click();
+
+    await waitFor(async () => assert.equal(await page.evaluate("window.__rvReloads"), 1), 5000);
+    assert.equal(await page.evaluate("window.__rvSamePage"), true, "the app's page wasn't reloaded");
+    assert.equal(await page.locator("reviewist-overlay").count(), 1);
+    assert.equal(await o.locator("textarea").inputValue(), "Not saved yet");
+    assert.equal(await o.locator(".tags button", { hasText: "Idea" }).getAttribute("aria-pressed"), "true");
+    assert.equal(await o.locator(".mark").count(), 1);
+    await poke();
+    await noNotice(); // the new overlay is the one served
+    const id = await save(page, "Not saved yet");
+    assert.match(readNote(id), /^tags: \[Idea\]$/m);
+
+    // Server-side changes need a restart; a stopped update says why and can be closed.
+    update = { state: "idle", restart: true, bundle: "other" };
+    await poke();
+    await noticeText(/Restart reviewist dev/);
+    assert.equal(await o.locator(".notice .reload").count(), 0);
+    update = { state: "stopped", message: "The Reviewist folder has uncommitted changes.", restart: false, bundle: "newer" };
+    await poke();
+    await noticeText(/couldn't update: The Reviewist folder has uncommitted/);
+    await o.locator(".notice .close").click();
+    await poke();
+    await noNotice();
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+});

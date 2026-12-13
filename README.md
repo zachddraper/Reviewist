@@ -62,5 +62,12 @@ The full flows need Playwright's Chromium once: `npx playwright install chromium
 browser code is in `client/` folders and `client.ts` files, built into one script by
 `scripts/build-overlay.ts`.
 
+Trying Reviewist inside a linked app while working on it: turn on dev auto-update once with
+`reviewist settings set dev.autoUpdate true` and restart `npm run dev`. Each page load then
+checks the Reviewist folder's branch in the background, pulls and builds new commits, and the
+overlay offers "Update available, reload?". Changes to the server-side parts ask for a restart
+instead. `npm run follow -- <branch>` switches the folder to another branch. It only moves
+forward: uncommitted changes or a rewritten branch stop it, and nothing is discarded.
+
 ## Contributing
 Fork the repo and open a pull request against `dev`. [MIT license](LICENSE).
