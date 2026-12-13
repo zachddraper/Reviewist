@@ -50,7 +50,7 @@ test("a value stored outside its limits falls back to the default", () => {
 test("lists only per-app settings for an app", () => {
   const db = openDatabase(":memory:");
   const keys = listSettings(db, 1).map((s) => s.key);
-  assert.deepEqual(keys, ["setup.profile", "notes.trackInGit", "agents.default", "agents.permissionMode"]);
+  assert.deepEqual(keys, ["errors.offerSave", "setup.profile", "notes.trackInGit", "agents.default", "agents.permissionMode"]);
 });
 
 test("text settings take one line of limited length", () => {
