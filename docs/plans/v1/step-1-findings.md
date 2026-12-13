@@ -96,7 +96,9 @@ engine). Not tried in Safari itself.
 
 The owner saw no system menu and no text selection at any point.
 
-## Changes the plan needs
+## Changes the plan needed
+All are now in the [plan](plan.md) and [decision 0003](../../decisions/0003-step-1-changes.md).
+
 1. **Gateway:** replace `Origin` on Next.js's dev requests, or phones get a dead page.
 2. **Gateway:** take over the address the app already uses, so sign-in return addresses
    registered with Google and others keep working.
