@@ -49,10 +49,12 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .notes-pill.to-right { padding: 0 12px 0 calc(var(--under, 36px) + 6px); }
 .notes-pill[hidden] { display: none; }
 .notes-pill:hover { background: rgba(31,31,31,.9); }
-.notes-pill span { font: inherit; color: inherit; }
-.notes-pill .num { min-width: 3ch; text-align: right; }
 .dot { position: absolute; top: 2px; right: 0; width: 8px; height: 8px; border-radius: 50%; background: #fff;
   box-shadow: 0 0 0 1px #171717; pointer-events: none; }
+.tally { position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; border-radius: 8px; padding: 0 4px;
+  background: #fff; color: #171717; box-shadow: 0 0 0 1px #171717; font: 600 10px/16px var(--rv-font);
+  font-variant-numeric: tabular-nums; text-align: center; pointer-events: none; }
+.tally.changed { background: #2f6fdb; color: #fff; }
 .count { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; border-radius: 9px; padding: 0 5px;
   background: #e5484d; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
 .stack { position: fixed; display: flex; flex-direction: column; align-items: flex-end; gap: 8px;

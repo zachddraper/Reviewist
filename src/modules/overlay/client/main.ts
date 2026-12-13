@@ -120,8 +120,8 @@ function boot(): void {
   let badge: BadgeState = { session: 0, changed: false };
   /** Whether the notes list is open; set once the notes UI exists. */
   let notesOpen = () => false;
-  /** The Notes pill shows the session's notes, and stays while marking or while the list is open. */
-  const pillWanted = () => badge.session > 0 || state !== "idle" || notesOpen();
+  /** The Notes pill comes out while marking, and stays while the notes list is open. */
+  const pillWanted = () => state !== "idle" || notesOpen();
   const renderButton = () => {
     const on = state !== "idle";
     const n = badge.session;
@@ -130,20 +130,19 @@ function boot(): void {
     glyph.dataset.glyph = on ? "check" : "R";
     button.replaceChildren(glyph);
     button.classList.toggle("active", on);
+    // At the top right: notes waiting on the device in red; else this session's notes in a small
+    // circle, blue when one changed; else a dot when one changed.
     if (count.textContent) button.append(count);
-    else if (badge.changed) button.append(el("span", "dot"));
+    else if (n) {
+      const tally = el("span", badge.changed ? "tally changed" : "tally");
+      tally.textContent = n > 99 ? "99+" : String(n);
+      button.append(tally);
+    } else if (badge.changed) button.append(el("span", "dot"));
     const about = [n ? `${n} note${n === 1 ? "" : "s"} this session` : "", badge.changed ? "a note changed" : ""].filter(Boolean).join(", ");
     button.setAttribute("aria-label", `Reviewist: ${on ? "stop marking" : "mark a problem"}${about ? ` (${about})` : ""}`);
-    // "Notes" and the count, in a slot as wide as three digits so the pill keeps its width.
-    const word = el("span", "word");
-    word.textContent = "Notes";
-    pill.replaceChildren(word);
-    if (n) {
-      const num = el("span", "num");
-      num.textContent = String(n);
-      pill.append(num);
-    }
-    pill.setAttribute("aria-label", `Open notes${n ? ` (${n} this session)` : ""}`);
+    // Just "Notes", so the pill is one size; the count is on the badge.
+    pill.textContent = "Notes";
+    pill.setAttribute("aria-label", "Open notes");
     const show = pillWanted();
     if (pill.hidden === show) {
       pill.hidden = !show;
