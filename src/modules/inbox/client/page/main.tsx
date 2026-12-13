@@ -5,6 +5,7 @@
  */
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { type AgentActions, type AgentsData, CopyPromptButton, RunCard, RunsTable, SendButton, SetupDialog } from "../../../agents/client.ts";
 import type { InboxApp, InboxData, NoteSummary, NoteView } from "../../types.ts";
 import { api } from "./api.ts";
 
@@ -45,11 +46,19 @@ const when = (iso: string) => {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 };
 
+const agentActions: AgentActions = api;
+const noAgents: AgentsData = { agents: [], defaults: {}, runs: [] };
+type Tab = "open" | "archived" | "agents";
+
 function Inbox() {
   const [data, setData] = useState<InboxData>({ apps: [], notes: [] });
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
-  const [closed, setClosed] = useState(false);
+  const [tab, setTab] = useState<Tab>("open");
+  const closed = tab === "archived";
+  const [agents, setAgents] = useState<AgentsData>(noAgents);
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [setUp, setSetUp] = useState<{ app?: string } | undefined>();
   const [filters, setFilters] = useState<Filters>({ app: "", version: "", status: "", tag: "", search: "" });
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "id", desc: true });
   const [selected, setSelected] = useState<string | undefined>();
@@ -62,6 +71,7 @@ function Inbox() {
       (d) => live && (setData(d), setError(""), setLoaded(true)),
       (e: Error) => live && setError(e.message),
     );
+    api.agents().then((d) => live && setAgents(d), () => undefined);
     return () => void (live = false);
   }, [closed, tick]);
   useEffect(() => {
@@ -84,6 +94,15 @@ function Inbox() {
     );
     return sortNotes(list, sort.key, sort.desc);
   }, [data, filters, sort, closed]);
+
+  // Chosen notes stay chosen only while they're shown and open.
+  const shownIds = new Set(closed ? [] : shown.map((n) => n.id));
+  const chosenShown = chosen.filter((id) => shownIds.has(id));
+  const toggle = (id: string) => setChosen(chosenShown.includes(id) ? chosenShown.filter((c) => c !== id) : [...chosenShown, id]);
+  const allChosen = shown.length > 0 && shown.every((n) => chosenShown.includes(n.id));
+  const chosenApps = new Set(chosenShown.map((id) => id.split("-")[0]));
+  const shared = { data: agents, actions: agentActions, onData: setAgents, onError: setError };
+  const working = agents.runs.filter((r) => r.state === "working" || r.state === "waiting").length;
 
   const set = (k: keyof Filters) => (e: { target: { value: string } }) => setFilters({ ...filters, [k]: e.target.value });
   const header = (key: SortKey, label: string) => (
@@ -113,14 +132,19 @@ function Inbox() {
         <h1>Inbox</h1>
         <input type="search" placeholder="Search, or a note ID such as FB-42" value={filters.search} onChange={set("search")} aria-label="Search" />
         <div className="tabs" role="tablist" aria-label="Notes">
-          {([[false, "Open"], [true, "Archived"]] as const).map(([value, label]) => (
-            <button key={label} type="button" role="tab" aria-selected={closed === value} className={closed === value ? "tab on" : "tab"} onClick={() => (setClosed(value), setSelected(undefined))}>
+          {([["open", "Open"], ["archived", "Archived"], ["agents", "Agents"]] as const).map(([value, label]) => (
+            <button key={label} type="button" role="tab" aria-selected={tab === value} className={tab === value ? "tab on" : "tab"} onClick={() => (setTab(value), setSelected(undefined))}>
               {label}
-              {loaded && <span className="count">{value ? data.apps.reduce((sum, app) => sum + app.archived, 0) : data.notes.filter((n) => !n.archived).length}</span>}
+              {loaded && (
+                <span className="count">
+                  {value === "archived" ? data.apps.reduce((sum, app) => sum + app.archived, 0) : value === "open" ? data.notes.filter((n) => !n.archived).length : working}
+                </span>
+              )}
             </button>
           ))}
         </div>
       </header>
+      {tab !== "agents" && (
       <div className="filters">
         <select value={filters.app} onChange={set("app")} aria-label="App">
           <option value="">All apps</option>
@@ -156,11 +180,31 @@ function Inbox() {
             Clear {clearable.abbreviation} archive ({clearable.archived})
           </button>
         )}
+        {!closed && chosenShown.length > 0 && (
+          <div className="chosen">
+            <strong>{chosenShown.length} chosen</strong>
+            <SendButton
+              {...shared}
+              notes={chosenShown}
+              app={chosenApps.size === 1 ? [...chosenApps][0] : undefined}
+              disabled={chosenApps.size !== 1}
+              onSetUp={() => setSetUp({ app: chosenApps.size === 1 ? [...chosenApps][0] : undefined })}
+            />
+            <CopyPromptButton actions={agentActions} onError={setError} notes={chosenShown} disabled={chosenApps.size !== 1} />
+            <button type="button" className="plain" onClick={() => setChosen([])}>
+              Clear
+            </button>
+            {chosenApps.size > 1 && <span className="muted">Choose notes from one app.</span>}
+          </div>
+        )}
       </div>
+      )}
       {error && <div className="error banner">{error}</div>}
       <main className={selected ? "with-detail" : ""}>
         <div className="table-wrap">
-          {loaded && data.apps.length === 0 ? (
+          {tab === "agents" ? (
+            <RunsTable {...shared} runs={agents.runs} onOpenNote={(id) => (setTab("open"), setSelected(id))} />
+          ) : loaded && data.apps.length === 0 ? (
             <p className="empty">No apps are connected yet. Run reviewist connect in a project.</p>
           ) : loaded && shown.length === 0 ? (
             <p className="empty">No notes match.</p>
@@ -168,6 +212,11 @@ function Inbox() {
             <table>
               <thead>
                 <tr>
+                  {!closed && (
+                    <th className="pick">
+                      <input type="checkbox" aria-label="Choose every note shown" checked={allChosen} onChange={() => setChosen(allChosen ? [] : shown.map((n) => n.id))} />
+                    </th>
+                  )}
                   {header("id", "ID")}
                   {header("title", "Note")}
                   {header("app", "App")}
@@ -185,6 +234,11 @@ function Inbox() {
                     tabIndex={0}
                     onKeyDown={(e) => e.key === "Enter" && setSelected(n.id)}
                   >
+                    {!closed && (
+                      <td className="pick" onClick={(e) => e.stopPropagation()}>
+                        <input type="checkbox" aria-label={`Choose ${n.id}`} checked={chosenShown.includes(n.id)} disabled={!!n.problem} onChange={() => toggle(n.id)} />
+                      </td>
+                    )}
                     <td className="id">{n.id}</td>
                     <td className="title">
                       {n.problem ? (
@@ -207,14 +261,26 @@ function Inbox() {
           )}
         </div>
         {selected && (
-          <Detail key={selected} id={selected} app={appByAbbr.get(selected.split("-")[0] ?? "")} tick={tick} onChange={refresh} onClose={() => setSelected(undefined)} />
+          <Detail
+            key={selected}
+            id={selected}
+            app={appByAbbr.get(selected.split("-")[0] ?? "")}
+            tick={tick}
+            onChange={refresh}
+            onClose={() => setSelected(undefined)}
+            agents={shared}
+            onSetUp={(app) => setSetUp({ app })}
+          />
         )}
       </main>
+      {setUp && <SetupDialog actions={agentActions} onData={setAgents} app={setUp.app} first={agents.agents.length === 0} onClose={() => setSetUp(undefined)} />}
     </div>
   );
 }
 
-function Detail(props: { id: string; app?: InboxApp; tick: number; onChange(): void; onClose(): void }) {
+type Shared = { data: AgentsData; actions: AgentActions; onData(d: AgentsData): void; onError(message: string): void };
+
+function Detail(props: { id: string; app?: InboxApp; tick: number; onChange(): void; onClose(): void; agents: Shared; onSetUp(app?: string): void }) {
   const { id, app } = props;
   const [note, setNote] = useState<NoteView | undefined>();
   const [error, setError] = useState("");
@@ -249,6 +315,7 @@ function Detail(props: { id: string; app?: InboxApp; tick: number; onChange(): v
     }
   }
 
+  const runs = props.agents.data.runs.filter((r) => r.notes.includes(id));
   const canReopen = note && (note.archived || note.status === "Ready to check" || note.status === "Won't do");
   const showMe = note && !note.archived && app?.showUrl && app.running;
   const showMeWhy = !note ? "" : note.archived ? "Reopen it to show it on the page." : !app?.showUrl || !app.running ? `Start ${app?.name ?? "the app"} with npm run dev first.` : "";
@@ -305,6 +372,22 @@ function Detail(props: { id: string; app?: InboxApp; tick: number; onChange(): v
               </button>
             )}
           </div>
+          {!note.archived && !note.problem && (
+            <div className="actions">
+              <SendButton {...props.agents} onError={setError} notes={[id]} app={app?.abbreviation} onSetUp={() => props.onSetUp(app?.abbreviation)} />
+              <CopyPromptButton actions={props.agents.actions} onError={setError} notes={[id]} />
+            </div>
+          )}
+          {runs.length > 0 && (
+            <section>
+              <h3>Agent sessions</h3>
+              <div className="sessions">
+                {runs.map((r) => (
+                  <RunCard key={r.id} {...props.agents} onError={setError} run={r} />
+                ))}
+              </div>
+            </section>
+          )}
           {note.screenshot && (
             <a href={api.screenshot(id)} target="_blank" rel="noreferrer">
               <img src={api.screenshot(id)} alt={`Screenshot of ${id}`} />

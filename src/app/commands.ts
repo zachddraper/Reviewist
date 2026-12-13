@@ -4,6 +4,20 @@ import readline from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { type Database, openDatabase } from "../core/db/index.ts";
 import {
+  addAgent,
+  AgentError,
+  agentGuide,
+  agentsData,
+  agentTypeLabels,
+  checksFor,
+  promptFor,
+  removeAgent,
+  reviewistCommand,
+  runStateLabels,
+  sendNotes,
+  setDefaultAgent,
+} from "../modules/agents/index.ts";
+import {
   addReply,
   createNote,
   ensureNotesFolder,
@@ -34,6 +48,16 @@ const usage = `Usage: reviewist <command>
   note show <id>
   note reply <id> --by NAME --text TEXT|-
   note status <id> <New|In progress|Ready to check>
+
+  agents [list]                                   Agents set up, and the default
+  agents add NAME --type claude-code|custom [--command CMD] [--default]
+  agents remove NAME
+  agents default NAME [--app FB]                  The agent Send uses first
+  agents check [--app FB]                         Is Claude Code ready to work on an app?
+  send <id>... [--agent NAME]                     Start a session for notes, in its own worktree
+  runs [--app FB]                                 Sessions started by Send, and their state
+  prompt <id>... [--agent NAME]                   The prompt, for a session already open
+  guide                                           The short guide for agents
 
   settings [list]
   settings get <key>
@@ -234,6 +258,74 @@ function settingsCommand(db: Database, args: string[]): void {
   }
 }
 
+async function agentsCommand(db: Database, args: string[]): Promise<void> {
+  const [sub = "list", ...rest] = args;
+  const { values, positionals } = parseArgs({
+    args: rest,
+    allowPositionals: true,
+    options: { app: { type: "string" }, json: { type: "boolean" }, type: { type: "string" }, command: { type: "string" }, default: { type: "boolean" } },
+  });
+  const json = values.json === true;
+  const name = () => {
+    const n = positionals.join(" ").trim();
+    if (!n) throw new UsageError("Which agent? Give its name, such as Claude.");
+    return n;
+  };
+  switch (sub) {
+    case "list": {
+      const data = await agentsData(db);
+      return out(json, { agents: data.agents, defaults: data.defaults }, () => {
+        if (!data.agents.length) return console.log("No agents yet. Add one: reviewist agents add Claude --type claude-code");
+        for (const a of data.agents)
+          console.log(`${a.name.padEnd(16)} ${agentTypeLabels[a.type].padEnd(12)} ${a.command ?? ""}${a.name === data.defaults[""] ? "  (default)" : ""}`);
+        for (const [app, d] of Object.entries(data.defaults)) if (app && d && d !== data.defaults[""]) console.log(`${app} uses ${d}`);
+      });
+    }
+    case "add": {
+      const a = addAgent(db, { name: name(), type: values.type ?? "claude-code", command: values.command });
+      if (values.default) setDefaultAgent(db, a.name);
+      console.log(`Added ${a.name} (${agentTypeLabels[a.type]}).`);
+      if (a.type === "claude-code") await checksCommand(db, undefined);
+      return;
+    }
+    case "remove":
+      removeAgent(db, name());
+      return console.log("Removed.");
+    case "default": {
+      const app = values.app ? appFrom(db, values.app) : undefined;
+      const a = setDefaultAgent(db, name(), app?.id);
+      return console.log(`Send uses ${a.name} first${app ? ` for ${app.abbreviation}` : ""}.`);
+    }
+    case "check":
+      return checksCommand(db, values.app, json);
+    default:
+      throw new UsageError(usage);
+  }
+}
+
+async function checksCommand(db: Database, app: string | undefined, json = false): Promise<void> {
+  const checks = await checksFor(db, app);
+  out(json, checks, () => {
+    for (const c of checks) console.log(`${c.ok === true ? "ok " : c.ok === false ? "!! " : "?  "} ${c.text}${c.ok !== true && c.fix ? `\n    ${c.fix}` : ""}`);
+  });
+}
+
+async function sendCommand(db: Database, args: string[]): Promise<void> {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { app: { type: "string" }, agent: { type: "string" }, json: { type: "boolean" } } });
+  const run = await sendNotes(db, positionals, { agent: values.agent, app: values.app ?? appFor(db, process.cwd())?.abbreviation });
+  out(values.json === true, run, () => console.log(`Sent ${run.notes.join(", ")} to ${run.agentName}. Follow it in the inbox, or: reviewist runs`));
+}
+
+async function runsCommand(db: Database, args: string[]): Promise<void> {
+  const { values } = parseArgs({ args, options: { app: { type: "string" }, json: { type: "boolean" } } });
+  const app = values.app ? appFrom(db, values.app) : undefined;
+  const runs = (await agentsData(db)).runs.filter((r) => !app || r.app === app.abbreviation);
+  out(values.json === true, runs, () => {
+    if (!runs.length) return console.log("No sessions yet.");
+    for (const r of runs) console.log(`${String(r.id).padStart(4)}  ${runStateLabels[r.state].padEnd(16)} ${r.agent.padEnd(12)} ${r.notes.join(", ")}${r.detail ? `\n      ${r.detail}` : ""}`);
+  });
+}
+
 function appsCommand(db: Database, json: boolean): void {
   const apps = listApps(db);
   out(json, apps, () => {
@@ -283,12 +375,29 @@ export async function main(argv: string[]): Promise<number> {
       case "settings":
         settingsCommand(db, rest);
         return 0;
+      case "agents":
+        await agentsCommand(db, rest);
+        return 0;
+      case "send":
+        await sendCommand(db, rest);
+        return 0;
+      case "runs":
+        await runsCommand(db, rest);
+        return 0;
+      case "prompt": {
+        const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { app: { type: "string" }, agent: { type: "string" } } });
+        console.log(promptFor(db, positionals, { agent: values.agent, app: values.app ?? appFor(db, process.cwd())?.abbreviation }));
+        return 0;
+      }
+      case "guide":
+        console.log(agentGuide(reviewistCommand()));
+        return 0;
       default:
         throw new UsageError(`Unknown command "${command}".\n\n${usage}`);
     }
   } catch (err) {
     console.error((err as Error).message);
-    return err instanceof UsageError ? 2 : 1;
+    return err instanceof UsageError || err instanceof AgentError ? 2 : 1;
   } finally {
     db?.close();
   }

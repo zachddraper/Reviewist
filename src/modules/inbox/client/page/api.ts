@@ -1,5 +1,6 @@
 /** The inbox page's calls to the full inbox on this PC. */
 import { requestHeader } from "../../paths.ts";
+import type { AgentsData, Check } from "../../../agents/client.ts";
 import type { InboxData, NoteView } from "../../types.ts";
 
 async function call<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
@@ -31,5 +32,13 @@ export const api = {
   close: (id: string) => call<NoteView>(`${at(id)}/close`, { method: "POST" }),
   status: (id: string, status: string) => call<NoteView>(`${at(id)}/status`, { method: "POST", body: { status } }),
   clearArchive: (app: string, count: number) => call<{ deleted: number }>(`apps/${encodeURIComponent(app)}/clear-archive`, { method: "POST", body: { count } }),
+  agents: () => call<AgentsData>("agents"),
+  addAgent: (agent: { name: string; type: string; command?: string; makeDefault: boolean }) => call<AgentsData>("agents", { method: "POST", body: agent }),
+  checks: (app?: string) => call<{ checks: Check[] }>(`agents/check${app ? `?app=${encodeURIComponent(app)}` : ""}`),
+  prompt: (notes: string[], agent?: string) => call<{ prompt: string }>("agents/prompt", { method: "POST", body: { notes, agent } }),
+  send: (notes: string[], agent?: string) => call<{ run: number; data: AgentsData }>("agents/send", { method: "POST", body: { notes, agent } }),
+  runLog: (run: number) => call<{ log: string }>(`agents/runs/${run}/log`),
+  stopRun: (run: number) => call<AgentsData>(`agents/runs/${run}/stop`, { method: "POST" }),
+  openRun: (run: number) => call<{ opened: boolean; command: string; data: AgentsData }>(`agents/runs/${run}/open`, { method: "POST" }),
   screenshot: (id: string, file?: string) => `/api/${at(id)}/screenshot${file ? `/${encodeURIComponent(file)}` : ""}`,
 };

@@ -25,6 +25,10 @@ export function validate(def: SettingDefinition, value: unknown): SettingValue {
       if (typeof value !== "string" || !def.choices.includes(value))
         throw new SettingError(`${def.key} is one of: ${def.choices.join(", ")}.`);
       return value;
+    case "text":
+      if (typeof value !== "string" || value.length > def.maxLength || /\p{Cc}/u.test(value))
+        throw new SettingError(`${def.key} is text of at most ${def.maxLength} characters on one line.`);
+      return value;
   }
 }
 
@@ -38,6 +42,7 @@ export function parseValue(key: string, text: string): SettingValue {
     return validate(def, t);
   }
   if (def.type === "number") return validate(def, t === "" ? NaN : Number(t));
+  if (def.type === "text") return validate(def, t.replace(/^"(.*)"$/, "$1"));
   return validate(def, t);
 }
 

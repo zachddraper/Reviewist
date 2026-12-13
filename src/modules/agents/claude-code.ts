@@ -1,0 +1,224 @@
+/**
+ * Claude Code as an agent: a background session (`claude --bg`) in a worktree of its own,
+ * which the inbox follows with `claude agents` and `claude logs`, and which moves to the
+ * Claude desktop app with `claude --desktop --resume` once it stops (decision 0003).
+ */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { findExecutable, openInConsole, runProgram } from "../../core/process.ts";
+import type { Check, RunState } from "./types.ts";
+
+/** The `claude` program; REVIEWIST_CLAUDE points at another one (tests use a stand-in). */
+export function claudeProgram(): string | undefined {
+  const own = process.env.REVIEWIST_CLAUDE;
+  if (own && own.trim()) return own.trim();
+  return findExecutable("claude");
+}
+
+const missing = (): Check => ({
+  ok: false,
+  text: "Claude Code's command-line tool isn't installed",
+  fix: "Install it from https://code.claude.com, then open a new terminal.",
+});
+
+/** Where Claude Code keeps its settings, including which folders it trusts. */
+function claudeConfigFile(): string {
+  const dir = process.env.CLAUDE_CONFIG_DIR;
+  return dir ? path.join(dir, ".claude.json") : path.join(os.homedir(), ".claude.json");
+}
+
+const samePath = (a: string, b: string) => {
+  const norm = (p: string) => {
+    const n = path.resolve(p).replace(/\\/g, "/").replace(/\/+$/, "");
+    return process.platform === "win32" || process.platform === "darwin" ? n.toLowerCase() : n;
+  };
+  return norm(a) === norm(b);
+};
+
+/** Whether Claude trusts `dir`: true, false, or undefined when its settings can't be read. */
+export function trustsFolder(dir: string, file = claudeConfigFile()): boolean | undefined {
+  let config: { projects?: Record<string, { hasTrustDialogAccepted?: boolean }> };
+  try {
+    config = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    return undefined;
+  }
+  // Trusting a folder covers the folders inside it.
+  for (const [p, v] of Object.entries(config.projects ?? {})) {
+    if (!v?.hasTrustDialogAccepted) continue;
+    let d = path.resolve(dir);
+    for (;;) {
+      if (samePath(p, d)) return true;
+      const up = path.dirname(d);
+      if (up === d) break;
+      d = up;
+    }
+  }
+  return false;
+}
+
+/** What Send needs from Claude Code: installed, signed in on the command line, and trusting the project. */
+export async function claudeChecks(projectDir?: string): Promise<Check[]> {
+  const claude = claudeProgram();
+  if (!claude) return [missing()];
+  const checks: Check[] = [];
+  const version = await runProgram(claude, ["--version"], { timeoutMs: 15_000 });
+  if (version.code !== 0) return [missing()];
+  checks.push({ ok: true, text: `Claude Code ${version.stdout.trim().split(/\s/)[0] ?? ""} is installed`.replace(/\s+is/, " is") });
+  const auth = await runProgram(claude, ["auth", "status", "--json"], { timeoutMs: 15_000 });
+  let signedIn: boolean | undefined;
+  try {
+    signedIn = (JSON.parse(auth.stdout) as { loggedIn?: boolean }).loggedIn === true;
+  } catch {
+    signedIn = undefined;
+  }
+  checks.push(
+    signedIn === true
+      ? { ok: true, text: "Signed in on the command line" }
+      : {
+          ok: signedIn,
+          text: signedIn === false ? "Not signed in on the command line (separate from the desktop app)" : "Couldn't tell whether the command line is signed in",
+          fix: "Run: claude auth login",
+        },
+  );
+  if (projectDir) {
+    const trusted = trustsFolder(projectDir);
+    const name = path.basename(projectDir);
+    checks.push(
+      trusted === true
+        ? { ok: true, text: `Claude trusts ${name}` }
+        : {
+            ok: trusted,
+            text: trusted === false ? `Claude doesn't trust ${name} yet` : `Couldn't tell whether Claude trusts ${name}`,
+            fix: `Run claude in ${projectDir} once and accept the prompt.`,
+          },
+    );
+  }
+  return checks;
+}
+
+export type ClaudeStart = { session: string; worktree: string };
+
+/** The session and worktree name for a run, without spaces, so commands take it as is. */
+export const sessionName = (abbreviation: string, runId: number) => `reviewist-${abbreviation.toLowerCase()}-${runId}`;
+
+/**
+ * Starts the background session in its own worktree of the project. The prompt is in a file
+ * in the run's folder, which the session may read.
+ */
+export async function startClaude(options: {
+  projectDir: string;
+  session: string;
+  promptFile: string;
+  permissionMode: string;
+  allowedCommand: string;
+}): Promise<ClaudeStart> {
+  const claude = claudeProgram();
+  if (!claude) throw new Error(`${missing().text}. ${missing().fix}`);
+  const args = [
+    "--bg",
+    "--name",
+    options.session,
+    "--worktree",
+    options.session,
+    "--permission-mode",
+    options.permissionMode,
+    "--add-dir",
+    path.dirname(options.promptFile),
+  ];
+  // With accept-edits only, Reviewist's own note commands still need no answer.
+  if (options.permissionMode === "acceptEdits") args.push("--allowedTools", `Bash(${options.allowedCommand} note:*)`);
+  args.push(`Read the file ${options.promptFile} and do what it says.`);
+  const r = await runProgram(claude, args, { cwd: options.projectDir, timeoutMs: 60_000 });
+  if (r.code !== 0) {
+    const said = (r.stderr || r.stdout).trim().split(/\r?\n/).slice(-3).join(" ");
+    throw new Error(`Claude Code didn't start: ${said || `exit code ${r.code}`}`);
+  }
+  return { session: options.session, worktree: path.join(options.projectDir, ".claude", "worktrees", options.session) };
+}
+
+/** Maps the state words `claude agents --json` uses to the inbox's own. */
+export function stateFrom(word: string): RunState | undefined {
+  const w = word.toLowerCase();
+  if (/wait|input|permission|block|ask|question|prompt/.test(w)) return "waiting";
+  if (/fail|error|crash/.test(w)) return "failed";
+  if (/stop|kill|cancel/.test(w)) return "stopped";
+  if (/done|exit|complete|finish|idle|end|succe/.test(w)) return "finished";
+  if (/run|work|busy|active|start|think|progress/.test(w)) return "working";
+  return undefined;
+}
+
+/**
+ * The state of each session named in `names`, from `claude agents --json --all`. The output's
+ * fields aren't documented, so a session is found by any field that holds its name, and its
+ * state from a field called state or status.
+ */
+export function parseSessions(text: string, names: readonly string[]): Map<string, RunState> {
+  const found = new Map<string, RunState>();
+  let list: unknown;
+  try {
+    list = JSON.parse(text);
+  } catch {
+    return found;
+  }
+  const items = Array.isArray(list) ? list : Array.isArray((list as { sessions?: unknown })?.sessions) ? (list as { sessions: unknown[] }).sessions : [];
+  for (const item of items) {
+    if (!item || typeof item !== "object") continue;
+    const values = Object.values(item as Record<string, unknown>).filter((v): v is string => typeof v === "string");
+    const name = names.find((n) => values.some((v) => v === n || v.endsWith(`/${n}`) || v.endsWith(`\\${n}`)));
+    if (!name) continue;
+    const o = item as Record<string, unknown>;
+    const word = [o.state, o.status, o.phase].find((v): v is string => typeof v === "string");
+    const state = word ? stateFrom(word) : undefined;
+    if (state) found.set(name, state);
+  }
+  return found;
+}
+
+export async function claudeSessions(projectDir: string, names: readonly string[]): Promise<Map<string, RunState> | undefined> {
+  const claude = claudeProgram();
+  if (!claude) return undefined;
+  const r = await runProgram(claude, ["agents", "--json", "--all", "--cwd", projectDir], { cwd: projectDir });
+  if (r.code !== 0) return undefined;
+  return parseSessions(r.stdout, names);
+}
+
+// Terminal colours and the box drawing Claude Code's screen uses.
+// eslint-disable-next-line no-control-regex
+const ansi = /\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b\][^\u0007]*\u0007/g;
+
+/** The session's recent output, cleaned up to read as text. */
+export async function claudeLog(session: string, cwd: string): Promise<string> {
+  const claude = claudeProgram();
+  if (!claude) return "";
+  const r = await runProgram(claude, ["logs", session], { cwd });
+  return (r.stdout || r.stderr)
+    .replace(ansi, "")
+    .split(/\r?\n/)
+    .map((l) => l.replace(/[─-╿▀-▟]/g, "").trimEnd())
+    .filter((l) => l.trim() !== "")
+    .join("\n");
+}
+
+/** The last line of output that says something: the run's last activity. */
+export function lastActivity(log: string): string | undefined {
+  const lines = log.split("\n").map((l) => l.trim()).filter((l) => l.length > 2 && !/^[>❯$#]\s*$/.test(l));
+  return lines.at(-1)?.replace(/^[>❯⏺●•*]\s+/, "").slice(0, 200);
+}
+
+export async function stopClaude(session: string, cwd: string): Promise<void> {
+  const claude = claudeProgram();
+  if (!claude) return;
+  await runProgram(claude, ["stop", session], { cwd });
+}
+
+/**
+ * Moves the session to the Claude desktop app. `claude --desktop` needs a console window of
+ * its own (step 1), so it opens in one. Returns the command to run by hand when it can't.
+ */
+export function openInDesktop(session: string, cwd: string): { opened: boolean; command: string } {
+  const claude = claudeProgram() ?? "claude";
+  const command = `claude --desktop --resume ${session}`;
+  return { opened: openInConsole(claude, ["--desktop", "--resume", session], cwd), command };
+}

@@ -53,3 +53,22 @@ export function changedSince(dir: string, commit: string, file: string): boolean
     return (err as { status?: number }).status === 1 ? true : undefined;
   }
 }
+
+/**
+ * Adds a worktree of the repository at `dir` in `folder`, on a new branch `branch` from the
+ * checked-out commit. Throws with git's own message when it can't.
+ */
+export function addWorktree(dir: string, folder: string, branch: string): void {
+  if (branch.startsWith("-") || folder.startsWith("-")) throw new Error("Not a branch or folder git can use.");
+  try {
+    execFileSync("git", ["worktree", "add", "-b", branch, folder, "HEAD"], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  } catch (err) {
+    const message = String((err as { stderr?: string }).stderr ?? "").trim() || (err as Error).message;
+    throw new Error(`git couldn't make a worktree: ${message}`, { cause: err });
+  }
+}
+
+/** Whether `dir` is inside a git repository. */
+export function isRepository(dir: string): boolean {
+  return git(dir, ["rev-parse", "--is-inside-work-tree"]) === "true";
+}

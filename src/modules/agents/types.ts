@@ -1,0 +1,52 @@
+/**
+ * What the agents module sends to the inbox page. Shared by the PC and the browser, so it
+ * holds nothing that needs Node.
+ */
+
+export type AgentType = "claude-code" | "custom";
+
+export const agentTypeLabels: Record<AgentType, string> = { "claude-code": "Claude Code", custom: "Custom" };
+
+export type AgentInfo = {
+  name: string;
+  type: AgentType;
+  /** Custom agents: the command that starts it. */
+  command?: string;
+};
+
+export type RunState = "working" | "waiting" | "finished" | "failed" | "stopped";
+
+export const runStateLabels: Record<RunState, string> = {
+  working: "Working",
+  waiting: "Waiting for you",
+  finished: "Finished",
+  failed: "Failed",
+  stopped: "Stopped",
+};
+
+export type RunInfo = {
+  id: number;
+  /** The app's abbreviation. */
+  app: string;
+  agent: string;
+  agentType: AgentType;
+  notes: string[];
+  state: RunState;
+  /** Last activity, or why it stopped. */
+  detail?: string;
+  startedAt: string;
+  endedAt?: string;
+  canStop: boolean;
+  /** Claude Code sessions move to the Claude desktop app once they stop or wait for an answer. */
+  canOpen: boolean;
+};
+
+export type AgentsData = {
+  agents: AgentInfo[];
+  /** The agent Send uses first: for the whole PC under "", and per app abbreviation. */
+  defaults: Record<string, string | undefined>;
+  runs: RunInfo[];
+};
+
+/** One thing Reviewist checked before an agent can work. `ok` is undefined when it couldn't tell. */
+export type Check = { ok: boolean | undefined; text: string; fix?: string };
