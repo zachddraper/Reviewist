@@ -4,7 +4,7 @@ import { OrderCard } from "@/components/order-card";
 const ORDERS = Array.from({ length: 12 }, (_, i) => ({
   id: `A${i + 1}`,
   customer: `Sample customer ${i + 1}`,
-  total: `${(i + 1) * 25}.00`,
+  total: `$${(i + 1) * 25}.00`,
 }));
 
 export default function HomePage() {

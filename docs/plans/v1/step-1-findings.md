@@ -112,14 +112,12 @@ The owner saw no system menu and no text selection at any point.
 7. **Setup:** check that the command-line tool is signed in and the folder is trusted.
 
 ## Owner feedback for step 3
-From trying the test page on the iPhone.
+Tried on the iPhone test page. The owner approved the first two.
 
 - A box stays where it was drawn on the page and moves with it when scrolling.
-- Tapping an item draws the box around the component it belongs to. A tap must always show
-  something.
-
-Both were added to the test page and used on the iPhone: each tap found its component. The owner
-hasn't said yet whether they feel right.
+- Tapping an item draws the box around the smallest component it belongs to. A tap must always
+  show something.
+- The box has rounded corners. The test page used 10 px.
 
 ## Not covered
 Next.js with webpack, older versions, and apps whose security policy (CSP) blocks added scripts.
