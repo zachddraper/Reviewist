@@ -3,7 +3,7 @@
 - **Date:** 2026-12-13
 - **Decided by:** the owner, during the step 4 review
 
-Changes how the button looks and what it shows. Where it sits stays as in
+Changes how the button looks and what it shows. The design is the "Reviewist badge" component in the project's Figma file, measured against the Next.js badge. Where it sits stays as in
 [0007](0007-inbox.md)'s "Button and the badge's menu" row.
 
 ## Decision
