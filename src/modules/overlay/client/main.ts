@@ -203,8 +203,7 @@ function boot(): void {
   /**
    * While the badge is dragged the button follows it like a train car: along the exact path the
    * badge took, the docked distance behind it, so a circle drawn with the badge is traced again
-   * a moment later. Its speed along the path is a share of the screen's size per second, so it
-   * lags the same on a phone as on a PC. When the badge docks, the button rolls to the end of
+   * a moment later. Its speed along the path grows with how far behind it is. When the badge docks, the button rolls to the end of
    * the path and slides into its usual place. Undefined when docked.
    */
   let train: { trail: { x: number; y: number; s: number }[]; at: number; s: number; size: number } | undefined;
@@ -234,12 +233,10 @@ function boot(): void {
     const end = (t[t.length - 1] as { s: number }).s;
     // The docked distance between centres, kept along the path.
     const behind = Math.max(0, end - (badge.height / 2 + gap + size / 2));
-    // It eases toward its place behind the badge, so it trails it a moment, and never faster than
-    // a share of the screen's size per second.
-    if (train.s < behind) {
-      const eased = (behind - train.s) * (1 - Math.exp(-dt / 0.12));
-      train.s = Math.min(behind, train.s + Math.min(eased, 1.6 * Math.min(window.innerWidth, window.innerHeight) * dt));
-    }
+    // Its speed is set by how far behind it is: fast when far, slowing as it closes on its place
+    // behind the badge, so it trails it a moment. Being proportional, it lags by the same share
+    // of a move on a phone as on a PC.
+    if (train.s < behind) train.s = Math.min(behind, train.s + (behind - train.s) * (1 - Math.exp(-dt / 0.14)));
     // The path behind the button is no longer needed.
     while (t.length > 2 && (t[1] as { s: number }).s < train.s) t.shift();
     const at = trainTo(train.s);
