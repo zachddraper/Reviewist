@@ -197,7 +197,7 @@ Each step gets its own thread, branch and pull request.
    and serves it on the next page load, with no restart of the app's dev server. A page refresh
    is enough. Changes to Reviewist's server-side parts, such as how notes are saved, still need
    `reviewist dev` restarted. Done when a rebuilt overlay shows after a refresh while the dev
-   server keeps running. See [decision 0004](../../decisions/0004-overlay-reload.md).
+   server keeps running. See [decision 0005](../../decisions/0005-overlay-reload.md).
 4. **`inbox`.** Done when a note can go from New to Closed, with the access limits tested.
    Pause: the owner tries it.
 5. **`agents`.** Done when a note sent to Claude Code comes back Ready to check.

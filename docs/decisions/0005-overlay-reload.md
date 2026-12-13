@@ -1,4 +1,4 @@
-# 0004: Serve a rebuilt overlay without a restart
+# 0005: Serve a rebuilt overlay without a restart
 - **Status:** accepted
 - **Date:** 2026-12-13
 - **Decided by:** owner
