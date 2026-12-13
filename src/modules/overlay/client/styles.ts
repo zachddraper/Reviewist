@@ -118,6 +118,13 @@ textarea:focus { outline: 2px solid #8ab4ff; border-color: transparent; }
 .cancel:hover { background: var(--rv-hover); }
 .save { background: var(--rv-primary); color: var(--rv-on-primary); border-color: var(--rv-primary) !important; }
 .save:disabled { opacity: .4; cursor: default; }
+.offer { position: fixed; width: 320px; max-width: calc(100vw - 32px); padding: 12px 12px 12px; display: grid; gap: 6px;
+  background: var(--rv-bg); color: var(--rv-text); border: 1px solid var(--rv-border); border-radius: 12px; box-shadow: var(--rv-shadow);
+  font: 14px/20px var(--rv-font); }
+.offer strong { font: 500 14px/20px var(--rv-font); }
+.offer .what { overflow-wrap: anywhere; max-height: 60px; overflow: hidden; }
+.offer .where { color: var(--rv-muted); font: 12px/16px var(--rv-font); overflow-wrap: anywhere; }
+.offer .actions { background: none; border: 0; padding: 6px 0 0; }
 .menu { position: fixed; min-width: 248px; padding: 6px; display: grid; }
 .menu button { border: 0; background: none; text-align: left; padding: 8px 6px; border-radius: 6px; cursor: pointer; color: inherit;
   font: 14px/20px var(--rv-font); }

@@ -15,6 +15,7 @@ export class NoteFileError extends Error {}
 
 const sectionNames = {
   note: "Note",
+  error: "Error",
   codeLocation: "Code location",
   snippet: "Snippet",
   screenshot: "Screenshot",
@@ -192,12 +193,14 @@ export function renderNote(id: string, status: NoteStatus, fields: NoteFields): 
   if (fields.commit) front.commit = oneLine(fields.commit);
   if (fields.device) front.device = oneLine(fields.device);
   if (fields.mark) front.mark = markFront(fields.mark);
+  if (fields.issue) front.issue = oneLine(fields.issue);
 
   const doc = new Document(front);
   const tagNode = doc.get("tags", true);
   if (isSeq(tagNode)) tagNode.flow = true;
   const parts = [`---\n${doc.toString({ flowCollectionPadding: false }).trimEnd()}\n---\n`];
   parts.push(`## ${sectionNames.note}\n\n${escapeText(fields.text) || "(no text)"}\n`);
+  if (fields.error) parts.push(`## ${sectionNames.error}\n\n${fenced(fields.error, "text")}`);
   if (fields.codeLocation) parts.push(`## ${sectionNames.codeLocation}\n\n${escapeText(fields.codeLocation)}\n`);
   if (fields.snippet || fields.html) {
     const blocks: string[] = [];
@@ -303,6 +306,8 @@ export function parseNote(raw: string, expectedId: string): ParsedNote {
   const shot = s.get(sectionNames.screenshot);
   const screenshot = shot ? /!\[[^\]]*\]\(([^)]+)\)/.exec(shot)?.[1] : undefined;
   const codeLocation = s.get(sectionNames.codeLocation);
+  const errorText = s.get(sectionNames.error)?.trim();
+  const issue = optionalString(f, "issue");
 
   return {
     id: expectedId,
@@ -320,6 +325,8 @@ export function parseNote(raw: string, expectedId: string): ParsedNote {
     snippetLanguage: source?.language,
     html: html?.code ?? (snippetParts.html?.trim() || undefined),
     screenshot: screenshot ? decodeURI(screenshot) : undefined,
+    error: errorText ? (firstFence(errorText)?.code ?? errorText) : undefined,
+    issue: issue && /^https:\/\/\S+$/.test(issue) ? issue : undefined,
     replies: parseReplies(s.get(sectionNames.replies) ?? ""),
   };
 }
@@ -330,6 +337,15 @@ export function withStatus(raw: string, status: NoteStatus): string {
   const doc = parseDocument(frontText);
   if (doc.errors.length > 0 || !isMap(doc.contents)) throw new NoteFileError("The front matter can't be read.");
   doc.set("status", status);
+  return `---\n${doc.toString({ flowCollectionPadding: false }).trimEnd()}\n---\n${body}`;
+}
+
+/** Records the note's GitHub issue in the front matter and leaves everything else as written. */
+export function withIssue(raw: string, url: string): string {
+  const { frontText, body } = splitFrontMatter(raw);
+  const doc = parseDocument(frontText);
+  if (doc.errors.length > 0 || !isMap(doc.contents)) throw new NoteFileError("The front matter can't be read.");
+  doc.set("issue", oneLine(url));
   return `---\n${doc.toString({ flowCollectionPadding: false }).trimEnd()}\n---\n${body}`;
 }
 

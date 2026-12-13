@@ -35,6 +35,13 @@ export const definitions: readonly SettingDefinition[] = [
     perApp: false,
   },
   {
+    key: "errors.offerSave",
+    description: "Next.js: offer to save each new error as a bug, once per error",
+    type: "boolean",
+    default: true,
+    perApp: true,
+  },
+  {
     key: "setup.profile",
     description: "Framework profile: what notes capture. auto uses the one setup detected",
     type: "choice",

@@ -21,6 +21,7 @@ import {
   NoteError,
   reopenNote,
   resolveRef,
+  setIssue,
   setStatus,
   shownStatus,
 } from "./index.ts";
@@ -223,4 +224,18 @@ test("tracking in git ignores only the lock file", () => {
   const dir = project();
   ensureNotesFolder(dir, { trackInGit: true });
   assert.deepEqual(fs.readFileSync(path.join(dir, "reviewist", ".gitignore"), "utf8").trim().split("\n").slice(1), [".lock"]);
+});
+
+test("keeps the error a note was saved from, and links it to its GitHub issue (step 6)", () => {
+  const dir = project();
+  const error = "Runtime Error: Boom\n    at Page (src/app/page.tsx:8)\n## not a heading";
+  createNote(dir, "FB", { ...note(), error });
+  const back = ok(findNote(dir, "1", "FB"));
+  assert.equal(back.error, error);
+  assert.equal(back.issue, undefined);
+  assert.throws(() => setIssue(dir, "FB-000001", "https://example.com/x/y/issues/1", "FB"), NoteError);
+  const linked = setIssue(dir, "FB-000001", "https://github.com/acme/app/issues/12", "FB");
+  assert.equal(linked.issue, "https://github.com/acme/app/issues/12");
+  assert.equal(linked.error, error);
+  assert.match(fs.readFileSync(path.join(dir, "reviewist", "FB-000001", "NOTE.md"), "utf8"), /\nissue: https:\/\/github\.com\/acme\/app\/issues\/12\n/);
 });

@@ -6,6 +6,7 @@
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { type AgentActions, type AgentsData, CopyPromptButton, RunCard, RunsTable, SendButton, SetupDialog } from "../../../agents/client.ts";
+import { IssueButton, type IssueActions, IssueDialog } from "../../../github-issues/client.ts";
 import type { InboxApp, InboxData, NoteSummary, NoteView } from "../../types.ts";
 import { api } from "./api.ts";
 
@@ -47,6 +48,7 @@ const when = (iso: string) => {
 };
 
 const agentActions: AgentActions = api;
+const issueActions: IssueActions = { preview: api.issuePreview, create: api.createIssue, screenshot: (id) => api.screenshot(id) };
 const noAgents: AgentsData = { agents: [], defaults: {}, runs: [] };
 type Tab = "open" | "archived" | "agents";
 
@@ -286,6 +288,7 @@ function Detail(props: { id: string; app?: InboxApp; tick: number; onChange(): v
   const [error, setError] = useState("");
   const [reply, setReply] = useState("");
   const [busy, setBusy] = useState(false);
+  const [issueOpen, setIssueOpen] = useState(false);
   // Bumped by each change, so a refresh that started before it can't show the note as it was.
   const changes = useRef(0);
 
@@ -378,6 +381,22 @@ function Detail(props: { id: string; app?: InboxApp; tick: number; onChange(): v
               <CopyPromptButton actions={props.agents.actions} onError={setError} notes={[id]} />
             </div>
           )}
+          {!note.problem && (
+            <div className="actions">
+              <IssueButton issue={note.issue} disabled={busy} onCreate={() => setIssueOpen(true)} />
+            </div>
+          )}
+          {issueOpen && (
+            <IssueDialog
+              note={id}
+              actions={issueActions}
+              onClose={() => setIssueOpen(false)}
+              onDone={(url) => {
+                setIssueOpen(false);
+                if (url) void run(() => api.get(id));
+              }}
+            />
+          )}
           {runs.length > 0 && (
             <section>
               <h3>Agent sessions</h3>
@@ -392,6 +411,12 @@ function Detail(props: { id: string; app?: InboxApp; tick: number; onChange(): v
             <a href={api.screenshot(id)} target="_blank" rel="noreferrer">
               <img src={api.screenshot(id)} alt={`Screenshot of ${id}`} />
             </a>
+          )}
+          {note.error && (
+            <section>
+              <h3>Error</h3>
+              <pre>{note.error}</pre>
+            </section>
           )}
           {note.codeLocation && (
             <section>

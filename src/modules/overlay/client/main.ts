@@ -6,6 +6,8 @@
 import { type Box, describeDevice, htmlOf, inspect, inspectArea, type PageCapture, screenshot, selectorOf } from "../../capture/client.ts";
 import { dropClosing, gap, grow, placePopover, shrink } from "../../../core/client/popover.ts";
 import { type BadgeState, notesUi } from "../../inbox/client.ts";
+import { errorAt, errorPopup, issuesPill, collectErrors, watchNewErrors } from "../../nextjs-errors/client.ts";
+import type { PageError } from "../../capture/client.ts";
 import { clientProfiles } from "../../setup/client.ts";
 import { configGlobal, notesPath, type OverlayConfig, requestHeader, type UpdateNotice } from "../config.ts";
 import { drop, keep, newClientId, type Outgoing, waiting } from "./outbox.ts";
@@ -56,6 +58,8 @@ type Target = {
   /** The picture, taken as soon as the mark is made. */
   shot: Promise<string | undefined>;
   capturedAt: { viewport: string; box: Box };
+  /** The error the mark is about: Next.js's Issues pill or error popup (step 6). */
+  error?: PageError;
 };
 
 function boot(): void {
@@ -66,6 +70,7 @@ function boot(): void {
     profile: "other",
     holdTime: 0.4,
     longPress: true,
+    offerErrors: true,
     bundle: "",
     devUpdate: false,
     ...window[configGlobal],
@@ -78,6 +83,9 @@ function boot(): void {
   const holdMs = Math.max(100, config.holdTime * 1000);
   const profile = clientProfiles[config.profile] ?? {};
   const coarse = matchMedia("(pointer: coarse)").matches;
+  const nextjs = config.profile === "nextjs";
+  // Kept from before the app's own code runs, so its errors can go into a note.
+  if (nextjs) collectErrors();
 
   // ---- Host, kept attached ----------------------------------------------------------------
   const host = document.createElement("reviewist-overlay");
@@ -796,9 +804,17 @@ function boot(): void {
     };
   };
 
+  /** Marks Next.js's Issues pill or error popup, with the error it shows. */
+  const markError = (element: Element, error: PageError | undefined) =>
+    setTarget(capture({ kind: "item", anchor: [element], subject: element, inspected: { outline: [element], components: [] }, ...(error ? { error } : {}) }));
+
   const markItem = (x: number, y: number) => {
     const subject = elementAt(x, y);
     if (!subject) return;
+    if (nextjs && subject.localName === "nextjs-portal") {
+      const hit = errorAt(x, y);
+      if (hit) return markError(hit.element, hit.error);
+    }
     const inspected = inspect(subject);
     setTarget(capture({ kind: "item", anchor: inspected.outline, subject, inspected }));
   };
@@ -1109,8 +1125,10 @@ function boot(): void {
           selector: selectorOf(t.subject).slice(0, 1000),
         },
         components: t.inspected.components,
-        html: htmlOf(t.subject, (e) => isOurs(e)) || undefined,
+        // Next.js's own error popup is no part of the app, so its HTML is left out.
+        html: t.error || t.subject.getRootNode() !== document ? undefined : htmlOf(t.subject, (e) => isOurs(e)) || undefined,
         screenshot: await t.shot,
+        ...(t.error ? { error: t.error } : {}),
       };
       const clientId = newClientId();
       const item: Outgoing = { clientId, savedAt: Date.now(), body: { clientId, text: text.value, tags: chosen, capture: page, ...(to ? { addTo: to } : {}) } };
@@ -1143,7 +1161,14 @@ function boot(): void {
       },
       show(t: Target) {
         const first = t.inspected.components[0]?.name;
-        where.textContent = first ? first : `<${t.subject.localName}>`;
+        where.textContent = t.error || t.subject.closest?.("[data-issues]") ? "Next.js error" : first ? first : `<${t.subject.localName}>`;
+        // A note about an error starts with the error and Bug, ready to save or add to.
+        if (t.error && text.value.trim() === "" && !to) {
+          const placeOf = t.error.location ?? "";
+          text.value = `${t.error.kind ? `${t.error.kind}: ` : ""}${t.error.message}${placeOf ? `\n${placeOf}` : ""}`.slice(0, 2000);
+          text.dispatchEvent(new Event("input"));
+          pressTag("Bug");
+        }
         lift();
       },
     };
@@ -1310,6 +1335,52 @@ function boot(): void {
       e.stopPropagation();
       stopAll();
     }
+  }, { capture: true, signal });
+
+  // ---- Next.js errors: "Save as bug?" once for each new error (step 6) --------------------------
+  let offerCard: HTMLElement | undefined;
+  const closeOffer = () => {
+    if (offerCard) shrink(offerCard);
+    offerCard = undefined;
+  };
+  /** Shows the offer, unless Reviewist is busy; then the error waits. */
+  function offerError(error: PageError): boolean {
+    if (state !== "idle" || notes.isOpen() || offerCard || document.visibilityState !== "visible") return false;
+    const card = el("div", "offer");
+    card.setAttribute("role", "dialog");
+    card.setAttribute("aria-label", "Save this error as a bug?");
+    const title = el("strong");
+    title.textContent = "Save this error as a bug?";
+    const what = el("div", "what");
+    what.textContent = `${error.kind ? `${error.kind}: ` : ""}${error.message}`.slice(0, 300);
+    const where = el("div", "where");
+    where.textContent = error.location ?? "";
+    const actions = el("div", "actions");
+    const no = el("button", "cancel");
+    no.type = "button";
+    no.textContent = "Not now";
+    const yes = el("button", "save");
+    yes.type = "button";
+    yes.textContent = "Save as bug";
+    actions.append(no, yes);
+    card.append(title, what, ...(where.textContent ? [where] : []), actions);
+    no.addEventListener("click", closeOffer);
+    yes.addEventListener("click", () => {
+      closeOffer();
+      const on = errorPopup() ?? issuesPill() ?? profile.badge?.();
+      if (on) markError(on, error);
+      else startMarking();
+    });
+    dropClosing(root);
+    root.append(card);
+    placePopover(card, button.getBoundingClientRect(), { width: 320 });
+    grow(card);
+    offerCard = card;
+    return true;
+  }
+  if (nextjs && config.offerErrors) watchNewErrors(config.app, offerError, every);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && offerCard) closeOffer();
   }, { capture: true, signal });
 
   // Start once everything above is defined.

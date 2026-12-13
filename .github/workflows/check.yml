@@ -1,20 +1,19 @@
 name: Check
 
+# Pull requests to dev, and dev itself: a light check, so step merges stay quick (decision 0012).
+# Releases into main get the full check in release-check.yml.
 on:
   pull_request:
+    branches: [dev]
   push:
-    branches: [dev, main]
+    branches: [dev]
 
 permissions:
   contents: read
 
 jobs:
   check:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,7 +21,5 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci
-      # The browser the overlay's full-flow tests drive.
-      - run: npx playwright install ${{ matrix.os == 'ubuntu-latest' && '--with-deps' || '' }} chromium
+      # Type-check, lint and unit tests. The full-flow browser tests run for releases.
       - run: npm run check
-      - run: npm run test:e2e
