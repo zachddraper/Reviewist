@@ -205,14 +205,15 @@ Each step gets its own thread, branch and pull request.
    the background, so the page doesn't wait, and only one check runs at a time. It fetches the
    branch the Reviewist folder is on. When there are new commits, it pulls them, runs
    `npm install` if the lockfile changed, then `npm run build`. Then the overlay shows
-   "Update available, reload?", and Reload refreshes the page, which with step 3b shows the new
-   overlay. If server-side files changed, the popup also says that `reviewist dev` needs a
-   restart. Nothing runs while the app isn't being used. To follow another branch,
+   "Update available, reload?". Clicking it reloads Reviewist only: the overlay removes itself and
+   loads the new bundle, keeping any note not yet saved, while the app's page stays as it is.
+   This covers overlay changes. If server-side files changed, that isn't enough: the popup says
+   `reviewist dev` needs a restart instead. Nothing runs while the app isn't being used. To follow another branch,
    `npm run follow -- <branch>` switches the folder to it and builds; each step's pull request
    names its branch. It only moves forward: if the folder has uncommitted changes, or the branch
    was rewritten, it stops and says so, and never discards anything. Done when a commit pushed to
-   the followed branch shows in the linked app after the popup's Reload, with no `git pull`, no
-   build by hand and, for an overlay change, no restart. See
+   the followed branch shows in the linked app after clicking the popup, with no `git pull`, no
+   build by hand, no page refresh and, for an overlay change, no restart. See
    [decision 0006](../../decisions/0006-dev-auto-update.md).
 4. **`inbox`.** Done when a note can go from New to Closed, with the access limits tested.
    Pause: the owner tries it.

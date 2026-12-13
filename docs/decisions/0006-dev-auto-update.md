@@ -10,8 +10,9 @@ Adds to [0005](0005-overlay-reload.md), which still stands except where noted be
 |---|---|---|
 | What | When Reviewist runs from a git checkout, it can pull new commits on its branch and rebuild | The owner tries each step inside a linked app and shouldn't have to run `git pull` and a build by hand |
 | When it checks | Each page load starts a check in the background; one at a time | Nothing runs while the app isn't used, and the page never waits for it |
-| How the owner hears | The overlay shows "Update available, reload?"; Reload refreshes the page | The owner's wording. With step 3b a refresh shows the new overlay |
-| What's left by hand | Server-side changes still need `reviewist dev` restarted; the popup says so | The owner's goal is at most a dev server restart |
+| How the owner hears | The overlay shows "Update available, reload?" | The owner's wording |
+| Clicking it | Reloads Reviewist only: the overlay swaps in the new bundle and keeps any unsaved note. The app's page isn't reloaded | The owner's choice; the app keeps its state |
+| What's left by hand | Server-side changes need `reviewist dev` restarted; the popup says so instead of offering a reload | The overlay can swap itself, but the server parts run inside `reviewist dev`. The owner's goal is at most a dev server restart |
 | Which branch | The branch the Reviewist folder is on. `npm run follow -- <branch>` switches it | The branch under review changes with each step, and each step's pull request names it |
 | Safety | Fast-forward only. Uncommitted changes or a rewritten branch stop it with a message | Nothing on the PC is ever discarded |
 | On or off | A setting, off by default | Only matters for working on Reviewist itself |
@@ -27,5 +28,5 @@ In 0005's "Not included", the line "Picking up a Reviewist merge to `dev` automa
 now happens for whichever branch the folder is on, `dev` included.
 
 ## Not included
-- Restarting `reviewist dev` by itself.
+- Restarting `reviewist dev`, or only its server parts, by itself.
 - Picking the branch by itself, such as the newest pull request.
