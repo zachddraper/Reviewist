@@ -11,7 +11,7 @@ Safari uses, both on the PC. The gateway was about 70 lines of Node with no pack
 | 3 | Component, file and line of a marked item | **Yes** in Chromium, **partly** in Safari's engine |
 | 4 | Button follows the Next.js badge, or uses its own corner | **Yes** |
 | 5 | Command-started Claude session shows in the desktop app | **Yes, with one extra command** after the work finishes |
-| 6 | iPhone long-press and hold-then-drag | **Looks like yes.** Owner still to confirm no system menu |
+| 6 | iPhone long-press and hold-then-drag | **Yes** |
 
 ## 1. Gateway
 - **Sample app:** signed-out redirect, sign-in, cookie after reload and sign-out all worked.
@@ -92,7 +92,7 @@ engine). Not tried in Safari itself.
 | Tap an app button in mark mode | Caught each time |
 | Drag to scroll in mark mode | Worked, though some short drags moved nothing |
 
-The page can't tell whether iOS showed its own menu. Only the owner can confirm that.
+The owner saw no system menu and no text selection at any point.
 
 ## Changes the plan needs
 1. **Gateway:** replace `Origin` on Next.js's dev requests, or phones get a dead page.
@@ -108,6 +108,16 @@ The page can't tell whether iOS showed its own menu. Only the owner can confirm 
    when it finishes or the owner presses "Open in Claude". It won't show there while it works,
    so the inbox should show its progress.
 7. **Setup:** check that the command-line tool is signed in and the folder is trusted.
+
+## Owner feedback for step 3
+From trying the test page on the iPhone.
+
+- A box stays where it was drawn on the page and moves with it when scrolling.
+- Tapping an item draws the box around the component it belongs to. A tap must always show
+  something.
+
+Both were added to the test page and passed a rehearsal with emulated touch, along with
+naming the component. The owner hasn't tried them on the iPhone yet.
 
 ## Not covered
 Next.js with webpack, older versions, and apps whose security policy (CSP) blocks added scripts.
