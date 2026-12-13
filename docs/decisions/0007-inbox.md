@@ -1,5 +1,5 @@
 # 0007: The inbox (step 4)
-- **Status:** proposed (built for the owner's step 4 review)
+- **Status:** accepted (the owner approved step 4 on 2026-12-13)
 - **Date:** 2026-12-13
 - **Decided by:** the step 4 build, for the owner to confirm at the review pause
 

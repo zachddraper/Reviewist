@@ -226,7 +226,7 @@ Each step gets its own thread, branch and pull request.
    build by hand, no page refresh and, for an overlay change, no restart. See
    [decision 0006](../../decisions/0006-dev-auto-update.md).
 4. **`inbox`.** Done when a note can go from New to Closed, with the access limits tested.
-   Pause: the owner tries it. Built 2026-12-13, waiting for the owner's try; see
+   Pause: the owner tries it. Done 2026-12-13, approved by the owner; see
    [decision 0007](../../decisions/0007-inbox.md).
 5. **`agents`.** Done when a note sent to Claude Code comes back Ready to check.
 6. **`github-issues` and `nextjs-errors`.**
