@@ -196,15 +196,59 @@ function boot(): void {
     }
     const v = px(st.top) !== undefined ? "top" : px(st.bottom) !== undefined ? "bottom" : undefined;
     const h = px(st.left) !== undefined ? "left" : px(st.right) !== undefined ? "right" : undefined;
-    if (moving || !v || !h || box.offsetHeight === 0) return undefined;
+    if (moving) return "moving" as const;
+    if (!v || !h || box.offsetHeight === 0) return undefined;
     return { v, y: px(st[v]) as number, h, x: px(st[h]) as number, width: box.offsetWidth, height: box.offsetHeight, key: `${st.cssText}|${box.offsetWidth}x${box.offsetHeight}` } as const;
   };
   /**
-   * While the badge is dragged: which way it last moved up or down. The button trails behind it,
-   * above it while it moves down and below it while it moves up, as if pulled along.
+   * While the badge is dragged the button follows it on a leash: from wherever it is, it moves
+   * toward the badge until it's the docked gap away, and stays put while it's closer. Its speed
+   * is a share of the screen's size per second, so it lags the same on a phone as on a PC.
+   * Once the badge docks again, the button slides into its usual place. Undefined when docked.
    */
-  let dragDirection: "up" | "down" | undefined;
-  let lastBadgeY: number | undefined;
+  let leash: { x: number; y: number; at: number } | undefined;
+  const followBadge = (badge: DOMRect, now: number) => {
+    const b = button.getBoundingClientRect();
+    if (!leash) leash = { x: b.left, y: b.top, at: now };
+    const dt = Math.min(0.05, (now - leash.at) / 1000);
+    leash.at = now;
+    const size = Math.round(Math.max(28, Math.min(56, badge.height)));
+    const half = { x: b.width / 2, y: size / 2 };
+    const bx = badge.left + badge.width / 2;
+    const by = badge.top + badge.height / 2;
+    const dx = leash.x + half.x - bx;
+    const dy = leash.y + half.y - by;
+    const dist = Math.hypot(dx, dy);
+    // The docked gap between the edges, measured along the line between their centres.
+    const reach = badge.height / 2 + gap + size / 2;
+    if (dist > reach) {
+      const speed = 1.6 * Math.min(window.innerWidth, window.innerHeight);
+      const step = Math.min(dist - reach, speed * dt, (dist - reach) * Math.min(1, dt * 12));
+      leash.x -= (dx / dist) * step;
+      leash.y -= (dy / dist) * step;
+    }
+    const st = button.style;
+    button.classList.add("following");
+    st.height = st.minWidth = `${size}px`;
+    st.width = button.classList.contains("pill") ? "auto" : `${size}px`;
+    st.right = st.bottom = "";
+    st.left = `${leash.x}px`;
+    st.top = `${leash.y}px`;
+    placeBanner();
+  };
+  /** Slides the button from where it is into the place `place` gives it. */
+  const dock = () => {
+    const from = button.getBoundingClientRect();
+    leash = undefined;
+    button.classList.remove("following");
+    place();
+    const to = button.getBoundingClientRect();
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    button.animate([{ translate: `${from.left - to.left}px ${from.top - to.top}px` }, { translate: "0 0" }], {
+      duration: 260,
+      easing: "cubic-bezier(0.23,0.88,0.26,0.92)",
+    });
+  };
   const menuOpen = () => {
     const m = profile.menu?.();
     return m instanceof HTMLElement ? m.offsetHeight > 0 : !!m && m.getBoundingClientRect().height > 0;
@@ -213,7 +257,8 @@ function boot(): void {
   const place = () => {
     const s = button.style;
     const badgeEl = profile.badge?.();
-    const corner = cornerOf(badgeEl);
+    const found = cornerOf(badgeEl);
+    const corner = found === "moving" ? undefined : found;
     if (corner) {
       // Held from the badge's own edges: stacked away from its edge with the gap, lined up with
       // its end by the side edge; while its menu is open, level with it and beside it.
@@ -240,8 +285,7 @@ function boot(): void {
       const badge = { left: centre - whole.height / 2, right: centre + whole.height / 2, top: whole.top, bottom: whole.bottom, width: whole.height, height: whole.height };
       const size = Math.round(Math.max(28, Math.min(56, badge.height)));
       const atBottom = badge.top + badge.height / 2 > window.innerHeight / 2;
-      const above = dragDirection ? dragDirection === "down" : atBottom;
-      let top = above ? badge.top - gap - size : badge.bottom + gap;
+      let top = atBottom ? badge.top - gap - size : badge.bottom + gap;
       let left = centre - size / 2;
       const menu = profile.menu?.()?.getBoundingClientRect();
       if (menu && menu.width > 0 && menu.height > 0 && top < menu.bottom && top + size > menu.top) {
@@ -1008,15 +1052,18 @@ function boot(): void {
     // otherwise it follows the badge's measured position, such as while it's dragged.
     const badgeEl = profile.badge?.();
     const corner = cornerOf(badgeEl);
-    if (corner) dragDirection = lastBadgeY = undefined;
-    else if (badgeEl) {
-      const y = badgeEl.getBoundingClientRect().top;
-      if (lastBadgeY !== undefined && Math.abs(y - lastBadgeY) > 1) dragDirection = y > lastBadgeY ? "down" : "up";
-      lastBadgeY = y;
+    if (corner === "moving" && badgeEl) {
+      followBadge(badgeEl.getBoundingClientRect(), performance.now());
+      placedFor = "";
+      return void requestAnimationFrame(track);
     }
-    const key = corner
+    if (leash) {
+      dock();
+      placedFor = "";
+    }
+    const key = corner && corner !== "moving"
       ? `${corner.key}|${menuOpen()}|${button.className}`
-      : `${r(badgeEl)}|${r(profile.menu?.())}|${window.innerWidth}x${window.innerHeight}|${dragDirection}`;
+      : `${r(badgeEl)}|${r(profile.menu?.())}|${window.innerWidth}x${window.innerHeight}`;
     if (key !== placedFor) {
       placedFor = key;
       place();

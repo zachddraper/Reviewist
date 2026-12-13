@@ -25,6 +25,7 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
     bottom 220ms cubic-bezier(0.23,0.88,0.26,0.92), left 220ms cubic-bezier(0.23,0.88,0.26,0.92);
   -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .button:active { scale: .95; }
+.button.following { transition: scale 150ms cubic-bezier(0.23,0.88,0.26,0.92), background 150ms ease; }
 @media (prefers-reduced-motion: reduce) { .button { transition: background 150ms ease; } }
 .button .glyph { flex: none; width: calc(100% - 4px); max-width: 32px; aspect-ratio: 1; margin: 0 2px; border-radius: 9999px;
   display: grid; place-items: center; transition: background 250ms cubic-bezier(0.23,0.88,0.26,0.92); }
