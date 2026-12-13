@@ -1,6 +1,7 @@
 /**
  * The notes list in the app's pages: this app's open notes, each with Reply, Show me, Close
- * and Reopen. Everything else is in the inbox on the PC.
+ * and Reopen, and its closed notes under Archived, which can be reopened. Everything else is
+ * in the inbox on the PC.
  */
 import type { NoteSummary, NoteView } from "../types.ts";
 import { api } from "./api.ts";
@@ -30,10 +31,11 @@ export function makePanel(options: PanelOptions): Panel {
   const body = el("div", "panel-body");
   panel.append(head, body);
   let alive = true;
+  let tab: "open" | "archived" = "open";
 
-  const header = (title: string, back?: () => void) => {
+  const header = (title: string, back?: () => void, backLabel = "‹ Notes") => {
     head.replaceChildren();
-    if (back) head.append(button("‹ Notes", "back", back));
+    if (back) head.append(button(backLabel, "back", back));
     head.append(el("strong", undefined, title));
     const close = button("", "icon", () => options.onClose());
     close.innerHTML = closeIcon;
@@ -41,19 +43,39 @@ export function makePanel(options: PanelOptions): Panel {
     head.append(close);
   };
 
+  /** Open and Archived, each with its count. */
+  const tabs = (counts: { open: number; archived: number }) => {
+    const bar = el("div", "tabs");
+    bar.setAttribute("role", "tablist");
+    for (const [id, label] of [["open", "Open"], ["archived", "Archived"]] as const) {
+      const b = button("", id === tab ? "tab on" : "tab", () => {
+        if (tab === id) return;
+        tab = id;
+        void showList();
+      });
+      b.setAttribute("role", "tab");
+      b.setAttribute("aria-selected", String(id === tab));
+      b.append(el("span", undefined, label), el("span", "tab-count", String(counts[id])));
+      bar.append(b);
+    }
+    return bar;
+  };
+
   async function showList() {
     header(`Notes · ${options.appName}`);
     body.replaceChildren(el("div", "loading", "Loading…"));
-    let notes: NoteSummary[];
+    let open: NoteSummary[];
+    let archived: NoteSummary[];
     try {
-      notes = await api.list();
+      [open, archived] = await Promise.all([api.list(), api.archived()]);
     } catch (err) {
       if (alive) body.replaceChildren(el("div", "failed", (err as Error).message));
       return;
     }
     if (!alive) return;
-    body.replaceChildren();
-    if (notes.length === 0) return void body.append(el("div", "empty", "No open notes for this app."));
+    const notes = tab === "open" ? open : archived;
+    body.replaceChildren(tabs({ open: open.length, archived: archived.length }));
+    if (notes.length === 0) return void body.append(el("div", "empty", tab === "open" ? "No open notes for this app." : "No closed notes for this app."));
     for (const n of notes) {
       const row = button("", "row", () => void showNote(n.id));
       row.append(el("span", "id", n.id), el("span", statusClass(n.status), n.problem ? "Can't be read" : n.status));
@@ -66,7 +88,7 @@ export function makePanel(options: PanelOptions): Panel {
   }
 
   async function showNote(id: string) {
-    header(id, () => void showList());
+    header(id, () => void showList(), tab === "archived" ? "‹ Archived" : "‹ Notes");
     body.replaceChildren(el("div", "loading", "Loading…"));
     let n: NoteView;
     try {
@@ -111,10 +133,10 @@ export function makePanel(options: PanelOptions): Panel {
     }
 
     const text = el("textarea");
-    text.placeholder = "Reply";
-    text.setAttribute("aria-label", "Reply");
+    text.placeholder = n.archived ? "Why reopen it?" : "Reply";
+    text.setAttribute("aria-label", n.archived ? "Why reopen it" : "Reply");
     const error = el("div", "error");
-    const canReopen = n.status === "Ready to check" || n.status === "Won't do";
+    const canReopen = n.archived || n.status === "Ready to check" || n.status === "Won't do";
     const busy = (on: boolean) => {
       for (const b of buttons.querySelectorAll("button")) b.disabled = on || ((b.dataset.needsText === "1") && text.value.trim() === "");
     };
@@ -136,11 +158,14 @@ export function makePanel(options: PanelOptions): Panel {
     );
     reply.dataset.needsText = "1";
     const buttons = el("div", "buttons");
-    buttons.append(reply);
+    if (!n.archived) buttons.append(reply);
     if (canReopen) {
-      const reopen = button("Reopen", "", () =>
+      const reopen = button("Reopen", n.archived ? "primary" : "", () =>
         void run(async () => {
-          render(await api.reopen(n.id, text.value));
+          const back = await api.reopen(n.id, text.value);
+          // A closed note comes back to the open list.
+          if (n.archived) tab = "open";
+          render(back);
           options.toast(`${n.id} is New again.`);
         }),
       );
@@ -148,7 +173,7 @@ export function makePanel(options: PanelOptions): Panel {
       reopen.title = "Sends it back to New. Write why in the reply box first.";
       buttons.append(reopen);
     }
-    buttons.append(
+    if (!n.archived) buttons.append(
       button("Show me", "", () => options.showMe(n)),
       button("Close note", "", () =>
         void run(async () => {
@@ -160,7 +185,7 @@ export function makePanel(options: PanelOptions): Panel {
     );
     text.addEventListener("input", () => busy(false));
     d.append(text, buttons, error);
-    if (canReopen) d.append(el("div", "line", "To reopen, write why in the reply box."));
+    if (canReopen) d.append(el("div", "line", n.archived ? "Write why, then Reopen. It goes back to New." : "To reopen, write why in the reply box."));
     body.replaceChildren(d);
     busy(false);
   }

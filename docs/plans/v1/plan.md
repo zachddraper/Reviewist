@@ -140,9 +140,10 @@ check. If a file is edited to Closed by anyone else, the inbox shows Ready to ch
 |---|---|---|
 | Add notes | Yes | Yes |
 | See open notes | This app only | All apps |
+| See and reopen closed notes (Archived) | This app only | All apps |
 | Reply, Show me, Close, Reopen | This app only | Yes |
 | Send to agent, GitHub issue | No | Yes |
-| Settings, setup, archive, updates | No | Yes |
+| Settings, setup, clearing the archive, updates | No | Yes |
 
 The full inbox answers only to the PC itself. It has its own port, which is never shared:
 Tailscale passes phone requests on from the PC's own address, so the sender's address can't be

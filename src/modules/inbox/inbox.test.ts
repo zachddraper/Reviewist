@@ -77,7 +77,7 @@ after(async () => {
 
 const api = "/__reviewist/api/inbox/";
 
-test("the app's pages list only that app's open notes, and only with Reviewist's header", async () => {
+test("the app's pages list that app's open notes, and its closed ones under Archived, only with Reviewist's header", async () => {
   const a = fb.add("Open one");
   const b = fb.add("Closed one");
   closeNote(fb.dir, b.id);
@@ -92,7 +92,12 @@ test("the app's pages list only that app's open notes, and only with Reviewist's
   assert.equal(one.status, 200);
   assert.equal(one.json().title, "Open one");
   assert.equal(one.json().html, undefined);
-  assert.equal((await request(gw.port, `${api}notes/${b.id}`, { headers: ours })).status, 404);
+  // A closed note is listed under Archived and can be read there.
+  const archived = (await request(gw.port, `${api}archived`, { headers: ours })).json() as unknown as { id: string; archived: boolean }[];
+  assert.ok(archived.some((n) => n.id === b.id) && archived.every((n) => n.archived && n.id.startsWith("FB-")));
+  assert.equal((await request(gw.port, `${api}archived`)).status, 403);
+  assert.equal((await request(gw.port, `${api}notes/${b.id}`, { headers: ours })).json().archived, true);
+  assert.equal((await request(gw.port, `/__reviewist/show/${b.id}`)).status, 404, "Show me is for open notes");
   assert.equal((await request(gw.port, `${api}notes/OT-1`, { headers: ours })).status, 404);
   assert.equal((await request(gw.port, `${api}notes/..%2F..%2Fetc`, { headers: ours })).status, 404);
 });
@@ -119,7 +124,12 @@ test("from the app: Reply, Close and Reopen work; status changes and other route
   const closed = await post("close");
   assert.equal(closed.status, 200);
   assert.equal(read(fb.dir, n.id).archived, true);
-  assert.equal((await post("reopen", { text: "Back" })).status, 404, "closed notes can only be reopened on the PC");
+  assert.equal((await post("reply", { text: "Hi" })).status, 404, "a closed note is only read and reopened");
+  assert.equal((await post("close")).status, 404);
+  const reopened = await post("reopen", { text: "Back" });
+  assert.equal(reopened.status, 200);
+  assert.equal(reopened.json().status, "New");
+  assert.equal(read(fb.dir, n.id).archived, false, "it leaves the archive");
 
   assert.equal((await request(gw.port, "/__reviewist/api/settings", { headers: ours })).status, 404);
 });

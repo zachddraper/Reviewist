@@ -1,7 +1,7 @@
 /**
  * Reading and changing notes over HTTP, for one app at a time. The full inbox on the PC and
  * the gateway in front of the app both use it; `inApp` applies the app's own limits:
- * open notes of that app only, and only Reply, Close and Reopen.
+ * that app's notes only; Reply and Close on open notes; closed notes only read and reopened.
  */
 import fs from "node:fs";
 import type http from "node:http";
@@ -59,7 +59,7 @@ export function noteIn(scope: AppScope, ref: string, inApp: boolean): Note {
     if (err instanceof NoteError) throw new HttpError(404, err.message);
     throw err;
   }
-  if (inApp && n.archived) throw new HttpError(404, `${id} is closed. Closed notes are in the inbox on the PC.`);
+  if (inApp && n.archived) throw new HttpError(404, `${id} is closed. Reopen it from Archived first.`);
   if (isUnreadable(n)) throw new HttpError(409, `${id} can't be read, so it isn't shown or changed here: ${n.problem}`);
   return n;
 }
@@ -133,8 +133,10 @@ export async function handleNotes(
     const abbreviation = parseId(resolveRef(ref) ?? "")?.abbreviation ?? "";
     const scope = scopeFor(abbreviation);
     if (!scope) throw new HttpError(404, `There's no note ${ref}${options.inApp ? " in this app" : ""}.`);
-    const n = noteIn(scope, ref, options.inApp);
     const what = parts[2];
+    // In the app's pages a closed note can be read and reopened, nothing else.
+    const archivedOk = !options.inApp || what === undefined || what === "screenshot" || what === "reopen";
+    const n = noteIn(scope, ref, !archivedOk);
     if (what === undefined || what === "screenshot") {
       if (req.method !== "GET") throw new HttpError(405, "Use GET.");
       if (what === "screenshot") return sendScreenshot(res, n), true;

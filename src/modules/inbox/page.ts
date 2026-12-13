@@ -21,6 +21,10 @@ header { display: flex; align-items: center; gap: 16px; padding: 14px 20px 8px; 
 h1 { font-size: 20px; margin: 0; }
 header input[type=search] { flex: 1; max-width: 420px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .check { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.tabs { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--line); }
+.tab { display: flex; align-items: baseline; gap: 6px; border: 0; border-radius: 7px; padding: 6px 14px; background: none; color: var(--muted); cursor: pointer; font: inherit; font-size: 13px; font-weight: 500; }
+.tab .count { font-size: 12px; opacity: .8; font-variant-numeric: tabular-nums; }
+.tab.on { background: var(--panel); color: inherit; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.1); }
 .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 20px 12px; }
 select { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .count { color: var(--muted); margin-left: 4px; }

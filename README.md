@@ -55,7 +55,7 @@ a note changes, such as an agent marking it Ready to check.
 
 Inside the app, on any device: tap the button, then **Notes**. This lists the app's open notes,
 with Reply, Show me, Close note, and Reopen for a note that is Ready to check or Won't do.
-Show me opens the note's page with its mark on it, beside the original screenshot.
+Closed notes are under **Archived**, where they can be reopened. Show me opens the note's page with its mark on it, beside the original screenshot.
 
 Notes by command (agents use the same commands):
 

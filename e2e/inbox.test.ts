@@ -136,18 +136,24 @@ test("a note goes from New to Closed: replied to and sent back on the phone, che
   assert.match(raw, /### Owner · .*\n\nSeen on the phone too\./);
   assert.match(raw, /### Owner · .*\n\nStill says Home\./);
   await waitFor(async () => assert.equal(await pc.locator("tr", { hasText: id }).count(), 0));
-  await pc.locator("label", { hasText: "Show closed" }).click();
+  await pc.locator(".tab", { hasText: "Archived" }).click();
   await waitFor(async () => assert.match((await pc.locator("tr", { hasText: id }).textContent()) ?? "", /Closed/));
 
-  // Phone: closed notes stay on the PC.
+  // Phone: the closed note is under Archived, and can be reopened from there.
   page = await phone.newPage();
   await page.goto(url);
   o = overlay(page);
   await o.locator("button.button").tap();
   await o.locator(".notes-button").tap();
-  await o.locator(".panel-body").waitFor();
-  await waitFor(async () => assert.equal(await o.locator(".loading").count(), 0));
-  assert.equal(await o.locator(".row", { hasText: id }).count(), 0);
+  await o.locator(".panel-body .tabs").waitFor();
+  assert.equal(await o.locator(".row", { hasText: id }).count(), 0, "not in the open list");
+  await o.locator(".tab", { hasText: "Archived" }).tap();
+  await o.locator(".row", { hasText: id }).tap();
+  assert.equal(await o.locator(".buttons button", { hasText: "Reply" }).count(), 0, "a closed note is only reopened");
+  await o.locator(".detail textarea").fill("Came back after the update.");
+  await o.locator(".buttons button", { hasText: "Reopen" }).tap();
+  await waitFor(async () => assert.ok(fs.existsSync(path.join(noteFolder(id), "NOTE.md")), "back out of the archive"));
+  assert.match(fs.readFileSync(path.join(noteFolder(id), "NOTE.md"), "utf8"), /^status: New$/m);
   await phone.close();
   assert.deepEqual(errors, []);
 });

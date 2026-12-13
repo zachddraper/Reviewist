@@ -1,14 +1,15 @@
 /**
  * The notes list in the app's own pages, through the gateway. Access limits for the app's
- * address are enforced here: this app's open notes only; Reply, Show me, Close and Reopen.
- * Everything else (other apps, closed notes, status changes, agents, settings, the archive)
+ * address are enforced here: this app's notes only; Reply, Show me and Close on open notes;
+ * closed notes (Archived) can be read and reopened.
+ * Everything else (other apps, status changes, agents, settings, clearing the archive)
  * answers only to the full inbox on the PC.
  */
 import type http from "node:http";
 import { requestHeader } from "../../core/gateway/index.ts";
 import { HttpError, sendJson } from "../../core/http.ts";
 import { isUnreadable, listNotes, parseId, shownStatus } from "../notes/index.ts";
-import { type AppScope, handleNotes, imageFromOwnPage, noteIn } from "./note-api.ts";
+import { type AppScope, handleNotes, imageFromOwnPage, noteIn, summaries } from "./note-api.ts";
 import { appApi, showKey, showPath } from "./paths.ts";
 import type { BadgeData } from "./types.ts";
 
@@ -82,6 +83,10 @@ export function appNoteRoutes(scope: AppScope, options: { sessionAfter?: () => n
       res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
       res.end("Reviewist only answers this to a page on its own address.");
       return true;
+    }
+    if (rest === "archived") {
+      if (req.method !== "GET") return sendJson(res, 405, { error: "Use GET." }), true;
+      return sendJson(res, 200, summaries(scope, { includeArchived: true }).filter((n) => n.archived)), true;
     }
     if (rest === "badge") {
       if (req.method !== "GET") return sendJson(res, 405, { error: "Use GET." }), true;

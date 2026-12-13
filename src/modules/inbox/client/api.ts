@@ -25,6 +25,7 @@ const at = (id: string) => `notes/${encodeURIComponent(id)}`;
 
 export const api = {
   list: () => call<NoteSummary[]>("notes"),
+  archived: () => call<NoteSummary[]>("archived"),
   badge: () => call<BadgeData>("badge"),
   get: (id: string) => call<NoteView>(at(id)),
   reply: (id: string, text: string) => call<NoteView>(`${at(id)}/reply`, { method: "POST", body: { text } }),

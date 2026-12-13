@@ -9,6 +9,12 @@ export const notesStyles = `
 .icon svg { width: 100%; height: 100%; display: block; }
 .back { border: 0; background: none; color: inherit; cursor: pointer; padding: 4px 6px; border-radius: 6px; font-weight: 600; }
 .panel-body { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; padding: 6px 0 max(10px, env(safe-area-inset-bottom)); }
+.tabs { display: flex; gap: 2px; margin: 4px 14px 8px; padding: 2px; border-radius: 9px; background: #f0f0f3; }
+.tab { flex: 1; display: flex; justify-content: center; align-items: baseline; gap: 6px; border: 0; border-radius: 7px;
+  padding: 6px 12px; background: none; color: #666; cursor: pointer; font-size: 13px; font-weight: 500; }
+.tab span { font: inherit; }
+.tab .tab-count { color: #888; font-size: 12px; font-variant-numeric: tabular-nums; }
+.tab.on { background: #fff; color: #1d1d22; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.1); }
 .empty, .loading, .failed { padding: 18px 14px; color: #666; }
 .failed { color: #c62828; }
 .row { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; width: 100%; text-align: left; border: 0; background: none;
@@ -60,6 +66,9 @@ export const notesStyles = `
   .panel, .show-card { background: #232327; color: #eee; }
   .panel { border-color: rgba(255,255,255,.1); }
   .panel-head { border-color: #3a3a40; }
+  .tabs { background: #1b1b1e; }
+  .tab { color: #aaa; }
+  .tab.on { background: #3a3a40; color: #eee; }
   .row { border-color: #2e2e33; }
   .row:hover, .row:focus-visible { background: #2c2c31; }
   .row .id, .row .meta, .detail .line, .reply .by, .empty, .loading, .show-card .sub { color: #aaa; }

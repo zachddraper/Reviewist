@@ -75,6 +75,7 @@ function Inbox() {
     const f = filters;
     const list = data.notes.filter(
       (n) =>
+        n.archived === closed &&
         (!f.app || n.app === f.app) &&
         (!f.version || n.appVersion === f.version) &&
         (!f.status || n.status === f.status) &&
@@ -82,7 +83,7 @@ function Inbox() {
         matchesSearch(n, f.search),
     );
     return sortNotes(list, sort.key, sort.desc);
-  }, [data, filters, sort]);
+  }, [data, filters, sort, closed]);
 
   const set = (k: keyof Filters) => (e: { target: { value: string } }) => setFilters({ ...filters, [k]: e.target.value });
   const header = (key: SortKey, label: string) => (
@@ -111,9 +112,14 @@ function Inbox() {
       <header>
         <h1>Inbox</h1>
         <input type="search" placeholder="Search, or a note ID such as FB-42" value={filters.search} onChange={set("search")} aria-label="Search" />
-        <label className="check">
-          <input type="checkbox" checked={closed} onChange={(e) => setClosed(e.target.checked)} /> Show closed
-        </label>
+        <div className="tabs" role="tablist" aria-label="Notes">
+          {([[false, "Open"], [true, "Archived"]] as const).map(([value, label]) => (
+            <button key={label} type="button" role="tab" aria-selected={closed === value} className={closed === value ? "tab on" : "tab"} onClick={() => (setClosed(value), setSelected(undefined))}>
+              {label}
+              {loaded && <span className="count">{value ? data.apps.reduce((sum, app) => sum + app.archived, 0) : data.notes.filter((n) => !n.archived).length}</span>}
+            </button>
+          ))}
+        </div>
       </header>
       <div className="filters">
         <select value={filters.app} onChange={set("app")} aria-label="App">
@@ -132,7 +138,7 @@ function Inbox() {
         </select>
         <select value={filters.status} onChange={set("status")} aria-label="Status">
           <option value="">All statuses</option>
-          {statuses.filter((s) => closed || s !== "Closed").map((s) => (
+          {statuses.filter((s) => (closed ? s === "Closed" : s !== "Closed")).map((s) => (
             <option key={s}>{s}</option>
           ))}
         </select>
