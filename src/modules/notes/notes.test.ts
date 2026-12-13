@@ -148,6 +148,19 @@ test("statuses, replies, closing and reopening", () => {
   assert.deepEqual(back.replies.map((r) => r.text), ["Fixed in the order card.", "Still broken on iPhone."]);
 });
 
+test("a note that is Ready to check or Won't do can be sent back to New without leaving its folder", () => {
+  const dir = project();
+  createNote(dir, "FB", note());
+  assert.throws(() => reopenNote(dir, "FB-1", { by: "Owner", text: "Why?" }), /New, so there's nothing to reopen/);
+  setStatus(dir, "FB-1", "Ready to check");
+  const back = reopenNote(dir, "FB-1", { by: "Owner", text: "Still cut off on iPhone." });
+  assert.equal(back.status, "New");
+  assert.equal(back.archived, false);
+  assert.equal(back.replies.at(-1)?.text, "Still cut off on iPhone.");
+  setStatus(dir, "FB-1", "Won't do");
+  assert.equal(reopenNote(dir, "FB-1", { by: "Owner", text: "Let's do it after all." }).status, "New");
+});
+
 test("a hand edit shows up, and Closed by hand shows as Ready to check", () => {
   const dir = project();
   const n = createNote(dir, "FB", note());

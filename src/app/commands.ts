@@ -20,13 +20,14 @@ import {
 } from "../modules/notes/index.ts";
 import { getSetting, listSettings, parseValue, resetSetting, setSetting } from "../modules/settings/index.ts";
 import { type App, appFor, connect, findAppByAbbreviation, listApps, planConnect, profiles } from "../modules/setup/index.ts";
-import { dev } from "./dev.ts";
+import { dev, openInbox } from "./dev.ts";
 
 const usage = `Usage: reviewist <command>
 
   connect [folder] [--abbreviation FB] [--yes]   Connect a project (default: this folder)
   dev [--port N] -- <dev command>                 Run the dev server behind Reviewist
   apps                                            List connected apps
+  inbox                                           Open the inbox for every app, on this PC only
 
   note add --title TEXT [--text TEXT|-] [--tag Bug] [--page PATH]
   note list [--all]
@@ -266,6 +267,16 @@ export async function main(argv: string[]): Promise<number> {
       case "apps":
         appsCommand(db, rest.includes("--json"));
         return 0;
+      case "inbox": {
+        const inbox = await openInbox(db);
+        if (!inbox) return 1;
+        await new Promise<void>((resolve) => {
+          process.once("SIGINT", resolve);
+          process.once("SIGTERM", resolve);
+        });
+        await inbox.close();
+        return 0;
+      }
       case "note":
         await noteCommand(db, rest);
         return 0;

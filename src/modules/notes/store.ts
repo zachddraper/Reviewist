@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { formatId, maxNumber, parseId, resolveRef } from "./ids.ts";
-import { type Note, type NoteFields, type NoteStatus, type Reply, type UnreadableNote } from "./model.ts";
+import { type Note, type NoteFields, type NoteStatus, type Reply, shownStatus, type UnreadableNote } from "./model.ts";
 import { NoteFileError, parseNote, renderNote, withReply, withStatus } from "./note-file.ts";
 
 export class NoteError extends Error {}
@@ -214,16 +214,25 @@ export function closeNote(projectDir: string, ref: string, abbreviation?: string
   return readable(projectDir, note.id);
 }
 
-/** Moves a closed note back, adds the reply that says why, and sets it to New. */
+/**
+ * Sends a note back to New with the reply that says why. A closed note moves back out of
+ * `archived/`; a note that is Ready to check or Won't do stays where it is.
+ */
 export function reopenNote(projectDir: string, ref: string, reply: Omit<Reply, "at">, abbreviation?: string): Note {
   if (reply.text.trim() === "") throw new NoteError("Reopening needs a reply that says why.");
+  if (reply.by.trim() === "") throw new NoteError("A reply needs to say who wrote it.");
   const note = readable(projectDir, ref, abbreviation);
-  if (!note.archived) throw new NoteError(`${note.id} isn't closed.`);
+  const reopen = (n: Note) => rewrite(n, (raw) => withReply(withStatus(raw, "New"), { ...reply, at: new Date().toISOString() }));
+  if (!note.archived) {
+    const shown = shownStatus(note);
+    if (shown !== "Ready to check" && shown !== "Won't do") throw new NoteError(`${note.id} is ${shown}, so there's nothing to reopen.`);
+    reopen(note);
+    return readable(projectDir, note.id);
+  }
   const target = path.join(notesFolder(projectDir), note.id);
   if (fs.existsSync(target)) throw new NoteError(`${target} already exists.`);
   fs.renameSync(note.folder, target);
-  const moved = { ...note, folder: target, archived: false };
-  rewrite(moved, (raw) => withReply(withStatus(raw, "New"), { ...reply, at: new Date().toISOString() }));
+  reopen({ ...note, folder: target, archived: false });
   return readable(projectDir, note.id);
 }
 

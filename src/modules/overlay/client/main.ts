@@ -4,6 +4,7 @@
  * and scripts and ours stay apart. Text from the page is only ever set as text, never as markup.
  */
 import { type Box, describeDevice, htmlOf, inspect, inspectArea, type PageCapture, screenshot, selectorOf } from "../../capture/client.ts";
+import { notesUi } from "../../inbox/client.ts";
 import { clientProfiles } from "../../setup/client.ts";
 import { configGlobal, notesPath, type OverlayConfig, requestHeader, type UpdateNotice } from "../config.ts";
 import { drop, keep, newClientId, type Outgoing, waiting } from "./outbox.ts";
@@ -325,6 +326,21 @@ function boot(): void {
     toastTimer = window.setTimeout(() => toastEl?.remove(), 3500);
   }
 
+  // ---- Notes: this app's open notes, and Show me (inbox module) ---------------------------------
+  const notes = notesUi(root, { appName: config.appName || config.app, toast });
+  const openNotes = () => {
+    stopAll();
+    closeMenu();
+    notes.open();
+  };
+  const notesButton = el("button", "notes-button");
+  notesButton.type = "button";
+  notesButton.textContent = "Notes";
+  notesButton.addEventListener("click", (e) => {
+    e.stopPropagation();
+    openNotes();
+  });
+
   // ---- Picking --------------------------------------------------------------------------------
   /** The app's element at a point in the window, looking through Reviewist's own. */
   const elementAt = (x: number, y: number): Element | undefined =>
@@ -443,8 +459,11 @@ function boot(): void {
   }
 
   function startMarking() {
+    notes.close();
     state = "marking";
     showShield();
+    stack.append(notesButton);
+    placeBanner();
     hint = el("div", "hint");
     hint.textContent = coarse
       ? "Tap an item, or hold and then drag to box an area."
@@ -456,6 +475,7 @@ function boot(): void {
   function stopAll() {
     state = "idle";
     target = undefined;
+    notesButton.remove();
     shield?.remove();
     shield = undefined;
     hint?.remove();
@@ -667,6 +687,8 @@ function boot(): void {
 
   function compose() {
     state = "composing";
+    notesButton.remove();
+    notes.close();
     showShield();
     hint?.remove();
     hint = undefined;
@@ -802,6 +824,7 @@ function boot(): void {
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     if (menu) return void closeMenu();
+    if (notes.isOpen()) return void notes.close();
     if (state === "marking" || (state === "composing" && (!sheet || sheet.text.value.trim() === ""))) {
       e.stopPropagation();
       stopAll();
@@ -817,6 +840,7 @@ function boot(): void {
   window.addEventListener("online", () => void flush(), { signal });
   every(() => void flush(), 20_000);
   restore();
+  notes.showPending();
   void checkStatus();
   void flush();
 

@@ -2,8 +2,9 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "types": []
+    "types": [],
+    "jsx": "react-jsx"
   },
-  "include": ["src/**/client/**/*.ts", "src/**/client.ts"],
+  "include": ["src/**/client/**/*.ts", "src/**/client/**/*.tsx", "src/**/client.ts"],
   "exclude": ["src/**/*.test.ts"]
 }

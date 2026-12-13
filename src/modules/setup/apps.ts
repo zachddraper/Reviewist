@@ -13,6 +13,8 @@ export type App = {
   /** The dev command as it was before Reviewist wrapped it. */
   devCommand: string;
   connectedAt: string;
+  /** The port of the app's address the last time `reviewist dev` ran it. */
+  port?: number;
 };
 
 type Row = {
@@ -24,6 +26,7 @@ type Row = {
   framework_version: string | null;
   dev_command: string;
   connected_at: string;
+  port: number | null;
 };
 
 const toApp = (r: Row): App => ({
@@ -35,6 +38,7 @@ const toApp = (r: Row): App => ({
   frameworkVersion: r.framework_version ?? undefined,
   devCommand: r.dev_command,
   connectedAt: r.connected_at,
+  port: r.port ?? undefined,
 });
 
 export function listApps(db: Database): App[] {
@@ -60,4 +64,9 @@ export function saveApp(db: Database, app: Omit<App, "id" | "connectedAt">): App
        framework_version = excluded.framework_version, dev_command = excluded.dev_command`,
   ).run(app.name, app.abbreviation, app.projectDir, app.framework, app.frameworkVersion ?? null, app.devCommand, new Date().toISOString());
   return findAppByDir(db, app.projectDir) as App;
+}
+
+/** Remembers the port of the app's address while `reviewist dev` runs it, for Show me. */
+export function recordPort(db: Database, appId: number, port: number): void {
+  db.prepare("UPDATE apps SET port = ? WHERE id = ?").run(port, appId);
 }

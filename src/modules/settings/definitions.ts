@@ -55,6 +55,15 @@ export const definitions: readonly SettingDefinition[] = [
     default: false,
     perApp: false,
   },
+  {
+    key: "inbox.port",
+    description: "Port of the full inbox. It answers only on this PC; don't share this port",
+    type: "number",
+    default: 4747,
+    min: 1024,
+    max: 65535,
+    perApp: false,
+  },
 ];
 
 export function findDefinition(key: string): SettingDefinition | undefined {

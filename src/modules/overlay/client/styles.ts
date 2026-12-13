@@ -33,6 +33,8 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .notice .close { flex: none; width: 28px; height: 28px; border: 0; border-radius: 6px; padding: 6px; background: none;
   color: inherit; cursor: pointer; }
 .notice .close svg { width: 100%; height: 100%; display: block; }
+.notes-button { border: 0; border-radius: 999px; padding: 9px 16px; cursor: pointer; font-weight: 600; background: #1d1d22;
+  color: #fff; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
 .toast { position: fixed; left: 50%; bottom: max(80px, calc(env(safe-area-inset-bottom) + 70px)); transform: translateX(-50%);
   background: #1d1d22; color: #fff; padding: 10px 16px; border-radius: 10px; box-shadow: 0 4px 16px rgba(0,0,0,.3);
   max-width: calc(100vw - 24px); }

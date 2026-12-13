@@ -1,0 +1,28 @@
+# 0007: The inbox (step 4)
+- **Status:** proposed (built for the owner's step 4 review)
+- **Date:** 2026-12-13
+- **Decided by:** the step 4 build, for the owner to confirm at the review pause
+
+Adds to [0001](0001-foundations.md) and [0003](0003-step-1-changes.md), which still stand.
+These fill in what the plan leaves open; the plan's own rules are unchanged.
+
+## Decision
+| Topic | Choice | Why |
+|---|---|---|
+| Where the full inbox runs | A page on `http://localhost:4747`, the `inbox.port` setting. `npm run dev` starts it when the port is free, so one inbox covers every app; `reviewist inbox` starts it alone | The plan's own port, never shared. No second terminal to remember |
+| Who can reach it | It listens on the PC's loopback address only, answers only to `localhost`, `127.0.0.1` or `[::1]` as the host, and every API call needs Reviewist's header from its own page | Phones and other computers can't connect; a web page open in the PC's browser can't use it, and a renamed address (DNS rebinding) is refused |
+| Notes in the app's pages | The button, then **Notes** (shown while marking), opens a list of the app's open notes. Each has Reply, Show me, Close note, and Reopen when it is Ready to check or Won't do | The plan's access table: this app only, Reply, Show me, Close, Reopen. Mark mode already holds Reviewist's controls, and the right-click menu stays as the plan lists it |
+| Limits on the app's address | Enforced by the gateway's routes: open notes of that app only; no status changes, closed notes, other apps, settings, archive or agents. Reading needs Reviewist's header too | The plan says to enforce limits in the gateway, not by hiding buttons |
+| Reopen | Sends a note back to New with a reply that says why. Works for a closed note (it leaves the archive), and for one that is Ready to check or Won't do (it stays where it is) | On the phone a fix is usually checked while it's Ready to check, before anyone closes it |
+| Won't do | A status set in the full inbox. The note stays open, not archived | Only Closed moves a folder to the archive in the plan |
+| Reply author | "Owner", from the inbox and from the app's pages | There's no sign-in, and the plan gives no name |
+| Show me | The full inbox opens the app's page in a new tab through `/__reviewist/show/<id>`, which leaves the ID in that tab's session storage and opens the note's page. The overlay draws the mark in another colour and shows a card with the original screenshot. An item is found again by its selector, then the element around it closest to the mark's size; a box, or an item that isn't there, keeps the saved position. Open notes only | The app's address and sign-in stay as they are, and the app's own URL is never changed |
+| The app's address for Show me | The apps table remembers the port `reviewist dev` last used (migration 0003). Show me is off while the app isn't running | The inbox runs apart from each app's gateway |
+| May be outdated | The file named in the note's code location differs from the note's commit, uncommitted changes included (`git diff`). Checked at most every 5 seconds per file | The plan: needs git and a known file, never changes the status |
+| Hand edits | The full inbox refreshes every 4 seconds while it's visible, reading the notes folders each time. No database index yet | Notes folders are the one source of truth; an index can come when lists get long |
+| Clear archive | In the full inbox, per app, with "Show closed" on: it asks with the count, and deletes only if the count is still the same | The plan's confirmation, and nothing is deleted if a note was closed meanwhile |
+| Screens | The full inbox in React, bundled by esbuild with the overlay. The notes list in the app is plain DOM inside the overlay, like the rest of it | 0001 picks React for screens; 0004 keeps React out of the app's pages |
+
+## Not included
+- A settings page in the inbox. Settings stay on the command line for now.
+- Show me for a closed note. Reopen it first.

@@ -8,12 +8,12 @@ export default tseslint.config(
   { languageOptions: { globals: globals.node } },
   {
     // Code that runs in the page.
-    files: ["src/**/client/**/*.ts", "src/**/client.ts"],
+    files: ["src/**/client/**/*.{ts,tsx}", "src/**/client.ts"],
     languageOptions: { globals: globals.browser },
   },
   ...tseslint.configs.recommended,
   {
-    files: ["src/**/*.ts", "e2e/**/*.ts"],
+    files: ["src/**/*.{ts,tsx}", "e2e/**/*.ts"],
     rules: {
       "@typescript-eslint/consistent-type-imports": "error",
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
@@ -28,7 +28,7 @@ export default tseslint.config(
   },
   {
     // A module reaches another module only through its public index.
-    files: ["src/modules/**/*.ts"],
+    files: ["src/modules/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -45,7 +45,7 @@ export default tseslint.config(
   },
   {
     // Browser code one folder down in a module, such as overlay/client/, reaches other modules the same way.
-    files: ["src/modules/*/client/**/*.ts"],
+    files: ["src/modules/*/client/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-imports": [
         "error",
