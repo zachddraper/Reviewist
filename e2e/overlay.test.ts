@@ -502,7 +502,9 @@ test("the badge: R at rest, a pill counting this session's notes, a check while 
     await waitFor(async () => assert.equal(await o.locator(".tally.changed").count(), 1), 10_000);
     await button.click();
     await o.locator(".notes-pill").click();
-    await waitFor(async () => assert.equal(await o.locator(".tally.changed").count(), 0), 3000);
+    // With the list open the count is in the pill: it turns back once the list counts as seen.
+    await waitFor(async () => assert.equal(await o.locator(".notes-pill .n").count(), 1), 3000);
+    await waitFor(async () => assert.equal(await o.locator(".notes-pill .n.changed, .tally.changed").count(), 0), 3000);
     await page.keyboard.press("Escape");
     await page.reload();
     await o.locator("button.button .glyph").waitFor();
