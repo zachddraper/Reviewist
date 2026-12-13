@@ -17,6 +17,6 @@ Changes how the button looks and what it shows. The design is the "Reviewist bad
 The page reads this from `/__reviewist/api/inbox/badge` with each status check (every 4 seconds
 while visible), under the same limits as the notes list: this app's open notes, Reviewist's header.
 
-Menus, the note sheet, the notes list, notices and Show me use the Next.js dev tools menu's look, measured from Next.js 16: 12 px corners, a faint border and shadow, 6 px padding, 36 px rows with 6 px corners, 14 px Geist text, a grey footer. Light, or dark (#0a0a0a) when the device is, as Next.js's are. The hint and toast use the badge's dark glass. Shared as `menuTheme` in `core/client/theme`. The badge's Notes pill and this look were asked for and approved by the owner on 2026-12-13 (Figma page "Marking pill + cohesive UI"), and the colon dropped from "Notes:".
+Menus, the note sheet, the notes list, notices and Show me use the Next.js dev tools menu's look, measured from Next.js 16: 12 px corners, a faint border and shadow, 6 px padding, 36 px rows with 6 px corners, 14 px Geist text, a grey footer. Light, or dark (#0a0a0a) when the device is, as Next.js's are. The hint and toast use the badge's dark glass. Shared as `menuTheme` in `core/client/theme`. The badge's Notes pill and this look were asked for and approved by the owner on 2026-12-13 (Figma pages "Overlay (as built)" and "PC inbox (as built)", kept matching the code), and the colon dropped from "Notes:".
 
 Replaces the pencil and the cross from [0004](0004-step-3-overlay-and-capture.md).
