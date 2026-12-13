@@ -8,7 +8,7 @@ A module's public API is its `index.ts`. Code that runs in the page has its own 
 
 | Module | Owns | Public API | Status |
 |---|---|---|---|
-| `core/gateway` | Passing traffic to the dev server, adding the overlay, its own page when the dev server is down, access limits | `startGateway`, `overlayTag`, `reservedPrefix`, `requestHeader`, `sameSite` | Built (steps 2, 3). Hands its own routes to a module, and only takes changes from a page on its own address. Reads the dev server's files for source maps (`fetchDev`) |
+| `core/gateway` | Passing traffic to the dev server, adding the overlay, its own page when the dev server is down, access limits | `startGateway`, `overlayTag`, `reservedPrefix`, `requestHeader`, `sameSite` | Built (steps 2, 3). Hands its own routes to a module, and only takes changes from a page on its own address. Reads the dev server's files for source maps (`fetchDev`). Serving a rebuilt overlay without a restart comes in step 3b |
 | `core/db` | Opening the database and running `db/migrations` | `openDatabase`, `migrate` | Built (step 2) |
 | `core/dev-server` | Starting and stopping the app's dev server on a free port | `freePort`, `runDevServer`, `stopDevServer`, `joinArgs` | Built (step 2) |
 | `core/git` | Finding the main checkout from a worktree; the commit and whether it has uncommitted changes | `mainCheckout`, `commitInfo` | Built (steps 2, 3) |
