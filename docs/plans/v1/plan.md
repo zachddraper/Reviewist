@@ -2,6 +2,7 @@
 
 Approved by the owner on 2026-12-12. Updated the same day with what
 [step 1](step-1-findings.md) found; see [decision 0003](../../decisions/0003-step-1-changes.md).
+Updated 2026-12-13 with step 3b; see [decision 0005](../../decisions/0005-overlay-reload.md).
 
 ## Goal
 Mark a problem in any web app you're building, on phone or desktop, and get it fixed
