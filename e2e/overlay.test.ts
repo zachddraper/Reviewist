@@ -360,9 +360,25 @@ test("the badge: R at rest, a pill counting this session's notes, a check while 
     await button.click();
     await waitFor(async () => assert.ok(await button.evaluate((b) => b.classList.contains("active"))), 3000);
     assert.equal(await o.locator('button.button .glyph[data-glyph="check"]').count(), 1);
+    await page.waitForTimeout(400); // two quick presses would open the notes list
     await button.click();
     await waitFor(async () => assert.equal(await page.evaluate("window.__reviewist?.state()"), "idle"), 3000);
     assert.equal(await o.locator("button.button .glyph").getAttribute("data-glyph"), "R");
+
+    // A double-click opens the notes list from the badge and leaves marking off.
+    await page.waitForTimeout(400);
+    await button.dblclick();
+    await o.locator(".panel .tabs").waitFor();
+    assert.equal(await page.evaluate("window.__reviewist?.state()"), "idle");
+    const [b, list] = [await button.boundingBox(), await o.locator(".panel").boundingBox()];
+    assert.ok(b && list);
+    await waitFor(async () => {
+      const l = await o.locator(".panel").boundingBox();
+      // The button is in the bottom corner here, so the list opens upward from it.
+      assert.ok(l && Math.abs(l.y + l.height - (b.y - 9)) < 1.5, `list bottom ${l && l.y + l.height}, 9 px above the badge`);
+    }, 3000);
+    await page.keyboard.press("Escape");
+    await waitFor(async () => assert.equal(await o.locator(".panel:not([data-closing])").count(), 0), 3000);
 
     // A new note adds to the pill.
     await button.click();

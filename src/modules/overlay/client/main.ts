@@ -142,8 +142,22 @@ function boot(): void {
     button.setAttribute("aria-label", `Reviewist: ${on ? "stop marking" : "mark a problem"}${about ? ` (${about})` : ""}`);
   };
   renderButton();
+  // One press turns marking on or off; two quick presses (a double-click, or a double-tap on a
+  // phone, which sends no dblclick) open the notes list from the button, like Next.js's menu. The
+  // first press has already toggled marking; opening the list stops it again.
+  let lastPress = -Infinity;
+  // Anything pressed in between, such as Cancel on the note sheet, makes the next press a new one.
+  document.addEventListener("pointerdown", (e) => {
+    if (!e.composedPath().includes(button)) lastPress = -Infinity;
+  }, { capture: true, signal });
   button.addEventListener("click", (e) => {
     e.stopPropagation();
+    const now = performance.now();
+    if (now - lastPress < 350) {
+      lastPress = -Infinity;
+      return openNotes();
+    }
+    lastPress = now;
     if (state === "idle") startMarking();
     else stopAll();
   });
