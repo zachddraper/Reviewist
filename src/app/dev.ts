@@ -4,10 +4,11 @@ import { fileURLToPath } from "node:url";
 import type { Database } from "../core/db/index.ts";
 import { freePort, joinArgs, runDevServer, stopDevServer } from "../core/dev-server.ts";
 import { devUpdater } from "../core/dev-update/index.ts";
-import { type Gateway, startGateway } from "../core/gateway/index.ts";
+import { type Gateway, type GatewayOptions, startGateway } from "../core/gateway/index.ts";
+import { appNoteRoutes, type Inbox, lastNoteNumber, startInbox } from "../modules/inbox/index.ts";
 import { bundleVersion, noteRoutes, overlayScript, type UpdateNotice } from "../modules/overlay/index.ts";
 import { getSetting } from "../modules/settings/index.ts";
-import { appFor, profileFor } from "../modules/setup/index.ts";
+import { appFor, profileFor, recordPort } from "../modules/setup/index.ts";
 
 const say = (text: string) => console.log(`\x1b[36m[reviewist]\x1b[0m ${text}`);
 
@@ -35,7 +36,7 @@ export async function dev(db: Database, args: string[], portOption: number | und
   const devPort = await freePort();
   // Notes go to the main checkout; code is looked up in the checkout that is running.
   const started: { gateway?: Gateway } = {};
-  const routes = noteRoutes({
+  const receive = noteRoutes({
     notesProjectDir: app.projectDir,
     abbreviation: app.abbreviation,
     locate: {
@@ -43,6 +44,11 @@ export async function dev(db: Database, args: string[], portOption: number | und
       fetchDev: (p) => (started.gateway ? started.gateway.fetchDev(p) : Promise.reject(new Error("The gateway isn't running."))),
     },
   });
+  // The app's pages see and change this app's open notes only (the plan's access limits).
+  // The button counts notes made since the dev server last started, so a restart resets it.
+  let sessionAfter = lastNoteNumber(app.projectDir);
+  const appNotes = appNoteRoutes({ abbreviation: app.abbreviation, projectDir: app.projectDir }, { sessionAfter: () => sessionAfter });
+  const routes: GatewayOptions["routes"] = async (req, res, path) => (await receive(req, res, path)) || appNotes(req, res, path);
   // Dev auto-update (decision 0006) keeps the Reviewist checkout this runs from up to date.
   const updater = devUpdater({ root: fileURLToPath(new URL("../..", import.meta.url)), log: say });
   const autoUpdate = () => getSetting(db, "dev.autoUpdate") === true;
@@ -70,6 +76,8 @@ export async function dev(db: Database, args: string[], portOption: number | und
     throw err;
   });
   started.gateway = gateway;
+  recordPort(db, app.id, gateway.port);
+  const inbox = await openInbox(db);
   say(`${app.name} (${app.abbreviation}, ${profile.label}) on http://localhost:${appPort}. Notes go to ${app.projectDir}/reviewist`);
   if (autoUpdate()) say("Dev auto-update is on: page loads pull and build new commits on the Reviewist folder's branch.");
 
@@ -82,7 +90,7 @@ export async function dev(db: Database, args: string[], portOption: number | und
 
     const finish = async (code: number) => {
       rl?.close();
-      await gateway.close();
+      await Promise.all([gateway.close(), inbox?.close()]);
       resolve(code);
     };
     const watch = () =>
@@ -100,6 +108,7 @@ export async function dev(db: Database, args: string[], portOption: number | und
     rl?.on("line", () => {
       if (child.exitCode === null && child.signalCode === null) return;
       say("Starting the dev server again.");
+      sessionAfter = lastNoteNumber(app.projectDir);
       child = runDevServer(launch.command, launch.env, cwd);
       watch();
     });
@@ -112,4 +121,21 @@ export async function dev(db: Database, args: string[], portOption: number | und
     process.once("SIGINT", stop);
     process.once("SIGTERM", stop);
   });
+}
+
+/**
+ * Starts the full inbox on its own port, unless another `reviewist dev` already has it. One
+ * inbox covers every connected app.
+ */
+export async function openInbox(db: Database): Promise<Inbox | undefined> {
+  const port = getSetting(db, "inbox.port") as number;
+  try {
+    const inbox = await startInbox({ db, port });
+    say(`Inbox for every app, on this PC only: ${inbox.url}`);
+    return inbox;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "EADDRINUSE") throw err;
+    say(`Inbox: http://localhost:${port}/ (its port is already in use, likely by another reviewist dev)`);
+    return undefined;
+  }
 }

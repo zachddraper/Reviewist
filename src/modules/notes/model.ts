@@ -11,6 +11,18 @@ export type Reply = {
   /** ISO time. */
   at: string;
   text: string;
+  /** A new mark added to the note with this reply, from the app's pages. */
+  addition?: Addition;
+};
+
+/** A mark added to an existing note: where it was made and what it showed. */
+export type Addition = {
+  page?: string;
+  device?: string;
+  mark?: Mark;
+  codeLocation?: string;
+  /** File name inside the note's folder, such as screenshot-2.jpg. */
+  screenshot?: string;
 };
 
 /** Where a note was marked on the page, in page pixels, so it can be shown again. */

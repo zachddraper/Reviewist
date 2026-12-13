@@ -5,8 +5,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { formatId, maxNumber, parseId, resolveRef } from "./ids.ts";
-import { type Note, type NoteFields, type NoteStatus, type Reply, type UnreadableNote } from "./model.ts";
-import { NoteFileError, parseNote, renderNote, withReply, withStatus } from "./note-file.ts";
+import { type Addition, type Note, type NoteFields, type NoteStatus, type NoteTag, type Reply, shownStatus, type UnreadableNote } from "./model.ts";
+import { NoteFileError, parseNote, renderNote, withReply, withStatus, withTags } from "./note-file.ts";
 
 export class NoteError extends Error {}
 
@@ -202,6 +202,31 @@ export function addReply(projectDir: string, ref: string, reply: Omit<Reply, "at
   return readable(projectDir, note.id);
 }
 
+/**
+ * Adds a new mark to an open note: a reply with where it was made, and its screenshot saved
+ * beside the first as screenshot-2.jpg, screenshot-3.jpg and so on. Tags given are added.
+ */
+export function addToNote(
+  projectDir: string,
+  ref: string,
+  input: { by: string; text: string; tags?: readonly NoteTag[]; addition: Omit<Addition, "screenshot">; screenshot?: Uint8Array },
+  abbreviation?: string,
+): Note {
+  if (input.text.trim() === "") throw new NoteError("An addition needs some text.");
+  if (input.by.trim() === "") throw new NoteError("A reply needs to say who wrote it.");
+  const note = readable(projectDir, ref, abbreviation);
+  if (note.archived) throw new NoteError(`${note.id} is closed. Reopen it first.`);
+  const addition: Addition = { ...input.addition };
+  if (input.screenshot) {
+    let n = 2;
+    while (fs.existsSync(path.join(note.folder, `screenshot-${n}.jpg`))) n += 1;
+    addition.screenshot = `screenshot-${n}.jpg`;
+    fs.writeFileSync(path.join(note.folder, addition.screenshot), input.screenshot, { flag: "wx" });
+  }
+  rewrite(note, (raw) => withReply(withTags(raw, input.tags ?? []), { by: input.by, at: new Date().toISOString(), text: input.text, addition }));
+  return readable(projectDir, note.id);
+}
+
 /** Sets Closed and moves the whole folder to `archived/`. */
 export function closeNote(projectDir: string, ref: string, abbreviation?: string): Note {
   const note = readable(projectDir, ref, abbreviation);
@@ -214,16 +239,25 @@ export function closeNote(projectDir: string, ref: string, abbreviation?: string
   return readable(projectDir, note.id);
 }
 
-/** Moves a closed note back, adds the reply that says why, and sets it to New. */
+/**
+ * Sends a note back to New with the reply that says why. A closed note moves back out of
+ * `archived/`; a note that is Ready to check or Won't do stays where it is.
+ */
 export function reopenNote(projectDir: string, ref: string, reply: Omit<Reply, "at">, abbreviation?: string): Note {
   if (reply.text.trim() === "") throw new NoteError("Reopening needs a reply that says why.");
+  if (reply.by.trim() === "") throw new NoteError("A reply needs to say who wrote it.");
   const note = readable(projectDir, ref, abbreviation);
-  if (!note.archived) throw new NoteError(`${note.id} isn't closed.`);
+  const reopen = (n: Note) => rewrite(n, (raw) => withReply(withStatus(raw, "New"), { ...reply, at: new Date().toISOString() }));
+  if (!note.archived) {
+    const shown = shownStatus(note);
+    if (shown !== "Ready to check" && shown !== "Won't do") throw new NoteError(`${note.id} is ${shown}, so there's nothing to reopen.`);
+    reopen(note);
+    return readable(projectDir, note.id);
+  }
   const target = path.join(notesFolder(projectDir), note.id);
   if (fs.existsSync(target)) throw new NoteError(`${target} already exists.`);
   fs.renameSync(note.folder, target);
-  const moved = { ...note, folder: target, archived: false };
-  rewrite(moved, (raw) => withReply(withStatus(raw, "New"), { ...reply, at: new Date().toISOString() }));
+  reopen({ ...note, folder: target, archived: false });
   return readable(projectDir, note.id);
 }
 

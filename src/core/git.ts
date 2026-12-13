@@ -38,3 +38,18 @@ export function commitInfo(dir: string): CommitInfo | undefined {
   const status = git(dir, ["status", "--porcelain", "--untracked-files=no"]);
   return { commit, uncommitted: (status ?? "") !== "" };
 }
+
+/**
+ * Whether `file`, relative to `dir`, differs now from how it was at `commit`, uncommitted
+ * changes included. Undefined without git, or when the commit isn't known here.
+ */
+export function changedSince(dir: string, commit: string, file: string): boolean | undefined {
+  if (!/^[0-9a-f]{4,64}$/i.test(commit) || file.startsWith("-")) return undefined;
+  if (git(dir, ["cat-file", "-e", `${commit}^{commit}`]) === undefined) return undefined;
+  try {
+    execFileSync("git", ["diff", "--quiet", commit, "--", file], { cwd: dir, stdio: "ignore" });
+    return false;
+  } catch (err) {
+    return (err as { status?: number }).status === 1 ? true : undefined;
+  }
+}

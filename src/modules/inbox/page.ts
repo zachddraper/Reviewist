@@ -1,0 +1,93 @@
+/** The full inbox's page: a shell for the React screen in client/page/. */
+export function inboxPage(): string {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Inbox · Reviewist</title>
+<style>
+:root { color-scheme: light dark; --bg: #f6f6f4; --panel: #fff; --line: #e2e2de; --muted: #6b6b70; --text: #1d1d22;
+  --accent: #1d1d22; --chip: #efefec; --warn: #9a5b00; --warn-bg: #fff4e5; --bad: #c62828; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #18181a; --panel: #212124; --line: #333338; --muted: #a0a0a8; --text: #ececef; --accent: #ececef;
+    --chip: #2c2c31; --warn: #f5c26b; --warn-bg: #3a2c12; --bad: #ff8a80; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+button, select, input, textarea { font: inherit; color: inherit; }
+header { display: flex; align-items: center; gap: 16px; padding: 14px 20px 8px; }
+h1 { font-size: 20px; margin: 0; }
+header input[type=search] { flex: 1; max-width: 420px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.check { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.tabs { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--line); }
+.tab { display: flex; align-items: baseline; gap: 6px; border: 0; border-radius: 7px; padding: 6px 14px; background: none; color: var(--muted); cursor: pointer; font: inherit; font-size: 13px; font-weight: 500; }
+.tab .count { font-size: 12px; opacity: .8; font-variant-numeric: tabular-nums; }
+.tab.on { background: var(--panel); color: inherit; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 20px 12px; }
+select { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.count { color: var(--muted); margin-left: 4px; }
+button { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+button.danger { color: var(--bad); margin-left: auto; }
+main { display: grid; grid-template-columns: 1fr; gap: 16px; padding: 0 20px 20px; align-items: start; }
+main.with-detail { grid-template-columns: minmax(0, 1fr) minmax(360px, 480px); }
+.table-wrap { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: auto; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-weight: 600; border-bottom: 1px solid var(--line); padding: 0; white-space: nowrap; }
+th button { border: 0; background: none; padding: 9px 10px; width: 100%; text-align: left; font-weight: 600; border-radius: 0; }
+td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+tbody tr { cursor: pointer; }
+tbody tr:hover, tbody tr:focus-visible { background: var(--chip); outline: none; }
+tbody tr.selected { background: var(--chip); box-shadow: inset 3px 0 var(--accent); }
+td.id { white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+td.title { min-width: 220px; }
+.chip { display: inline-block; border-radius: 999px; padding: 1px 8px; font-size: 12px; font-weight: 600; background: var(--chip); white-space: nowrap; margin-right: 4px; }
+td.title .chip.outdated { margin-left: 6px; }
+.chip.s-new { background: #e8f0fe; color: #1a4fb4; }
+.chip.s-in-progress { background: #fff4e5; color: #8a5300; }
+.chip.s-ready-to-check { background: #e6f6ea; color: #1d6b34; }
+.chip.s-closed { background: var(--chip); color: var(--muted); }
+.chip.s-won-t-do { background: var(--chip); color: var(--muted); }
+.chip.outdated { background: var(--warn-bg); color: var(--warn); font-weight: 500; }
+.chip.bad { background: #fde7e7; color: #b00020; }
+tr.unreadable td { color: var(--bad); }
+.empty { padding: 24px; color: var(--muted); margin: 0; }
+.error { color: var(--bad); padding: 6px 0; }
+.banner { margin: 0 20px 12px; }
+.muted { color: var(--muted); }
+.detail { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; position: sticky; top: 12px;
+  max-height: calc(100vh - 24px); overflow: auto; }
+.detail-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.detail-head .icon { border: 0; font-size: 20px; line-height: 1; padding: 2px 8px; }
+.detail-body { padding: 12px 14px 16px; display: grid; gap: 12px; }
+.detail h2 { font-size: 17px; margin: 0; }
+.detail h3 { font-size: 13px; margin: 0 0 6px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+.detail dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0; }
+.detail dt { color: var(--muted); }
+.detail dd { margin: 0; overflow-wrap: anywhere; }
+.detail .text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.detail img { max-width: 100%; max-height: 420px; border-radius: 8px; border: 1px solid var(--line); display: block; }
+.detail pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace;
+  background: var(--bg); border-radius: 8px; padding: 8px 10px; }
+.detail details summary { cursor: pointer; color: var(--muted); margin-bottom: 6px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.reply { border-left: 3px solid var(--line); padding: 2px 0 2px 10px; margin-bottom: 8px; }
+.reply .by { color: var(--muted); font-size: 12px; }
+.reply .body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.reply .added { display: grid; gap: 6px; margin-top: 6px; }
+.reply .added img { max-height: 240px; }
+.reply .added pre { margin: 0; }
+textarea { width: 100%; min-height: 70px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); margin: 4px 0 8px; resize: vertical; }
+@media (max-width: 900px) { main.with-detail { grid-template-columns: 1fr; } .detail { position: static; max-height: none; } }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="/inbox.js"></script>
+</body>
+</html>
+`;
+}

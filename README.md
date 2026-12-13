@@ -3,8 +3,8 @@
 Mark a problem in any web app you're building, on phone or desktop, and hand it to an
 agent or a developer to fix. Runs on dev and review builds only. Being built: see
 [the v1 plan](docs/plans/v1/plan.md). So far it connects a project, runs its dev server behind
-Reviewist, and saves notes marked on the page or written by command. The inbox arrives in build
-step 4.
+Reviewist, saves notes marked on the page or written by command, and has an inbox for taking
+each note from New to Closed.
 
 ## Layout
 - `src/app/`: entry points (command line, server, inbox pages, overlay), kept thin
@@ -42,6 +42,23 @@ component, file and line with the source around it. If the PC can't be reached, 
 the device and is sent later. Phones reach the app on the PC's own address, such as its Tailscale
 address with the app's port.
 
+### Inbox
+`npm run dev` also starts the inbox for every connected app at `http://localhost:4747`, on the PC
+only (`reviewist inbox` starts it on its own). Sort and filter by app, version, status and tag,
+search by note ID (`FB-42`), set a status, reply, close, reopen, Show me, and clear an app's
+archive. "May be outdated" marks a note whose file changed since its commit. The port is the
+`inbox.port` setting; never share it, for example with Tailscale.
+
+Reviewist's button is the R badge. A small circle at its top right counts the notes made since
+the dev server started, and turns blue when a note changes, such as an agent marking it Ready to
+check. While marking it turns amber with a check (press the check to stop), and a grey **Notes**
+pill comes out from under it, away from the screen's edge. Its menus and
+popups look like the Next.js dev tools menu, light or dark as the device is.
+
+Inside the app, on any device: tap the badge, then **Notes** (or double-click the badge). This lists the app's open notes,
+with Reply, Show me, Close note, and Reopen for a note that is Ready to check or Won't do.
+Closed notes are under **Archived**, where they can be reopened. Show me opens the note's page with its mark on it, beside the original screenshot.
+
 Notes by command (agents use the same commands):
 
     reviewist note add --title "Total is cut off" --tag Bug --page /account --text "..."
@@ -58,15 +75,15 @@ Notes by command (agents use the same commands):
     npm run check              # type-check, lint and tests
     npm run test:e2e           # builds, then runs the full flows in e2e/ in Chromium
 
-The full flows need Playwright's Chromium once: `npx playwright install chromium`. The overlay's
-browser code is in `client/` folders and `client.ts` files, built into one script by
-`scripts/build-overlay.ts`.
+The full flows need Playwright's Chromium once: `npx playwright install chromium`. Browser code is
+in `client/` folders and `client.ts` files. `scripts/build-overlay.ts` builds the overlay into one
+script, and the inbox page (React) into another.
 
 Trying Reviewist inside a linked app while working on it: turn on dev auto-update once with
 `reviewist settings set dev.autoUpdate true` and restart `npm run dev`. Each page load then
 checks the Reviewist folder's branch in the background, pulls and builds new commits, and the
-overlay offers "Update available, reload?". Changes to the server-side parts ask for a restart
-instead. `npm run follow -- <branch>` switches the folder to another branch. It only moves
+overlay reloads itself, then shows a "Reviewist updated" pill for a few seconds. Changes to the
+server-side parts show a "Restart reviewist dev" pill instead. `npm run follow -- <branch>` switches the folder to another branch. It only moves
 forward: uncommitted changes or a rewritten branch stop it, and nothing is discarded.
 
 ## Contributing

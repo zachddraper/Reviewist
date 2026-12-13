@@ -72,9 +72,13 @@ the missing captures. The user submits it, and only then needs a GitHub account.
 - Right-click opens Reviewist's menu (Feedback, Copy, Open link in new tab). Shift +
   right-click opens the browser's own menu.
 - The button is the Next.js badge's size and stacks above it, or below it when the badge is at
-  the top, and follows it without covering it. While the badge's menu is open, the button steps
-  sideways out of the menu's way, keeping the same gap. If the badge can't be found, the button
+  the top, and follows it without covering it. While the badge's menu is open, the button pivots
+  around the badge to sit level with it, beside it, keeping the same gap to the badge. If the badge can't be found, the button
   uses its own corner.
+- The button is an R badge styled like the Next.js badge, with a small count circle for open notes made since the dev
+  server started (blue when a note changes), amber with a check while marking, when a grey "Notes" pill with the count comes out from
+  under it
+  ([0008](../../decisions/0008-badge.md)).
 - If the page removes the button, it puts itself back. If the dev server stops while a page is
   open, the overlay says so.
 - The note sheet has the note, tags (Bug, Idea, Confusing, Wording) and Save.
@@ -100,6 +104,7 @@ component starts.
 
 - Laid out like a skill. `NOTE.md` starts with name, description, status, tags, page,
   app version and commit; then the note, code location, snippet, screenshot and replies.
+  A reply can carry a new mark added to the note later, with its own screenshot.
 - **Note IDs** are also the folder names: the app's abbreviation, then a six-digit count,
   from `FB-000001` to `FB-999999`. The title is only in `NOTE.md`.
 - Each project counts from 1. Numbers are never reused, even after the archive is cleared,
@@ -137,9 +142,10 @@ check. If a file is edited to Closed by anyone else, the inbox shows Ready to ch
 |---|---|---|
 | Add notes | Yes | Yes |
 | See open notes | This app only | All apps |
+| See and reopen closed notes (Archived) | This app only | All apps |
 | Reply, Show me, Close, Reopen | This app only | Yes |
 | Send to agent, GitHub issue | No | Yes |
-| Settings, setup, archive, updates | No | Yes |
+| Settings, setup, clearing the archive, updates | No | Yes |
 
 The full inbox answers only to the PC itself. It has its own port, which is never shared:
 Tailscale passes phone requests on from the PC's own address, so the sender's address can't be
@@ -207,11 +213,12 @@ Each step gets its own thread, branch and pull request.
    owner's PC; off by default, and a setting turns it on. Each page load starts a quick check in
    the background, so the page doesn't wait, and only one check runs at a time. It fetches the
    branch the Reviewist folder is on. When there are new commits, it pulls them, runs
-   `npm install` if the lockfile changed, then `npm run build`. Then the overlay shows
-   "Update available, reload?". Clicking it reloads Reviewist only: the overlay removes itself and
-   loads the new bundle, keeping any note not yet saved, while the app's page stays as it is.
-   This covers overlay changes. If server-side files changed, that isn't enough: the popup says
-   `reviewist dev` needs a restart instead. Nothing runs while the app isn't being used. To follow another branch,
+   `npm install` if the lockfile changed, then `npm run build`. Then the overlay reloads Reviewist
+   only, by itself, unless a note is being written or the notes list is open: it removes itself
+   and loads the new bundle, keeping the mark and any note not yet saved, while the app's page
+   stays as it is, and a "Reviewist updated" pill shows for a few seconds (decision 0009).
+   This covers overlay changes. If server-side files changed, that isn't enough: a
+   "Restart reviewist dev" pill says so instead. Nothing runs while the app isn't being used. To follow another branch,
    `npm run follow -- <branch>` switches the folder to it and builds; each step's pull request
    names its branch. It only moves forward: if the folder has uncommitted changes, or the branch
    was rewritten, it stops and says so, and never discards anything. Done when a commit pushed to
@@ -219,7 +226,8 @@ Each step gets its own thread, branch and pull request.
    build by hand, no page refresh and, for an overlay change, no restart. See
    [decision 0006](../../decisions/0006-dev-auto-update.md).
 4. **`inbox`.** Done when a note can go from New to Closed, with the access limits tested.
-   Pause: the owner tries it.
+   Pause: the owner tries it. Done 2026-12-13, approved by the owner; see
+   [decision 0007](../../decisions/0007-inbox.md).
 5. **`agents`.** Done when a note sent to Claude Code comes back Ready to check.
 6. **`github-issues` and `nextjs-errors`.**
 7. **`updates`,** then the first release, `v1.0.0`.

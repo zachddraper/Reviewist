@@ -11,7 +11,7 @@ export type OverlayConfig = {
   longPress: boolean;
   /** Which overlay bundle this is, so the page can tell when a newer one is served. */
   bundle: string;
-  /** Dev auto-update is on (decision 0006): watch for "Update available, reload?". */
+  /** Dev auto-update is on (decision 0006): reload itself after an update (decision 0009). */
   devUpdate: boolean;
 };
 

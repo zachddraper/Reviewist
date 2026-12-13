@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   addReply,
+  addToNote,
   archiveCount,
   clearArchive,
   closeNote,
@@ -146,6 +147,43 @@ test("statuses, replies, closing and reopening", () => {
   assert.equal(back.status, "New");
   assert.equal(back.archived, false);
   assert.deepEqual(back.replies.map((r) => r.text), ["Fixed in the order card.", "Still broken on iPhone."]);
+});
+
+test("a new mark added to a note keeps its place, screenshot and tags, and later replies still go last", () => {
+  const dir = project();
+  createNote(dir, "FB", note());
+  const mark = { kind: "box" as const, x: 10, y: 20, width: 300, height: 40, viewport: "390x844", selector: "main > form" };
+  const added = addToNote(dir, "FB-1", {
+    by: "Owner",
+    text: "Same here:\n## not a heading",
+    tags: ["Bug", "Wording"],
+    addition: { page: "/cart", device: "iPhone, Safari 27.2, 390x844", mark, codeLocation: "src/app/cart/page.tsx:12\nCart" },
+    screenshot: new Uint8Array([1, 2, 3]),
+  });
+  assert.deepEqual(added.tags, ["Bug", "Wording"]);
+  const r = added.replies[0];
+  assert.equal(r?.text, "Same here:\n## not a heading");
+  assert.deepEqual(r?.addition, { page: "/cart", device: "iPhone, Safari 27.2, 390x844", mark, codeLocation: "src/app/cart/page.tsx:12\nCart", screenshot: "screenshot-2.jpg" });
+  assert.ok(fs.existsSync(path.join(added.folder, "screenshot-2.jpg")));
+  const again = addToNote(dir, "FB-1", { by: "Owner", text: "And here.", addition: { page: "/" }, screenshot: new Uint8Array([4]) });
+  assert.equal(again.replies[1]?.addition?.screenshot, "screenshot-3.jpg");
+  const last = addReply(dir, "FB-1", { by: "Claude", text: "Looking." });
+  assert.deepEqual(last.replies.map((x) => [x.text, x.addition?.page]), [["Same here:\n## not a heading", "/cart"], ["And here.", "/"], ["Looking.", undefined]]);
+  closeNote(dir, "FB-1");
+  assert.throws(() => addToNote(dir, "FB-1", { by: "Owner", text: "x", addition: {} }), /closed/);
+});
+
+test("a note that is Ready to check or Won't do can be sent back to New without leaving its folder", () => {
+  const dir = project();
+  createNote(dir, "FB", note());
+  assert.throws(() => reopenNote(dir, "FB-1", { by: "Owner", text: "Why?" }), /New, so there's nothing to reopen/);
+  setStatus(dir, "FB-1", "Ready to check");
+  const back = reopenNote(dir, "FB-1", { by: "Owner", text: "Still cut off on iPhone." });
+  assert.equal(back.status, "New");
+  assert.equal(back.archived, false);
+  assert.equal(back.replies.at(-1)?.text, "Still cut off on iPhone.");
+  setStatus(dir, "FB-1", "Won't do");
+  assert.equal(reopenNote(dir, "FB-1", { by: "Owner", text: "Let's do it after all." }).status, "New");
 });
 
 test("a hand edit shows up, and Closed by hand shows as Ready to check", () => {
