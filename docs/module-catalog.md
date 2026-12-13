@@ -1,28 +1,29 @@
 # Module Catalog
 
-The source of truth for what each module owns. Update it with every module change. Each
-function lives in exactly one module.
+The source of truth for what each module in Reviewist owns. Read it before planning or
+building, and update it in the same change as any module change. The rules behind it
+(one job per module, reuse before adding, no overlap) live in the `modular-design` skill;
+shared module patterns live in the agent-toolkit knowledge base (`plugins/agent-toolkit/kb/`).
 
 A module's public API is its `index.ts`. Code that runs in the page has its own entry,
 `client.ts`, which uses neither Node nor anything on the PC.
 
-| Module | Owns | Public API | Status |
-|---|---|---|---|
-| `core/gateway` | Passing traffic to the dev server, adding the overlay, its own page when the dev server is down, access limits | `startGateway`, `overlayTag`, `reservedPrefix`, `requestHeader`, `sameSite` | Built (steps 2, 3). Hands its own routes to a module, and only takes changes from a page on its own address. Reads the dev server's files for source maps (`fetchDev`). Asks for the overlay script on every page load, so a rebuilt overlay shows after a refresh (step 3b). `onPageLoad` and `status` options: starts the dev update check on each page load and reports it in `/__reviewist/status` (step 3c) |
-| `core/db` | Opening the database and running `db/migrations` | `openDatabase`, `migrate` | Built (step 2) |
-| `core/dev-server` | Starting and stopping the app's dev server on a free port | `freePort`, `runDevServer`, `stopDevServer`, `joinArgs` | Built (step 2) |
-| `core/git` | Finding the main checkout from a worktree; the commit and whether it has uncommitted changes | `mainCheckout`, `commitInfo` | Built (steps 2, 3) |
-| `core/dev-update` | Dev only: checking the Reviewist checkout's branch, pulling, installing and rebuilding, whether server-side parts changed, and switching branch (`npm run follow`) | `devUpdater`, `followBranch`, `serverStamp`, `isCheckout` | Built (step 3c). Fast-forward only; a lock file in the git folder keeps two `reviewist dev` processes from updating at once |
-| `core/home` | Where Reviewist keeps its own data (`REVIEWIST_HOME`, else `~/.reviewist`) | `reviewistHome` | Built (step 2) |
-| `app/cli` | The `reviewist` command: connect, dev, apps, note, settings | - | Built (step 2) |
-| `modules/setup` | Connecting a project, its abbreviation, framework detection and profiles | `planConnect`, `connect`, `appFor`, `listApps`, `findAppByAbbreviation`, `detectFramework`, `profiles`, `profileFor`, `suggestAbbreviation`; in the browser `client.ts`: `clientProfiles` (the Next.js badge) | Built (steps 2, 3). Claude Code checks come with `agents` |
-| `modules/overlay` | Button, mark mode, shortcuts, right-click menu, note sheet, notes waiting on the device; receiving a note from the page; the "Update available, reload?" popup (step 3c) | `overlayScript`, `bundleReader`, `bundleVersion`, `versionOf`, `noteRoutes`, `notesPath`, `titleFrom`; browser code in `client/` | Built (step 3). Step 3b: reads the bundle again when `npm run build` replaces it, and keeps the last good one if it can't; the build swaps the file in whole. Step 3c: the popup, and reloading itself while handing over the mark and unsaved note |
-| `modules/capture` | Screenshot, page, device, version and commit, code location, snippet, marked HTML | `capture`, `parsePageCapture`, `locate`, `findComponent`, `parseStack`, `elementFrame`; in the browser `client.ts`: `inspect`, `inspectArea`, `htmlOf`, `screenshot`, `selectorOf`, `describeDevice` | Built (step 3) |
-| `modules/notes` | The `reviewist/` folder: files, note IDs, statuses, replies, archive | `createNote` (with files such as the screenshot), `listNotes`, `findNote`, `setStatus`, `addReply`, `closeNote`, `reopenNote`, `clearArchive`, `ensureNotesFolder`, `resolveRef`, `shownStatus` | Built (step 2). Step 3 added device, mark and marked HTML; see decision 0004 |
-| `modules/inbox` | Listing, sorting, filtering and opening notes; Show me; "May be outdated" label | - | Planned |
-| `modules/agents` | Configured agents, sending, Copy prompt, agent commands and guide | - | Planned |
-| `modules/github-issues` | Issue preview and creation | - | Planned |
-| `modules/nextjs-errors` | Offering to save a Next.js error as a bug | - | Planned |
-| `modules/updates` | Support requests, update notice, Update and Skip | - | Planned |
-| `modules/settings` | Every setting and its default | `definitions`, `getSetting`, `setSetting`, `resetSetting`, `listSettings`, `parseValue` | Built (step 2), with the settings the plan names so far. Step 3c added `dev.autoUpdate` (off) |
-
+| Module | What it does | Switches and options | Used by | Files | Pattern | Public API | Status |
+|---|---|---|---|---|---|---|---|
+| `core/gateway` | Passing traffic to the dev server, adding the overlay, its own page when the dev server is down, access limits | `onPageLoad` (runs the dev update check on each page load), `status` (reported at `/__reviewist/status`) | `app/dev` | `src/core/gateway/` | - | `startGateway`, `overlayTag`, `reservedPrefix`, `requestHeader`, `sameSite` | Built (steps 2, 3). Hands its own routes to a module, and only takes changes from a page on its own address. Reads the dev server's files for source maps (`fetchDev`). Asks for the overlay script on every page load, so a rebuilt overlay shows after a refresh (step 3b). Step 3c added `onPageLoad` and `status` |
+| `core/db` | Opening the database and running `db/migrations` | - | `app/commands`, `app/dev`, `modules/settings`, `modules/setup` | `src/core/db/` | - | `openDatabase`, `migrate` | Built (step 2) |
+| `core/dev-server` | Starting and stopping the app's dev server on a free port | - | `app/dev` | `src/core/dev-server.ts` | - | `freePort`, `runDevServer`, `stopDevServer`, `joinArgs` | Built (step 2) |
+| `core/git` | Finding the main checkout from a worktree; the commit and whether it has uncommitted changes | - | `modules/capture`, `modules/setup` | `src/core/git.ts` | - | `mainCheckout`, `commitInfo` | Built (steps 2, 3) |
+| `core/dev-update` | Dev only: checking the Reviewist checkout's branch, pulling, installing and rebuilding, whether server-side parts changed, and switching branch (`npm run follow`) | setting `dev.autoUpdate` (off) | `app/dev`, `scripts/follow.ts` | `src/core/dev-update/` | - | `devUpdater`, `followBranch`, `serverStamp`, `isCheckout` | Built (step 3c). Fast-forward only; a lock file in the git folder keeps two `reviewist dev` processes from updating at once |
+| `core/home` | Where Reviewist keeps its own data (`REVIEWIST_HOME`, else `~/.reviewist`) | `REVIEWIST_HOME` | `core/db` | `src/core/home.ts` | - | `reviewistHome` | Built (step 2) |
+| `app/cli` | The `reviewist` command: connect, dev, apps, note, settings | - | - | `src/app/` | - | - | Built (step 2) |
+| `modules/setup` | Connecting a project, its abbreviation, framework detection and profiles | setting `setup.profile` (per app; else detected) | `app/commands`, `app/dev`, `modules/overlay` | `src/modules/setup/` | - | `planConnect`, `connect`, `appFor`, `listApps`, `findAppByAbbreviation`, `detectFramework`, `profiles`, `profileFor`, `suggestAbbreviation`; in the browser `client.ts`: `clientProfiles` (the Next.js badge) | Built (steps 2, 3). Claude Code checks come with `agents` |
+| `modules/overlay` | Button, mark mode, shortcuts, right-click menu, note sheet, notes waiting on the device; receiving a note from the page; the "Update available, reload?" popup | settings `marking.holdTime`, `marking.longPress` | `app/dev` | `src/modules/overlay/` (browser code in `client/`) | - | `overlayScript`, `bundleReader`, `bundleVersion`, `versionOf`, `noteRoutes`, `notesPath`, `titleFrom` | Built (step 3). Step 3b: reads the bundle again when `npm run build` replaces it, and keeps the last good one if it can't; the build swaps the file in whole. Step 3c: the popup, and reloading itself while handing over the mark and unsaved note |
+| `modules/capture` | Screenshot, page, device, version and commit, code location, snippet, marked HTML | - | `modules/overlay` | `src/modules/capture/` (browser code in `client/`, `client.ts`) | - | `capture`, `parsePageCapture`, `locate`, `findComponent`, `parseStack`, `elementFrame`; in the browser `client.ts`: `inspect`, `inspectArea`, `htmlOf`, `screenshot`, `selectorOf`, `describeDevice` | Built (step 3) |
+| `modules/notes` | The `reviewist/` folder: files, note IDs, statuses, replies, archive | setting `notes.trackInGit` (per app; sets the folder's `.gitignore`) | `app/commands`, `modules/capture`, `modules/overlay`, `modules/setup` | `src/modules/notes/` | - | `createNote` (with files such as the screenshot), `listNotes`, `findNote`, `setStatus`, `addReply`, `closeNote`, `reopenNote`, `clearArchive`, `ensureNotesFolder`, `resolveRef`, `shownStatus` | Built (step 2). Step 3 added device, mark and marked HTML; see decision 0004 |
+| `modules/inbox` | Listing, sorting, filtering and opening notes; Show me; "May be outdated" label | - | - | `src/modules/inbox/` | Check `20261213-list-module` before building the list | - | Planned |
+| `modules/agents` | Configured agents, sending, Copy prompt, agent commands and guide | - | - | `src/modules/agents/` | - | - | Planned |
+| `modules/github-issues` | Issue preview and creation | - | - | `src/modules/github-issues/` | - | - | Planned |
+| `modules/nextjs-errors` | Offering to save a Next.js error as a bug | - | - | `src/modules/nextjs-errors/` | - | - | Planned |
+| `modules/updates` | Support requests, update notice, Update and Skip | - | - | `src/modules/updates/` | - | - | Planned |
+| `modules/settings` | Every setting and its default | The settings themselves: `marking.holdTime`, `marking.longPress`, `setup.profile`, `notes.trackInGit`, `dev.autoUpdate` | `app/commands`, `app/dev`, `modules/setup` | `src/modules/settings/` | - | `definitions`, `getSetting`, `setSetting`, `resetSetting`, `listSettings`, `parseValue` | Built (step 2), with the settings the plan names so far. Step 3c added `dev.autoUpdate` (off) |
