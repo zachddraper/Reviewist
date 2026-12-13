@@ -1,7 +1,7 @@
 # 0004: Overlay and capture (step 3)
-- **Status:** proposed, waiting for the owner's OK
+- **Status:** accepted (the owner approved merging step 3 as built)
 - **Date:** 2026-12-13
-- **Decided by:** the build thread for step 3
+- **Decided by:** owner
 
 Adds to [0001](0001-foundations.md) and [0003](0003-step-1-changes.md), which still stand.
 

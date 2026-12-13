@@ -196,7 +196,7 @@ Each step gets its own thread, branch and pull request.
    app can be connected with one command and a note written by command appears in its folder.
    Done 2026-12-13: [PR #2](https://github.com/zachddraper/Reviewist/pull/2).
 3. **`overlay` and `capture`.** Done when a note can be marked and saved on phone and
-   desktop. Pause: the owner tries it.
+   desktop. Pause: the owner tries it. Done 2026-12-13: [PR #3](https://github.com/zachddraper/Reviewist/pull/3).
 3b. **Overlay reload.** After Reviewist is rebuilt, the gateway notices the new overlay bundle
    and serves it on the next page load, with no restart of the app's dev server. A page refresh
    is enough. Changes to Reviewist's server-side parts, such as how notes are saved, still need
