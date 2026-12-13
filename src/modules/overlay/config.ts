@@ -9,6 +9,23 @@ export type OverlayConfig = {
   holdTime: number;
   /** Long-press on a phone, right-click on desktop. */
   longPress: boolean;
+  /** Which overlay bundle this is, so the page can tell when a newer one is served. */
+  bundle: string;
+  /** Dev auto-update is on (decision 0006): watch for "Update available, reload?". */
+  devUpdate: boolean;
+};
+
+/**
+ * Dev auto-update, as `/__reviewist/status` reports it under `update` while the setting is on.
+ * The page offers a reload when `bundle` differs from its own.
+ */
+export type UpdateNotice = {
+  state: "idle" | "checking" | "updating" | "stopped";
+  message?: string;
+  /** Server-side parts changed: `reviewist dev` needs a restart. */
+  restart: boolean;
+  /** The overlay bundle served now. */
+  bundle: string;
 };
 
 /** Where the page sends notes. */

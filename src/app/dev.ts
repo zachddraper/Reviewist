@@ -1,9 +1,11 @@
 /** `reviewist dev -- <command>`: the gateway on the app's address, the dev server behind it. */
 import readline from "node:readline";
+import { fileURLToPath } from "node:url";
 import type { Database } from "../core/db/index.ts";
 import { freePort, joinArgs, runDevServer, stopDevServer } from "../core/dev-server.ts";
+import { devUpdater } from "../core/dev-update/index.ts";
 import { type Gateway, startGateway } from "../core/gateway/index.ts";
-import { noteRoutes, overlayScript } from "../modules/overlay/index.ts";
+import { bundleVersion, noteRoutes, overlayScript, type UpdateNotice } from "../modules/overlay/index.ts";
 import { getSetting } from "../modules/settings/index.ts";
 import { appFor, profileFor } from "../modules/setup/index.ts";
 
@@ -41,6 +43,9 @@ export async function dev(db: Database, args: string[], portOption: number | und
       fetchDev: (p) => (started.gateway ? started.gateway.fetchDev(p) : Promise.reject(new Error("The gateway isn't running."))),
     },
   });
+  // Dev auto-update (decision 0006) keeps the Reviewist checkout this runs from up to date.
+  const updater = devUpdater({ root: fileURLToPath(new URL("../..", import.meta.url)), log: say });
+  const autoUpdate = () => getSetting(db, "dev.autoUpdate") === true;
   const gateway = await startGateway({
     listen: { port: appPort, host },
     target: { port: devPort },
@@ -53,7 +58,12 @@ export async function dev(db: Database, args: string[], portOption: number | und
         profile: profile.id,
         holdTime: getSetting(db, "marking.holdTime") as number,
         longPress: getSetting(db, "marking.longPress") as boolean,
+        devUpdate: autoUpdate(),
       }),
+    onPageLoad: () => {
+      if (autoUpdate()) void updater.check();
+    },
+    status: (): { update?: UpdateNotice } => (autoUpdate() ? { update: { ...updater.status(), bundle: bundleVersion() } } : {}),
     routes,
   }).catch((err: NodeJS.ErrnoException) => {
     if (err.code === "EADDRINUSE") throw new Error(`Port ${appPort} is already in use. Is the app already running?`);
@@ -61,6 +71,7 @@ export async function dev(db: Database, args: string[], portOption: number | und
   });
   started.gateway = gateway;
   say(`${app.name} (${app.abbreviation}, ${profile.label}) on http://localhost:${appPort}. Notes go to ${app.projectDir}/reviewist`);
+  if (autoUpdate()) say("Dev auto-update is on: page loads pull and build new commits on the Reviewist folder's branch.");
 
   const launch = profile.launchOn(command, devPort);
   return await new Promise<number>((resolve) => {

@@ -9,7 +9,7 @@ import { after, before, test } from "node:test";
 import { requestHeader as gatewayHeader } from "../../core/gateway/index.ts";
 import { ensureNotesFolder, findNote, isUnreadable, type Note } from "../notes/index.ts";
 import { requestHeader } from "./config.ts";
-import { bundleReader, noteRoutes, notesPath, overlayScript, titleFrom } from "./index.ts";
+import { bundleReader, noteRoutes, notesPath, overlayScript, titleFrom, versionOf } from "./index.ts";
 
 let server: http.Server;
 let port: number;
@@ -95,8 +95,17 @@ test("titles come from the first line, cut at a word", () => {
 });
 
 test("the script starts with the config, which can't close a script tag", () => {
-  const js = overlayScript({ app: "FB", appName: "</script><b>", profile: "nextjs", holdTime: 0.4, longPress: true }, "boot();");
-  assert.equal(js, 'window.__reviewistConfig = {"app":"FB","appName":"\\u003c/script>\\u003cb>","profile":"nextjs","holdTime":0.4,"longPress":true};\nboot();');
+  const js = overlayScript({ app: "FB", appName: "</script><b>", profile: "nextjs", holdTime: 0.4, longPress: true, devUpdate: false }, "boot();");
+  assert.equal(
+    js,
+    `window.__reviewistConfig = {"app":"FB","appName":"\\u003c/script>\\u003cb>","profile":"nextjs","holdTime":0.4,"longPress":true,"devUpdate":false,"bundle":"${versionOf("boot();")}"};\nboot();`,
+  );
+});
+
+test("each bundle has its own version, so the page can tell a newer one is served", () => {
+  assert.match(versionOf("one();"), /^[0-9a-f]{16}$/);
+  assert.equal(versionOf("one();"), versionOf("one();"));
+  assert.notEqual(versionOf("one();"), versionOf("two();"));
 });
 
 test("a rebuilt bundle is served on the next load, and a missing one keeps the last", () => {

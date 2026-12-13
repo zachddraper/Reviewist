@@ -30,6 +30,13 @@ export type GatewayOptions = {
   /** The overlay's script. */
   overlayScript: () => string;
   /**
+   * Called each time a page loads the overlay, after it is sent. Starts work that must not
+   * hold up the page, such as the dev update check.
+   */
+  onPageLoad?: () => void;
+  /** More for `/__reviewist/status` to report, next to the dev server's state. */
+  status?: () => Record<string, unknown>;
+  /**
    * Reviewist's own requests under the reserved prefix, other than the overlay script and
    * status. Resolves false when it doesn't know the path. Requests that change anything reach
    * it only when they come from a page on this same address.
@@ -168,11 +175,12 @@ export function startGateway(options: GatewayOptions): Promise<Gateway> {
     if (path === overlayPath) {
       res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" });
       res.end(options.overlayScript());
+      options.onPageLoad?.();
       return;
     }
     if (path === `${reservedPrefix}status` && req.method === "GET") {
       res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
-      res.end(JSON.stringify({ devServer: (await devServerUp()) ? "up" : "down" }));
+      res.end(JSON.stringify({ devServer: (await devServerUp()) ? "up" : "down", ...options.status?.() }));
       return;
     }
     if (req.method !== "GET" && req.method !== "HEAD" && !sameSite(req)) {

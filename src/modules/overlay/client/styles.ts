@@ -20,8 +20,19 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .button:focus-visible { outline: 3px solid #8ab4ff; outline-offset: 2px; }
 .count { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; border-radius: 9px; padding: 0 5px;
   background: #f5a524; color: #1d1d22; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
-.banner { position: fixed; max-width: min(320px, calc(100vw - 24px)); background: #fff4e5; color: #5c3b00; border: 1px solid #f5c26b;
+.stack { position: fixed; display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+  max-width: min(320px, calc(100vw - 24px)); }
+.stack.left { align-items: flex-start; }
+.banner { background: #fff4e5; color: #5c3b00; border: 1px solid #f5c26b;
   padding: 8px 12px; border-radius: 10px; box-shadow: 0 4px 14px rgba(0,0,0,.15); font-size: 14px; }
+.notice { display: flex; align-items: center; gap: 8px; background: #1d1d22; color: #fff; border-radius: 10px;
+  box-shadow: 0 4px 14px rgba(0,0,0,.3); font-size: 14px; }
+.notice.info { padding: 8px 6px 8px 12px; }
+.notice span { font-size: 14px; }
+.notice .reload { border: 0; background: none; color: inherit; padding: 10px 14px; cursor: pointer; font-weight: 600; font-size: 14px; }
+.notice .close { flex: none; width: 28px; height: 28px; border: 0; border-radius: 6px; padding: 6px; background: none;
+  color: inherit; cursor: pointer; }
+.notice .close svg { width: 100%; height: 100%; display: block; }
 .toast { position: fixed; left: 50%; bottom: max(80px, calc(env(safe-area-inset-bottom) + 70px)); transform: translateX(-50%);
   background: #1d1d22; color: #fff; padding: 10px 16px; border-radius: 10px; box-shadow: 0 4px 16px rgba(0,0,0,.3);
   max-width: calc(100vw - 24px); }

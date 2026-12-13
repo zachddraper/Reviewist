@@ -48,6 +48,13 @@ export const definitions: readonly SettingDefinition[] = [
     default: false,
     perApp: true,
   },
+  {
+    key: "dev.autoUpdate",
+    description: "For working on Reviewist itself: on each page load, pull and build new commits on the Reviewist folder's branch",
+    type: "boolean",
+    default: false,
+    perApp: false,
+  },
 ];
 
 export function findDefinition(key: string): SettingDefinition | undefined {

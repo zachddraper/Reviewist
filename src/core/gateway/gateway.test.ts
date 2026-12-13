@@ -8,6 +8,7 @@ import { type Gateway, insertionPoint, overlayTag, requestHeader, startGateway }
 let dev: http.Server;
 let devPort: number;
 let gw: Gateway;
+let pageLoads = 0;
 const seen: http.IncomingHttpHeaders[] = [];
 
 before(async () => {
@@ -43,6 +44,8 @@ before(async () => {
     target: { port: devPort },
     devRequestPaths: ["/_next", "/__nextjs"],
     overlayScript: () => "window.__rv = 1;",
+    onPageLoad: () => pageLoads++,
+    status: () => ({ extra: "yes" }),
     routes: async (req, res, path) => {
       if (path !== "/__reviewist/api/echo") return false;
       res.writeHead(200, { "content-type": "text/plain" });
@@ -135,10 +138,13 @@ test("WebSocket upgrades pass through, with Origin replaced on dev requests", as
 });
 
 test("serves the overlay script and keeps other reserved paths from the app", async () => {
+  const before = pageLoads;
   const js = await get("/__reviewist/overlay.js");
   assert.equal(js.body, "window.__rv = 1;");
+  assert.equal(pageLoads, before + 1, "each load of the overlay counts as a page load");
   assert.equal((await get("/__reviewist/anything")).status, 404);
-  assert.equal(JSON.parse((await get("/__reviewist/status")).body).devServer, "up");
+  assert.deepEqual(JSON.parse((await get("/__reviewist/status")).body), { devServer: "up", extra: "yes" });
+  assert.equal(pageLoads, before + 1);
 });
 
 function send(path: string, headers: Record<string, string>) {
