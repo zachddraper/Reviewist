@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { type Browser, chromium, devices, type Page } from "playwright";
-import { type SampleApp, sampleApp, waitFor } from "./helpers.ts";
+import { root, type SampleApp, sampleApp, waitFor } from "./helpers.ts";
 
 let app: SampleApp;
 let dev: ChildProcess | undefined;
@@ -217,4 +217,24 @@ test("phone: tap, hold then drag, scroll in mark mode, and long-press", async ()
   await touch("touchEnd");
   assert.equal(await o.locator(".where").textContent(), "<h1>");
   await context.close();
+});
+
+test("a rebuilt overlay shows after a refresh while the dev server keeps running", async () => {
+  const file = path.join(root, "dist", "modules", "overlay", "overlay.client.js");
+  const original = fs.readFileSync(file);
+  const page = await browser.newPage();
+  try {
+    await page.goto(url);
+    assert.equal(await page.evaluate<number | undefined>("window.__rvRebuilt"), undefined);
+    // Swap the file in whole, as the build does.
+    fs.writeFileSync(`${file}.tmp`, Buffer.concat([original, Buffer.from("\nwindow.__rvRebuilt = 1;\n")]));
+    fs.renameSync(`${file}.tmp`, file);
+    await page.reload();
+    assert.equal(await page.evaluate<number | undefined>("window.__rvRebuilt"), 1);
+    await overlay(page).locator("button.button").waitFor();
+    assert.equal(dev?.exitCode, null, "Reviewist and the dev server are still running");
+  } finally {
+    fs.writeFileSync(file, original);
+    await page.close();
+  }
 });

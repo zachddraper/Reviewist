@@ -4,11 +4,12 @@ import http from "node:http";
 import type net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { after, before, test } from "node:test";
 import { requestHeader as gatewayHeader } from "../../core/gateway/index.ts";
 import { ensureNotesFolder, findNote, isUnreadable, type Note } from "../notes/index.ts";
 import { requestHeader } from "./config.ts";
-import { noteRoutes, notesPath, overlayScript, titleFrom } from "./index.ts";
+import { bundleReader, noteRoutes, notesPath, overlayScript, titleFrom } from "./index.ts";
 
 let server: http.Server;
 let port: number;
@@ -96,4 +97,18 @@ test("titles come from the first line, cut at a word", () => {
 test("the script starts with the config, which can't close a script tag", () => {
   const js = overlayScript({ app: "FB", appName: "</script><b>", profile: "nextjs", holdTime: 0.4, longPress: true }, "boot();");
   assert.equal(js, 'window.__reviewistConfig = {"app":"FB","appName":"\\u003c/script>\\u003cb>","profile":"nextjs","holdTime":0.4,"longPress":true};\nboot();');
+});
+
+test("a rebuilt bundle is served on the next load, and a missing one keeps the last", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rv-bundle-"));
+  const file = path.join(dir, "overlay.client.js");
+  const read = bundleReader(pathToFileURL(file));
+  assert.throws(read, /isn't built/);
+  fs.writeFileSync(file, "one();");
+  assert.equal(read(), "one();");
+  fs.writeFileSync(file, "second();");
+  fs.utimesSync(file, new Date(), new Date(Date.now() + 5_000));
+  assert.equal(read(), "second();");
+  fs.rmSync(file);
+  assert.equal(read(), "second();");
 });

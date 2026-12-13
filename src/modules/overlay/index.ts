@@ -13,18 +13,26 @@ export type { ReceiveContext } from "./receive.ts";
 /** The built browser code. `npm run build` writes it next to this module. */
 export const bundleUrl = new URL("./overlay.client.js", import.meta.url);
 
-let bundle: string | undefined;
-
-function loadBundle(): string {
-  if (bundle === undefined) {
+/**
+ * Reads a built bundle, and reads it again whenever a rebuild replaces it, so a refresh picks
+ * up a new overlay while `reviewist dev` keeps running. Server-side code isn't reloaded.
+ * If the file goes missing or can't be read mid-rebuild, the last good bundle is served.
+ */
+export function bundleReader(url: URL): () => string {
+  let cached: { code: string; stamp: string } | undefined;
+  return () => {
     try {
-      bundle = fs.readFileSync(bundleUrl, "utf8");
-    } catch {
-      throw new Error(`The overlay isn't built (${bundleUrl.pathname}). Run: npm run build`);
+      const st = fs.statSync(url);
+      const stamp = `${st.mtimeMs}:${st.size}`;
+      if (cached?.stamp !== stamp) cached = { code: fs.readFileSync(url, "utf8"), stamp };
+    } catch (err) {
+      if (!cached) throw new Error(`The overlay isn't built (${url.pathname}). Run: npm run build`, { cause: err });
     }
-  }
-  return bundle;
+    return cached.code;
+  };
 }
+
+const loadBundle = bundleReader(bundleUrl);
 
 /** The script for `/__reviewist/overlay.js`: the config, then the overlay. */
 export function overlayScript(config: OverlayConfig, code: string = loadBundle()): string {
