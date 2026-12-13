@@ -29,8 +29,10 @@ before(async () => {
   } else process.env.REVIEWIST_CLAUDE = fakeScript;
   app = await sampleApp();
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "start"], { cwd: app.dir });
-  fs.writeFileSync(path.join(config, ".claude.json"), JSON.stringify({ projects: { [fs.realpathSync(app.dir).replace(/\\/g, "/")]: { hasTrustDialogAccepted: true } } }));
   app.reviewist("connect", "--abbreviation", "AG", "--yes");
+  // Trust the folder as Reviewist recorded it (on Windows, git's long form of the temp path).
+  const projectDir = (JSON.parse(app.reviewist("apps", "--json")) as { projectDir: string }[])[0]?.projectDir as string;
+  fs.writeFileSync(path.join(config, ".claude.json"), JSON.stringify({ projects: { [projectDir.replace(/\\/g, "/")]: { hasTrustDialogAccepted: true } } }));
   const port = await freePort();
   app.reviewist("settings", "set", "inbox.port", String(port));
   inboxUrl = `http://localhost:${port}/`;

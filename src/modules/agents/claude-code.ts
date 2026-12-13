@@ -44,15 +44,24 @@ export function trustsFolder(dir: string, file = claudeConfigFile()): boolean | 
   } catch {
     return undefined;
   }
-  // Trusting a folder covers the folders inside it.
+  // Trusting a folder covers the folders inside it. Windows can spell a folder two ways
+  // (C:\Users\RUNNER~1 or the long name), so the system's own spelling is tried too.
+  const spellings = new Set([path.resolve(dir)]);
+  try {
+    spellings.add(fs.realpathSync.native(dir));
+  } catch {
+    // It doesn't exist here.
+  }
   for (const [p, v] of Object.entries(config.projects ?? {})) {
     if (!v?.hasTrustDialogAccepted) continue;
-    let d = path.resolve(dir);
-    for (;;) {
-      if (samePath(p, d)) return true;
-      const up = path.dirname(d);
-      if (up === d) break;
-      d = up;
+    for (const start of spellings) {
+      let d = start;
+      for (;;) {
+        if (samePath(p, d)) return true;
+        const up = path.dirname(d);
+        if (up === d) break;
+        d = up;
+      }
     }
   }
   return false;
