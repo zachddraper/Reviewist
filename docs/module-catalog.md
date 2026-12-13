@@ -5,7 +5,7 @@ function lives in exactly one module.
 
 | Module | Owns | Public API | Status |
 |---|---|---|---|
-| `core/gateway` | Passing traffic to the dev server, adding the overlay, its own page when the dev server is down, access limits | `startGateway`, `overlayTag`, `reservedPrefix` | Built (step 2). Access limits come with the notes API in step 3 |
+| `core/gateway` | Passing traffic to the dev server, adding the overlay, its own page when the dev server is down, access limits | `startGateway`, `overlayTag`, `reservedPrefix` | Built (step 2). Access limits come with the notes API in step 3. Serving a rebuilt overlay without a restart comes in step 3b |
 | `core/db` | Opening the database and running `db/migrations` | `openDatabase`, `migrate` | Built (step 2) |
 | `core/dev-server` | Starting and stopping the app's dev server on a free port | `freePort`, `runDevServer`, `stopDevServer`, `joinArgs` | Built (step 2) |
 | `core/git` | Finding the main checkout from a worktree | `mainCheckout` | Built (step 2) |
