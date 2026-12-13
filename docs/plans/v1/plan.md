@@ -3,6 +3,7 @@
 Approved by the owner on 2026-12-12. Updated the same day with what
 [step 1](step-1-findings.md) found; see [decision 0003](../../decisions/0003-step-1-changes.md).
 Updated 2026-12-13 with step 3b; see [decision 0005](../../decisions/0005-overlay-reload.md).
+Updated 2026-12-13 with step 3c; see [decision 0006](../../decisions/0006-dev-auto-update.md).
 
 ## Goal
 Mark a problem in any web app you're building, on phone or desktop, and get it fixed
@@ -199,6 +200,18 @@ Each step gets its own thread, branch and pull request.
    is enough. Changes to Reviewist's server-side parts, such as how notes are saved, still need
    `reviewist dev` restarted. Done when a rebuilt overlay shows after a refresh while the dev
    server keeps running. See [decision 0005](../../decisions/0005-overlay-reload.md).
+3c. **Dev auto-update.** A helper for the owner's PC, for working on Reviewist only; it is not
+   part of the installed package. Started from the local Reviewist folder with the name of a
+   branch, it fetches that branch from GitHub about every 30 seconds. When there are new commits,
+   it pulls them, runs `npm install` if the lockfile changed, then `npm run build`. With step 3b,
+   overlay changes then show after a page refresh; when server-side files changed, it says that
+   `reviewist dev` needs a restart. To follow another branch, start it again with the new name;
+   it switches the folder to that branch. Each step's pull request names its branch. It only
+   moves forward: if the folder has uncommitted changes, or the branch was rewritten, it stops
+   and says so, and never discards anything. It runs the same on Windows, macOS and Linux. Done
+   when a commit pushed to the followed branch shows in the linked app with no `git pull`, no
+   build by hand and, for an overlay change, no restart. See
+   [decision 0006](../../decisions/0006-dev-auto-update.md).
 4. **`inbox`.** Done when a note can go from New to Closed, with the access limits tested.
    Pause: the owner tries it.
 5. **`agents`.** Done when a note sent to Claude Code comes back Ready to check.

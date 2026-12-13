@@ -21,3 +21,10 @@ function lives in exactly one module.
 | `modules/nextjs-errors` | Offering to save a Next.js error as a bug | - | Planned |
 | `modules/updates` | Support requests, update notice, Update and Skip | - | Planned |
 | `modules/settings` | Every setting and its default | `definitions`, `getSetting`, `setSetting`, `resetSetting`, `listSettings`, `parseValue` | Built (step 2), with the settings the plan names so far |
+
+## Dev tools
+Not modules, and not in the installed package.
+
+| Tool | Does | Status |
+|---|---|---|
+| `scripts/follow` (`npm run follow -- <branch>`) | Keeps the local Reviewist folder on a branch up to date and rebuilt (step 3c) | Planned |
