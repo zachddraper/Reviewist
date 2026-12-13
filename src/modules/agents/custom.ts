@@ -17,16 +17,18 @@ export function startCustom(options: {
   logFile: string;
 }): ChildProcess {
   addWorktree(options.projectDir, options.worktree, options.branch);
-  const input = fs.openSync(options.promptFile, "r");
   const log = fs.openSync(options.logFile, "a");
   try {
-    return startShellDetached(options.command, {
+    const child = startShellDetached(options.command, {
       cwd: options.worktree,
-      stdio: [input, log, log],
+      stdio: ["pipe", log, log],
       env: { ...process.env, REVIEWIST_PROMPT_FILE: options.promptFile },
     });
+    // The prompt goes in through a pipe, which works the same on every system.
+    child.stdin?.on("error", () => undefined);
+    child.stdin?.end(fs.readFileSync(options.promptFile));
+    return child;
   } finally {
-    fs.closeSync(input);
     fs.closeSync(log);
   }
 }

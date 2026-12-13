@@ -1,7 +1,7 @@
 # 0010: Agents (step 5)
 - **Status:** proposed (the owner confirms with the step 5 pull request)
 - **Date:** 2026-12-13
-- **Decided by:** the step 5 build, for the owner to confirm; the permission mode is asked of the owner
+- **Decided by:** the step 5 build, for the owner to confirm; the permission mode by the owner
 
 Adds to [0001](0001-foundations.md), [0003](0003-step-1-changes.md) and [0007](0007-inbox.md),
 which still stand. These fill in what the plan leaves open for agents; the plan's own rules are
@@ -14,7 +14,7 @@ unchanged.
 | Default agent | The `agents.default` setting, per app on top of the PC's; empty means the first agent added. "Default for every app" in Set up an agent sets the PC's | The plan: each app can have its own default |
 | Setting them up | `reviewist agents add` and a small Set up an agent form in the full inbox, which runs Claude Code's checks. Removing agents and per-app defaults stay on the command line | 0007 keeps settings on the command line; adding the first agent is part of sending |
 | Claude Code session | `claude --bg --name reviewist-<app>-<run> --worktree <same> --permission-mode <setting> --add-dir <run folder>`, started in the project's main checkout, with "Read the file … and do what it says." The prompt is in `prompt.md` in the run's folder under Reviewist's home | `--worktree` keeps the session in a worktree of the trusted project (a new folder is refused, step 1). A file keeps quoting safe on every system |
-| What it may do unasked | The `agents.permissionMode` setting, per app: `auto` (default), `acceptEdits` (also allows Reviewist's own `note` commands) or `bypassPermissions` | Most fixes finish unattended while risky commands still wait. Recommended to the owner on 2026-12-13 |
+| What it may do unasked | The `agents.permissionMode` setting, per app: `auto` (default), `acceptEdits` (also allows Reviewist's own `note` commands) or `bypassPermissions` | The owner chose auto mode on 2026-12-13: most fixes finish unattended while risky commands still wait |
 | Custom agent | Reviewist makes the worktree (`~/.reviewist/worktrees/reviewist-<app>-<run>`, branch `reviewist/reviewist-<app>-<run>`), then runs the command through the system's shell there, with the prompt on its standard input and its path in `REVIEWIST_PROMPT_FILE`. Output goes to `log.txt` in the run's folder | Works with any command line tool, on Windows too, without putting the prompt in a command line |
 | Following a session | The `agent_runs` table (migration 0004) records each send. The inbox looks at unfinished ones at most every 4 seconds: Claude Code through `claude agents --json --all` and `claude logs`, a custom agent by whether its process runs. States: Working, Waiting for you, Finished, Failed, Stopped. A session that has stopped with all its notes Ready to check (or closed) shows Finished | The plan: the inbox shows its progress |
 | Open in Claude | For a Claude Code session that isn't working. If it is waiting for an answer, Reviewist stops it first. Runs `claude --desktop --resume <name>` in a new console window (Windows: `start`; macOS: Terminal; Linux: `x-terminal-emulator`). Where none can open, the inbox shows the command to run | `--desktop` refuses to run without a console (step 1) |
