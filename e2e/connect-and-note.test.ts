@@ -76,7 +76,12 @@ test("connect a sample app, run it behind Reviewist, and write a note by command
     env,
     stdio: "ignore",
   });
-  const page = await waitFor(() => getPage(port));
+  // The gateway can answer before the dev server is up; until then it shows its own page.
+  const page = await waitFor(async () => {
+    const body = await getPage(port);
+    if (!body.includes("<title>Plain")) throw new Error("dev server not up yet");
+    return body;
+  });
   assert.match(page, /<head><script src="\/__reviewist\/overlay.js"><\/script><title>Plain/);
   assert.match(page, new RegExp(`<p id="from">phone.example:${port}</p>`), "the app sees its own address");
 
