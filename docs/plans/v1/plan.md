@@ -70,8 +70,9 @@ the missing captures. The user submits it, and only then needs a GitHub account.
 - Long-press doesn't apply to links, images and text fields; use the button there.
 - Right-click opens Reviewist's menu (Feedback, Copy, Open link in new tab). Shift +
   right-click opens the browser's own menu.
-- The button sits beside the Next.js badge and follows it without covering it. If the
-  badge can't be found, the button uses its own corner.
+- The button stacks above the Next.js badge, or below it when the badge is at the top, and
+  follows it without covering it. While the badge's menu is open, the button moves beside the
+  menu. If the badge can't be found, the button uses its own corner.
 - If the page removes the button, it puts itself back. If the dev server stops while a page is
   open, the overlay says so.
 - The note sheet has the note, tags (Bug, Idea, Confusing, Wording) and Save.

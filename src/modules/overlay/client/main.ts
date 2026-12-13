@@ -94,21 +94,28 @@ function boot(): void {
     else stopAll();
   });
 
-  // The button sits beside the framework's badge and follows it, or uses its own corner.
+  // The button stacks above the framework's badge, or below it when the badge is at the top,
+  // and moves beside the badge's menu while that is open. Without a badge it uses its own corner.
   const place = () => {
     const s = button.style;
-    const badge = profile.badge?.();
-    const r = badge?.getBoundingClientRect();
-    if (r && r.width > 0 && r.height > 0) {
-      const top = Math.max(8, Math.min(window.innerHeight - 52, r.top + r.height / 2 - 22));
-      s.top = `${top}px`;
-      s.bottom = "";
-      if (r.left + r.width / 2 < window.innerWidth / 2) {
-        s.left = `${r.right + 8}px`;
-        s.right = "";
+    const badge = profile.badge?.()?.getBoundingClientRect();
+    const size = 44;
+    const gap = 8;
+    if (badge && badge.width > 0 && badge.height > 0) {
+      const leftSide = badge.left + badge.width / 2 < window.innerWidth / 2;
+      const menu = profile.menu?.()?.getBoundingClientRect();
+      s.bottom = s.right = "";
+      if (menu && menu.width > 0 && menu.height > 0) {
+        const top = badge.top + badge.height / 2 - size / 2;
+        const left = leftSide ? Math.max(badge.right, menu.right) + gap : Math.min(badge.left, menu.left) - gap - size;
+        s.top = `${Math.max(gap, Math.min(window.innerHeight - size - gap, top))}px`;
+        s.left = `${left}px`;
       } else {
-        s.right = `${window.innerWidth - r.left + 8}px`;
-        s.left = "";
+        const atBottom = badge.top + badge.height / 2 > window.innerHeight / 2;
+        const top = atBottom ? badge.top - gap - size : badge.bottom + gap;
+        const left = badge.left + badge.width / 2 - size / 2;
+        s.top = `${Math.max(gap, Math.min(window.innerHeight - size - gap, top))}px`;
+        s.left = `${Math.max(gap, Math.min(window.innerWidth - size - gap, left))}px`;
       }
     } else {
       s.top = s.left = "";
