@@ -199,6 +199,12 @@ function boot(): void {
     if (moving || !v || !h || box.offsetHeight === 0) return undefined;
     return { v, y: px(st[v]) as number, h, x: px(st[h]) as number, width: box.offsetWidth, height: box.offsetHeight, key: `${st.cssText}|${box.offsetWidth}x${box.offsetHeight}` } as const;
   };
+  /**
+   * While the badge is dragged: which way it last moved up or down. The button trails behind it,
+   * above it while it moves down and below it while it moves up, as if pulled along.
+   */
+  let dragDirection: "up" | "down" | undefined;
+  let lastBadgeY: number | undefined;
   const menuOpen = () => {
     const m = profile.menu?.();
     return m instanceof HTMLElement ? m.offsetHeight > 0 : !!m && m.getBoundingClientRect().height > 0;
@@ -234,7 +240,8 @@ function boot(): void {
       const badge = { left: centre - whole.height / 2, right: centre + whole.height / 2, top: whole.top, bottom: whole.bottom, width: whole.height, height: whole.height };
       const size = Math.round(Math.max(28, Math.min(56, badge.height)));
       const atBottom = badge.top + badge.height / 2 > window.innerHeight / 2;
-      let top = atBottom ? badge.top - gap - size : badge.bottom + gap;
+      const above = dragDirection ? dragDirection === "down" : atBottom;
+      let top = above ? badge.top - gap - size : badge.bottom + gap;
       let left = centre - size / 2;
       const menu = profile.menu?.()?.getBoundingClientRect();
       if (menu && menu.width > 0 && menu.height > 0 && top < menu.bottom && top + size > menu.top) {
@@ -1001,9 +1008,15 @@ function boot(): void {
     // otherwise it follows the badge's measured position, such as while it's dragged.
     const badgeEl = profile.badge?.();
     const corner = cornerOf(badgeEl);
+    if (corner) dragDirection = lastBadgeY = undefined;
+    else if (badgeEl) {
+      const y = badgeEl.getBoundingClientRect().top;
+      if (lastBadgeY !== undefined && Math.abs(y - lastBadgeY) > 1) dragDirection = y > lastBadgeY ? "down" : "up";
+      lastBadgeY = y;
+    }
     const key = corner
       ? `${corner.key}|${menuOpen()}|${button.className}`
-      : `${r(badgeEl)}|${r(profile.menu?.())}|${window.innerWidth}x${window.innerHeight}`;
+      : `${r(badgeEl)}|${r(profile.menu?.())}|${window.innerWidth}x${window.innerHeight}|${dragDirection}`;
     if (key !== placedFor) {
       placedFor = key;
       place();
