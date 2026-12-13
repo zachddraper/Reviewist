@@ -122,8 +122,8 @@ function boot(): void {
   });
 
   // The button matches the framework's badge in size and stacks above it, or below it when the
-  // badge is at the top. While the badge's menu is open it only steps sideways, out of the
-  // menu's way, keeping the same gap. Without a badge it uses its own corner.
+  // badge is at the top. While the badge's menu is open it pivots around the badge to sit level
+  // with it, beside it, keeping the same gap to the badge. Without a badge it uses its own corner.
   const place = () => {
     const s = button.style;
     const badge = profile.badge?.()?.getBoundingClientRect();
@@ -132,11 +132,14 @@ function boot(): void {
       const size = Math.round(Math.max(28, Math.min(56, badge.height)));
       const atBottom = badge.top + badge.height / 2 > window.innerHeight / 2;
       const leftSide = badge.left + badge.width / 2 < window.innerWidth / 2;
-      const top = atBottom ? badge.top - gap - size : badge.bottom + gap;
+      let top = atBottom ? badge.top - gap - size : badge.bottom + gap;
       let left = badge.left + badge.width / 2 - size / 2;
       const menu = profile.menu?.()?.getBoundingClientRect();
       if (menu && menu.width > 0 && menu.height > 0 && top < menu.bottom && top + size > menu.top) {
-        left = leftSide ? menu.right + gap : menu.left - gap - size;
+        // Pivot around the badge: level with it, on the side away from the screen's edge,
+        // keeping the same gap to the badge.
+        top = badge.top + badge.height / 2 - size / 2;
+        left = leftSide ? badge.right + gap : badge.left - gap - size;
       }
       s.bottom = s.right = "";
       s.width = s.height = `${size}px`;

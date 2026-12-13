@@ -72,8 +72,8 @@ the missing captures. The user submits it, and only then needs a GitHub account.
 - Right-click opens Reviewist's menu (Feedback, Copy, Open link in new tab). Shift +
   right-click opens the browser's own menu.
 - The button is the Next.js badge's size and stacks above it, or below it when the badge is at
-  the top, and follows it without covering it. While the badge's menu is open, the button steps
-  sideways out of the menu's way, keeping the same gap. If the badge can't be found, the button
+  the top, and follows it without covering it. While the badge's menu is open, the button pivots
+  around the badge to sit level with it, beside it, keeping the same gap to the badge. If the badge can't be found, the button
   uses its own corner.
 - If the page removes the button, it puts itself back. If the dev server stops while a page is
   open, the overlay says so.

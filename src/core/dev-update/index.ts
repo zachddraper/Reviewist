@@ -89,8 +89,10 @@ function samePath(a: string, b: string): boolean {
 
 /**
  * A fingerprint of everything `reviewist dev` loaded when it started: the built server code
- * (not the overlay bundle, which reloads by itself), database migrations and dependencies.
+ * (not the overlay or inbox page bundles, which reload by themselves), database migrations and dependencies.
  */
+const browserBundles = new Set(["modules/overlay/overlay.client.js", "modules/inbox/inbox.page.js"]);
+
 export function serverStamp(root: string): string {
   const hash = crypto.createHash("sha256");
   const add = (dir: string, keep: (rel: string) => boolean) => {
@@ -106,7 +108,8 @@ export function serverStamp(root: string): string {
       hash.update(`${dir}/${rel}\0`).update(fs.readFileSync(full)).update("\0");
     }
   };
-  add("dist", (f) => f.endsWith(".js") && f !== "modules/overlay/overlay.client.js");
+  // Browser bundles are read again on the next load, so they never need a restart.
+  add("dist", (f) => f.endsWith(".js") && !browserBundles.has(f));
   add("db/migrations", () => true);
   const lock = path.join(root, "package-lock.json");
   if (fs.existsSync(lock)) hash.update(fs.readFileSync(lock));

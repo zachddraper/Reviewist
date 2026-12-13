@@ -152,11 +152,13 @@ test("stops when the folder isn't on a branch, or isn't a checkout", async () =>
   assert.match(u.status().message ?? "", /git checkout/);
 });
 
-test("the server stamp ignores the overlay bundle", () => {
+test("the server stamp ignores the overlay and inbox page bundles", () => {
   const t = setup();
   const before = serverStamp(t.root);
   fs.mkdirSync(path.join(t.root, "dist", "modules", "overlay"), { recursive: true });
+  fs.mkdirSync(path.join(t.root, "dist", "modules", "inbox"), { recursive: true });
   fs.writeFileSync(path.join(t.root, "dist", "modules", "overlay", "overlay.client.js"), "new();");
+  fs.writeFileSync(path.join(t.root, "dist", "modules", "inbox", "inbox.page.js"), "page();");
   assert.equal(serverStamp(t.root), before);
   fs.writeFileSync(path.join(t.root, "dist", "modules", "overlay", "index.js"), "server();");
   assert.notEqual(serverStamp(t.root), before);
