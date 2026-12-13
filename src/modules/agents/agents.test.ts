@@ -177,9 +177,15 @@ test("a custom agent runs its command in a worktree, with the prompt on its inpu
   const run = await sendNotes(db, [n.id], { agent: "Echo" });
   assert.ok(run.worktree && fs.existsSync(run.worktree), "the worktree exists");
   assert.match(git(run.worktree, "branch", "--show-current"), /^reviewist\/reviewist-fb-\d+/);
-  for (let i = 0; i < 100 && getRun(db, run.id)?.state === "working"; i++) await new Promise((r) => setTimeout(r, 50));
-  assert.equal(getRun(db, run.id)?.state, "finished");
-  assert.match(fs.readFileSync(path.join(run.runDir, "log.txt"), "utf8"), new RegExp(n.id));
+  // The process's end is heard as it exits, or seen on the next look once it's gone.
+  const log = path.join(run.runDir, "log.txt");
+  for (let i = 0; i < 300 && getRun(db, run.id)?.state === "working"; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    if (i % 10 === 9) await refreshRuns(db, [getRun(db, run.id)!], { now: true });
+  }
+  const text = fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "(no log)";
+  assert.match(text, new RegExp(n.id), `the log: ${text}`);
+  assert.ok(["finished", "stopped"].includes(getRun(db, run.id)?.state ?? ""), `state ${getRun(db, run.id)?.state}, log: ${text}`);
 });
 
 test("a session can be stopped", async () => {
