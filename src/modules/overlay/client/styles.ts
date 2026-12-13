@@ -29,7 +29,8 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .button.pill .glyph { width: auto; height: calc(100% - 4px); }
 .button .label { display: flex; align-items: center; height: calc(100% - 4px); padding: 0 8px; margin-right: 2px; white-space: nowrap;
   font: 500 13px/1 __nextjs-Geist, Geist, -apple-system, "Source Sans Pro", system-ui, sans-serif; color: #fff;
-  font-variant-numeric: tabular-nums; }
+  font-variant-numeric: tabular-nums; gap: 4px; }
+.button .label .num { min-width: 3ch; text-align: right; }
 .button.active { background: rgba(217,119,6,.95); }
 .button:focus-visible { outline: 2px solid #8ab4ff; outline-offset: 3px; }
 .dot { position: absolute; top: 2px; right: 0; width: 8px; height: 8px; border-radius: 50%; background: #fff;

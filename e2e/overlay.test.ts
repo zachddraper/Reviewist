@@ -352,7 +352,7 @@ test("the badge: R at rest, a pill counting this session's notes, a check while 
     await page.goto(url);
     const o = overlay(page);
     const button = o.locator("button.button");
-    const shown = async () => Number(/(\d+) notes?/.exec((await o.locator("button.button .label").textContent({ timeout: 100 }).catch(() => "")) ?? "")?.[1] ?? 0);
+    const shown = async () => Number(/Notes:\s*(\d+)/.exec((await o.locator("button.button .label").textContent({ timeout: 100 }).catch(() => "")) ?? "")?.[1] ?? 0);
     await o.locator('button.button .glyph[data-glyph="R"]').waitFor();
     const before = await shown();
 

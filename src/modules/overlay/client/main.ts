@@ -122,8 +122,14 @@ function boot(): void {
     glyph.dataset.glyph = on ? "check" : "R";
     button.replaceChildren(glyph);
     if (n) {
+      // "Notes:" on the left, the count on the right in a slot as wide as three digits, so
+      // the pill keeps its width as the count grows.
       const label = el("span", "label");
-      label.textContent = `${n} note${n === 1 ? "" : "s"}`;
+      const word = el("span");
+      word.textContent = "Notes:";
+      const num = el("span", "num");
+      num.textContent = String(n);
+      label.append(word, num);
       button.append(label);
     }
     const pill = n > 0;
