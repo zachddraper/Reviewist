@@ -31,6 +31,8 @@ type Handoff = {
   target?: Target;
   text?: string;
   tags?: string[];
+  /** Set when the overlay reloaded itself for a dev update, so the new one says so. */
+  updated?: boolean;
 };
 
 const overlayPath = "/__reviewist/overlay.js";
@@ -120,8 +122,14 @@ function boot(): void {
   let badge: BadgeState = { session: 0, changed: false };
   /** Whether the notes list is open; set once the notes UI exists. */
   let notesOpen = () => false;
+  /**
+   * A status the pill shows at rest, out from the badge like Next.js's own: "Reviewist updated"
+   * for a moment after a dev update, or that `reviewist dev` needs a restart.
+   */
+  let pillStatus: { text: string; tone: "done" | "warn"; until?: number } | undefined;
+  const showingNotes = () => state !== "idle" || notesOpen();
   /** The Notes pill comes out while marking, and stays while the notes list is open. */
-  const pillWanted = () => state !== "idle" || notesOpen();
+  const pillWanted = () => showingNotes() || !!pillStatus;
   const renderButton = () => {
     const on = state !== "idle";
     const n = badge.session;
@@ -141,8 +149,16 @@ function boot(): void {
     const about = [n ? `${n} note${n === 1 ? "" : "s"} this session` : "", badge.changed ? "a note changed" : ""].filter(Boolean).join(", ");
     button.setAttribute("aria-label", `Reviewist: ${on ? "stop marking" : "mark a problem"}${about ? ` (${about})` : ""}`);
     // Just "Notes", so the pill is one size; the count is on the badge.
-    pill.textContent = "Notes";
-    pill.setAttribute("aria-label", "Open notes");
+    const status = showingNotes() ? undefined : pillStatus;
+    pill.classList.toggle("status", !!status);
+    if (status) {
+      const dot = el("span", `tone ${status.tone}`);
+      pill.replaceChildren(dot, status.text);
+      pill.setAttribute("aria-label", status.text);
+    } else {
+      pill.textContent = "Notes";
+      pill.setAttribute("aria-label", "Open notes");
+    }
     const show = pillWanted();
     if (pill.hidden === show) {
       pill.hidden = !show;
@@ -473,45 +489,73 @@ function boot(): void {
       return "";
     }
   };
-  const showNotice = (text: string | undefined, kind: "reload" | "info" = "info") => {
-    if (!text || (kind === "info" && dismissed() === text)) return void (notice?.remove(), (notice = undefined));
+  const showNotice = (text: string | undefined) => {
+    if (!text || dismissed() === text) return void (notice?.remove(), (notice = undefined));
     if (notice?.dataset.text === text) return;
     notice?.remove();
-    notice = el("div", `notice ${kind}`);
+    notice = el("div", "notice info");
     notice.setAttribute("role", "status");
     notice.dataset.text = text;
-    if (kind === "reload") {
-      const b = el("button", "reload");
-      b.type = "button";
-      b.textContent = text;
-      b.addEventListener("click", () => reloadOverlay());
-      notice.append(b);
-    } else {
-      const words = el("span");
-      words.textContent = text;
-      const close = el("button", "close");
-      close.type = "button";
-      close.setAttribute("aria-label", "Close");
-      close.innerHTML = closeIcon;
-      close.addEventListener("click", () => {
-        try {
-          sessionStorage.setItem(dismissedKey, text);
-        } catch {
-          // No storage: it comes back on the next page.
-        }
-        showNotice(undefined);
-      });
-      notice.append(words, close);
-    }
+    const words = el("span");
+    words.textContent = text;
+    const close = el("button", "close");
+    close.type = "button";
+    close.setAttribute("aria-label", "Close");
+    close.innerHTML = closeIcon;
+    close.addEventListener("click", () => {
+      try {
+        sessionStorage.setItem(dismissedKey, text);
+      } catch {
+        // No storage: it comes back on the next page.
+      }
+      showNotice(undefined);
+    });
+    notice.append(words, close);
     stack.append(notice);
     placeBanner();
   };
-  const showUpdate = (u: UpdateNotice | undefined) => {
-    if (!config.devUpdate || !u) return showNotice(undefined);
-    if (u.restart) return showNotice("Reviewist was updated. Restart reviewist dev to use it.");
-    if (u.bundle && config.bundle && u.bundle !== config.bundle) return showNotice("Update available, reload?", "reload");
-    showNotice(u.state === "stopped" ? `Reviewist couldn't update: ${u.message ?? "unknown reason"}` : undefined);
+  const restartText = "Restart reviewist dev";
+  /** Shows a status in the pill; `seconds` makes it go by itself. */
+  const setPillStatus = (next: typeof pillStatus) => {
+    if (next?.text === pillStatus?.text && next?.tone === pillStatus?.tone) return;
+    pillStatus = next;
+    renderButton();
+    if (next?.until) setTimeout(() => {
+      if (pillStatus === next) setPillStatus(undefined);
+    }, next.until - Date.now());
   };
+  /**
+   * Dev auto-update (decision 0009): a newer overlay is swapped in by itself, once nothing is
+   * being written or read, and then says so from the badge. Server changes need a restart.
+   */
+  const showUpdate = (u: UpdateNotice | undefined) => {
+    if (!config.devUpdate || !u) {
+      if (pillStatus?.tone === "warn") setPillStatus(undefined);
+      return showNotice(undefined);
+    }
+    showNotice(u.state === "stopped" ? `Reviewist couldn't update: ${u.message ?? "unknown reason"}` : undefined);
+    if (u.restart) {
+      if (dismissed() !== restartText) setPillStatus({ text: restartText, tone: "warn" });
+      return;
+    }
+    if (pillStatus?.tone === "warn") setPillStatus(undefined);
+    const busy = state === "composing" || notesOpen() || pressing;
+    if (!u.bundle || !config.bundle || u.bundle === config.bundle || busy) return;
+    // Once per new bundle: if the overlay served is still not that one, don't reload in a loop.
+    const triedKey = "reviewist.reloadedFor";
+    try {
+      if (sessionStorage.getItem(triedKey) === u.bundle) return;
+      sessionStorage.setItem(triedKey, u.bundle);
+    } catch {
+      return;
+    }
+    reloadOverlay(true);
+  };
+  /** Presses in progress, so a reload never cuts a drag or a long press short. */
+  let pressing = false;
+  document.addEventListener("pointerdown", () => (pressing = true), { capture: true, signal });
+  for (const end of ["pointerup", "pointercancel"] as const) document.addEventListener(end, () => (pressing = false), { capture: true, signal });
+  window.addEventListener("blur", () => (pressing = false), { signal });
 
   const checkStatus = async () => {
     if (document.visibilityState !== "visible") return;
@@ -529,13 +573,14 @@ function boot(): void {
 
   // ---- Reloading Reviewist only ---------------------------------------------------------------
   /** Removes this overlay and loads the newest one, handing over any note not yet saved. */
-  function reloadOverlay() {
+  function reloadOverlay(updated = false) {
     const handoff: Handoff = {
       format: 1,
       state,
       target,
       text: sheet?.text.value,
       tags: sheet?.chosen(),
+      ...(updated ? { updated: true } : {}),
     };
     life.abort();
     for (const t of timers) clearInterval(t);
@@ -641,7 +686,24 @@ function boot(): void {
   };
   pill.addEventListener("click", (e) => {
     e.stopPropagation();
-    openNotes();
+    if (!pill.classList.contains("status")) {
+      // Notes again while the list is open closes it.
+      if (notesOpen()) {
+        notes.close();
+        return renderButton();
+      }
+      return openNotes();
+    }
+    // A restart reminder hides for this tab when pressed; "updated" goes by itself.
+    if (pillStatus?.tone === "warn") {
+      try {
+        sessionStorage.setItem(dismissedKey, pillStatus.text);
+      } catch {
+        // No storage: it comes back on the next page.
+      }
+    }
+    pillStatus = undefined;
+    renderButton();
   });
 
   // ---- Picking --------------------------------------------------------------------------------
@@ -912,9 +974,90 @@ function boot(): void {
     save.textContent = "Save";
     save.disabled = true;
     actions.append(error, cancel, save);
-    form.append(head, text, tagBox, actions);
+    const keys = el("div", "keys");
+    keys.textContent = coarse ? "Enter saves · /tag" : "Enter saves · Shift+Enter new line · /tag";
+    const suggest = el("div", "suggest");
+    suggest.setAttribute("role", "listbox");
+    suggest.hidden = true;
+    form.append(head, text, tagBox, keys, actions, suggest);
 
-    text.addEventListener("input", () => (save.disabled = text.value.trim() === ""));
+    // "/tag" in the text sets that tag: suggestions while typing it, and any left are taken on save.
+    const pressTag = (name: string) => tagButtons.find((b) => b.textContent?.toLowerCase() === name.toLowerCase())?.setAttribute("aria-pressed", "true");
+    const slashAt = () => /(^|\s)\/(\w*)$/.exec(text.value.slice(0, text.selectionStart));
+    let options: string[] = [];
+    let pick = 0;
+    const showSuggest = () => {
+      const m = slashAt();
+      options = m ? tags.filter((t) => t.toLowerCase().startsWith((m[2] ?? "").toLowerCase())) : [];
+      suggest.hidden = options.length === 0;
+      if (suggest.hidden) return;
+      pick = Math.min(pick, options.length - 1);
+      suggest.replaceChildren(...options.map((name, i) => {
+        const b = el("button");
+        b.type = "button";
+        b.setAttribute("role", "option");
+        b.setAttribute("aria-selected", String(i === pick));
+        const word = el("span");
+        word.textContent = name;
+        const slash = el("span", "slash");
+        slash.textContent = `/${name.toLowerCase()}`;
+        b.append(word, slash);
+        b.addEventListener("pointerdown", (e) => e.preventDefault());
+        b.addEventListener("click", () => choose(name));
+        return b;
+      }));
+      suggest.style.top = `${text.offsetTop + text.offsetHeight + 4}px`;
+    };
+    const choose = (name: string) => {
+      const m = slashAt();
+      if (m) {
+        const start = (text.selectionStart ?? 0) - m[0].length + (m[1] ?? "").length;
+        text.value = (text.value.slice(0, start) + text.value.slice(text.selectionStart ?? 0)).replace(/ {2,}/g, " ");
+        text.setSelectionRange(start, start);
+      }
+      pressTag(name);
+      options = [];
+      suggest.hidden = true;
+      text.dispatchEvent(new Event("input"));
+      text.focus();
+    };
+    /** Takes any "/tag" left in the text as that tag and removes it from the text. */
+    const takeSlashTags = () => {
+      const names = new Map(tags.map((t) => [t.toLowerCase(), t]));
+      text.value = text.value
+        .replace(/(^|\s)\/(\w+)(?=\s|$)/g, (all, space: string, word: string) => (names.has(word.toLowerCase()) ? (pressTag(word), space) : all))
+        .replace(/[ \t]{2,}/g, " ")
+        .trim();
+    };
+    text.addEventListener("input", () => {
+      save.disabled = text.value.trim() === "";
+      showSuggest();
+    });
+    text.addEventListener("keydown", (e) => {
+      if (!suggest.hidden && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+        e.preventDefault();
+        pick = (pick + (e.key === "ArrowDown" ? 1 : options.length - 1)) % options.length;
+        return showSuggest();
+      }
+      if (!suggest.hidden && (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey))) {
+        e.preventDefault();
+        return choose(options[pick] as string);
+      }
+      if (!suggest.hidden && e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        suggest.hidden = true;
+        return;
+      }
+      // Enter saves and closes note-taking; Shift+Enter is a new line.
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        takeSlashTags();
+        save.disabled = text.value.trim() === "";
+        if (!save.disabled) form.requestSubmit();
+      }
+    });
+    text.addEventListener("blur", () => setTimeout(() => (suggest.hidden = true), 150));
     cancel.addEventListener("click", stopAll);
     form.addEventListener("submit", (e) => {
       e.preventDefault();
@@ -939,6 +1082,7 @@ function boot(): void {
       save.disabled = true;
       save.textContent = "Saving…";
       error.textContent = "";
+      takeSlashTags();
       const chosen = tagButtons.filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.textContent ?? "");
       const page: PageCapture = {
         page: (location.pathname + location.search + location.hash).slice(0, 2048),
@@ -1127,6 +1271,20 @@ function boot(): void {
   window.addEventListener("blur", closeMenu, { signal });
   document.addEventListener("scroll", closeMenu, { capture: true, passive: true, signal });
 
+  // Space with the notes list open takes a new note, unless something is being typed in.
+  const typing = (e: Event) => {
+    const t = e.composedPath()[0];
+    return t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+  };
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== " " || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !notes.isOpen() || typing(e)) return;
+    if (notes.openNoteId()) return;
+    e.preventDefault();
+    e.stopPropagation();
+    notes.close();
+    startMarking();
+  }, { capture: true, signal });
+
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     if (menu) return void closeMenu();
@@ -1186,6 +1344,7 @@ function boot(): void {
     const h = window.__reviewistHandoff;
     delete window.__reviewistHandoff;
     if (h?.format !== 1) return;
+    if (h.updated) setPillStatus({ text: "Reviewist updated", tone: "done", until: Date.now() + 3000 });
     if (h.state === "marking") return startMarking();
     if (h.state !== "composing" || !h.target) return;
     setTarget(h.target);

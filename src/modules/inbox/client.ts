@@ -18,6 +18,8 @@ export type NotesUi = {
   open(anchor: Anchor): void;
   close(): void;
   isOpen(): boolean;
+  /** The note open in the list, if one is. */
+  openNoteId(): string | undefined;
   /** Shows a note's mark if Show me opened this page. Call once the overlay has started. */
   showPending(): void;
   /** What the button shows: the session's open notes and whether one changed. Undefined when it can't be read. */
@@ -95,6 +97,7 @@ export function notesUi(root: ShadowRoot, options: { app: string; appName: strin
     open: (from) => open(from),
     close,
     isOpen: () => panel !== undefined,
+    openNoteId: () => panel?.noteId(),
     badge: () => badge(),
     showPending() {
       let id: string | null = null;

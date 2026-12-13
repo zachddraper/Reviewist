@@ -16,7 +16,13 @@ export type PanelOptions = {
 };
 
 /** `stop` ends its loading; whoever placed the element removes it. */
-export type Panel = { element: HTMLElement; openNote(id: string): void; stop(): void };
+export type Panel = {
+  element: HTMLElement;
+  openNote(id: string): void;
+  /** The note shown, or undefined while the list is. */
+  noteId(): string | undefined;
+  stop(): void;
+};
 
 const when = (iso: string) => {
   const d = new Date(iso);
@@ -32,6 +38,7 @@ export function makePanel(options: PanelOptions): Panel {
   panel.append(head, body);
   let alive = true;
   let tab: "open" | "archived" = "open";
+  let shownId: string | undefined;
 
   const header = (title: string, back?: () => void, backLabel = "‹ Notes") => {
     head.replaceChildren();
@@ -62,6 +69,7 @@ export function makePanel(options: PanelOptions): Panel {
   };
 
   async function showList() {
+    shownId = undefined;
     header(`Notes · ${options.appName}`);
     body.replaceChildren(el("div", "loading", "Loading…"));
     let open: NoteSummary[];
@@ -88,6 +96,7 @@ export function makePanel(options: PanelOptions): Panel {
   }
 
   async function showNote(id: string) {
+    shownId = id;
     header(id, () => void showList(), tab === "archived" ? "‹ Archived" : "‹ Notes");
     body.replaceChildren(el("div", "loading", "Loading…"));
     let n: NoteView;
@@ -194,6 +203,7 @@ export function makePanel(options: PanelOptions): Panel {
   return {
     element: panel,
     openNote: (id) => void showNote(id),
+    noteId: () => shownId,
     stop() {
       alive = false;
     },

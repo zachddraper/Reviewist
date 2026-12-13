@@ -239,7 +239,7 @@ test("a rebuilt overlay shows after a refresh while the dev server keeps running
   }
 });
 
-test("dev auto-update: 'Update available, reload?' reloads Reviewist only and keeps the note being written", async () => {
+test("dev auto-update: Reviewist reloads itself once no note is being written, keeps marking, and says so", async () => {
   const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -252,7 +252,7 @@ test("dev auto-update: 'Update available, reload?' reloads Reviewist only and ke
     if (loads > 1) js = js.replace(/"bundle":"\w+"/, '"bundle":"newer"') + "\nwindow.__rvReloads = (window.__rvReloads ?? 0) + 1;";
     await r.fulfill({ response: res, body: js });
   });
-  let update: Record<string, unknown> = { state: "idle", restart: false, bundle: "unknown" };
+  let update: Record<string, unknown> = { state: "idle", restart: false };
   await page.route("**/__reviewist/status", (r) => r.fulfill({ json: { devServer: "up", update } }));
   const poke = () => page.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
   const noticeText = async (expected: RegExp) =>
@@ -266,36 +266,48 @@ test("dev auto-update: 'Update available, reload?' reloads Reviewist only and ke
     await page.goto(url);
     await page.evaluate("window.__rvSamePage = true");
     const o = overlay(page);
+    const reloads = () => page.evaluate("window.__rvReloads ?? 0");
+    const pillText = () => o.locator(".notes-pill:not([hidden])").textContent({ timeout: 1000 }).catch(() => "");
 
-    // A note is being written when the update arrives.
+    // A note is being written when the update arrives: Reviewist waits.
     await o.locator("button.button").click();
     const h1 = await page.locator("#title").boundingBox();
     assert.ok(h1);
     await page.mouse.click(h1.x + 5, h1.y + 5);
     await o.locator("textarea").fill("Not saved yet");
-    await o.locator(".tags button", { hasText: "Idea" }).click();
-
     update = { state: "idle", restart: false, bundle: "newer" };
     await poke();
-    await noticeText(/^Update available, reload\?$/);
-    await o.locator(".notice .reload").click();
+    await page.waitForTimeout(800);
+    assert.equal(await reloads(), 0, "no reload while a note is being written");
+    assert.equal(await o.locator("textarea").inputValue(), "Not saved yet");
+    await save(page, "Not saved yet", "Idea");
 
-    await waitFor(async () => assert.equal(await page.evaluate("window.__rvReloads"), 1), 5000);
+    // Marking, with nothing being written: it swaps itself in, still marking, and says so.
+    await page.waitForTimeout(400);
+    await o.locator("button.button").click();
+    await poke();
+    await waitFor(async () => assert.equal(await reloads(), 1), 5000);
     assert.equal(await page.evaluate("window.__rvSamePage"), true, "the app's page wasn't reloaded");
     assert.equal(await page.locator("reviewist-overlay").count(), 1);
-    assert.equal(await o.locator("textarea").inputValue(), "Not saved yet");
-    assert.equal(await o.locator(".tags button", { hasText: "Idea" }).getAttribute("aria-pressed"), "true");
-    assert.equal(await o.locator(".mark").count(), 1);
+    assert.equal(await page.evaluate("window.__reviewist?.state()"), "marking");
+    assert.equal(await o.locator(".notice").count(), 0);
+    await page.keyboard.press("Escape");
+    await waitFor(async () => assert.equal(await page.evaluate("window.__reviewist?.state()"), "idle"), 3000);
+    await waitFor(async () => assert.match((await pillText()) ?? "", /Reviewist updated/), 3000);
+    await waitFor(async () => assert.equal(await o.locator(".notes-pill:not([hidden])").count(), 0), 5000);
     await poke();
-    await noNotice(); // the new overlay is the one served
-    const id = await save(page, "Not saved yet");
-    assert.match(readNote(id), /^tags: \[Idea\]$/m);
+    await page.waitForTimeout(500);
+    assert.equal(await reloads(), 1, "the new overlay is the one served");
 
-    // Server-side changes need a restart; a stopped update says why and can be closed.
+    // Server-side changes need a restart: the pill says so until pressed.
     update = { state: "idle", restart: true, bundle: "other" };
     await poke();
-    await noticeText(/Restart reviewist dev/);
-    assert.equal(await o.locator(".notice .reload").count(), 0);
+    await waitFor(async () => assert.match((await pillText()) ?? "", /Restart reviewist dev/), 3000);
+    await o.locator(".notes-pill").click();
+    await poke();
+    await page.waitForTimeout(500);
+    assert.equal(await o.locator(".notes-pill:not([hidden])").count(), 0);
+    // A stopped update says why and can be closed.
     update = { state: "stopped", message: "The Reviewist folder has uncommitted changes.", restart: false, bundle: "newer" };
     await poke();
     await noticeText(/couldn't update: The Reviewist folder has uncommitted/);
@@ -352,6 +364,57 @@ test("the button stays by the screen's edge when the Next.js badge widens into a
     await page.setViewportSize({ width: 1200, height: 700 });
     const b = await overlay(page).locator("button.button").boundingBox();
     assert.ok(b && Math.abs(b.y + b.height - (700 - 20 - 36 - 9)) < 1, "moved with the badge at once");
+  } finally {
+    await page.close();
+  }
+});
+
+test("note shortcuts: /tag sets a tag, Enter saves, Notes toggles the list, Space takes a note", async () => {
+  const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  try {
+    await page.goto(url);
+    const o = overlay(page);
+    await o.locator("button.button").click();
+    const go = await page.locator("#go").boundingBox();
+    assert.ok(go);
+    await page.mouse.click(go.x + 5, go.y + 5);
+    const text = o.locator("textarea");
+    await text.pressSequentially("Wrong label /bu");
+    await o.locator(".suggest button", { hasText: "Bug" }).waitFor();
+    await text.press("Enter");
+    assert.equal(await o.locator(".tags button", { hasText: "Bug" }).getAttribute("aria-pressed"), "true");
+    assert.equal(await text.inputValue(), "Wrong label ");
+    await text.press("Shift+Enter");
+    await text.pressSequentially("second line /idea");
+    await text.press("Escape");
+    await text.press("Enter");
+    const toast = await o.locator(".toast").textContent();
+    const id = /Saved as (PA-\d{6})/.exec(toast ?? "")?.[1];
+    assert.ok(id, `toast: ${toast}`);
+    const file = readNote(id);
+    assert.match(file, /^tags: \[Bug, Idea\]$/m);
+    assert.match(file, /Wrong label\s*\nsecond line\s*$/m);
+    assert.doesNotMatch(file, /\/idea/);
+
+    // The Notes pill opens the list, and closes it when pressed again.
+    await page.waitForTimeout(400);
+    await o.locator("button.button").click();
+    await o.locator(".notes-pill").click();
+    await o.locator(".panel .tabs").waitFor();
+    await o.locator(".notes-pill").click();
+    await waitFor(async () => assert.equal(await o.locator(".panel:not([data-closing])").count(), 0), 3000);
+
+    // Space with the list open takes a new note.
+    await page.waitForTimeout(400);
+    await o.locator("button.button").dblclick();
+    await o.locator(".panel .tabs").waitFor();
+    await page.keyboard.press(" ");
+    await waitFor(async () => assert.equal(await page.evaluate("window.__reviewist?.state()"), "marking"), 3000);
+    assert.equal(await o.locator(".panel:not([data-closing])").count(), 0);
+    await page.keyboard.press("Escape");
+    assert.deepEqual(errors, []);
   } finally {
     await page.close();
   }

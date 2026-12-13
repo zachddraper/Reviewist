@@ -212,11 +212,12 @@ Each step gets its own thread, branch and pull request.
    owner's PC; off by default, and a setting turns it on. Each page load starts a quick check in
    the background, so the page doesn't wait, and only one check runs at a time. It fetches the
    branch the Reviewist folder is on. When there are new commits, it pulls them, runs
-   `npm install` if the lockfile changed, then `npm run build`. Then the overlay shows
-   "Update available, reload?". Clicking it reloads Reviewist only: the overlay removes itself and
-   loads the new bundle, keeping any note not yet saved, while the app's page stays as it is.
-   This covers overlay changes. If server-side files changed, that isn't enough: the popup says
-   `reviewist dev` needs a restart instead. Nothing runs while the app isn't being used. To follow another branch,
+   `npm install` if the lockfile changed, then `npm run build`. Then the overlay reloads Reviewist
+   only, by itself, unless a note is being written or the notes list is open: it removes itself
+   and loads the new bundle, keeping the mark and any note not yet saved, while the app's page
+   stays as it is, and a "Reviewist updated" pill shows for a few seconds (decision 0009).
+   This covers overlay changes. If server-side files changed, that isn't enough: a
+   "Restart reviewist dev" pill says so instead. Nothing runs while the app isn't being used. To follow another branch,
    `npm run follow -- <branch>` switches the folder to it and builds; each step's pull request
    names its branch. It only moves forward: if the folder has uncommitted changes, or the branch
    was rewritten, it stops and says so, and never discards anything. Done when a commit pushed to

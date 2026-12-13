@@ -41,15 +41,32 @@ export type DevUpdater = {
 /** How long a lock left by a check that never finished is respected. */
 const staleLock = 15 * 60 * 1000;
 
+/** How long `npm install` or `npm run build` may take before the update gives up on it. */
+const commandLimit = 10 * 60 * 1000;
+
 const shellRunner: Runner = (command, cwd) =>
   new Promise((resolve) => {
     const child = spawn(command, { cwd, shell: true, stdio: ["ignore", "pipe", "pipe"]});
     let output = "";
+    let done = false;
+    const finish = (ok: boolean, extra = "") => {
+      if (done) return;
+      done = true;
+      clearTimeout(limit);
+      resolve({ ok, output: output + extra });
+    };
     const keep = (c: Buffer) => (output = (output + c.toString("utf8")).slice(-8000));
     child.stdout.on("data", keep);
     child.stderr.on("data", keep);
-    child.on("error", (err) => resolve({ ok: false, output: err.message }));
-    child.on("close", (code) => resolve({ ok: code === 0, output }));
+    child.on("error", (err) => finish(false, err.message));
+    // On exit, not only on close: a process the command started can keep its output open after
+    // it's done (seen on Windows), which would leave the update waiting for ever.
+    child.on("exit", (code) => setTimeout(() => finish(code === 0), 200));
+    child.on("close", (code) => finish(code === 0));
+    const limit = setTimeout(() => {
+      child.kill();
+      finish(false, `\n${command} took more than ${commandLimit / 60_000} minutes and was stopped.`);
+    }, commandLimit);
   });
 
 function git(cwd: string, args: string[]): Promise<{ ok: boolean; out: string; err: string }> {
@@ -203,7 +220,12 @@ export function devUpdater(options: DevUpdaterOptions): DevUpdater {
         await installAndBuild(root, from, to, run, log);
         log("Reviewist is up to date.");
       });
-      if (!ran) return;
+      if (!ran) {
+        // Another check holds the lock; say so once, so a stuck update isn't silent.
+        if (lastLogged !== "locked") log("Another Reviewist update is running, so this one waited.");
+        lastLogged = "locked";
+        return;
+      }
     }
     state = "idle";
     message = undefined;

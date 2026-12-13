@@ -82,8 +82,8 @@ script, and the inbox page (React) into another.
 Trying Reviewist inside a linked app while working on it: turn on dev auto-update once with
 `reviewist settings set dev.autoUpdate true` and restart `npm run dev`. Each page load then
 checks the Reviewist folder's branch in the background, pulls and builds new commits, and the
-overlay offers "Update available, reload?". Changes to the server-side parts ask for a restart
-instead. `npm run follow -- <branch>` switches the folder to another branch. It only moves
+overlay reloads itself, then shows a "Reviewist updated" pill for a few seconds. Changes to the
+server-side parts show a "Restart reviewist dev" pill instead. `npm run follow -- <branch>` switches the folder to another branch. It only moves
 forward: uncommitted changes or a rewritten branch stop it, and nothing is discarded.
 
 ## Contributing

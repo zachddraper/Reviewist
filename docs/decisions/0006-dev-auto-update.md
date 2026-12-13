@@ -1,5 +1,5 @@
 # 0006: Keep the owner's Reviewist folder up to date by itself
-- **Status:** accepted
+- **Status:** accepted; how the owner hears and the reload are superseded by [0009](0009-dev-update-reloads-itself.md)
 - **Date:** 2026-12-13
 - **Decided by:** owner
 
