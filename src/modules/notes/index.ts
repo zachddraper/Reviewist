@@ -1,7 +1,7 @@
 /** Public API of the notes module: the `reviewist/` folder in each project. */
 export { formatId, parseId, resolveRef } from "./ids.ts";
 export { isStatus, isTag, matchStatus, matchTag, shownStatus, statuses, tags } from "./model.ts";
-export type { Note, NoteFields, NoteStatus, NoteTag, Reply, UnreadableNote } from "./model.ts";
+export type { Mark, Note, NoteFields, NoteStatus, NoteTag, Reply, UnreadableNote } from "./model.ts";
 export {
   addReply,
   archiveCount,

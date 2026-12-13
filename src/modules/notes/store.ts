@@ -90,9 +90,20 @@ function lastNumber(dir: string, abbreviation: string): number {
   return Math.max(Number.isFinite(remembered) ? remembered : 0, 0, ...seen);
 }
 
-/** Saves a new note as New and returns it. */
-export function createNote(projectDir: string, abbreviation: string, fields: NoteFields): Note {
+/**
+ * Saves a new note as New and returns it. `files`, such as a screenshot, are written into the
+ * note's folder before its NOTE.md.
+ */
+export function createNote(
+  projectDir: string,
+  abbreviation: string,
+  fields: NoteFields,
+  files: Readonly<Record<string, Uint8Array>> = {},
+): Note {
   if (fields.title.trim() === "") throw new NoteError("A note needs a short description.");
+  for (const name of Object.keys(files)) {
+    if (!/^[\w-]+(\.[\w-]+)*$/.test(name) || name === noteFile) throw new NoteError(`"${name}" can't be a file in a note.`);
+  }
   const dir = notesFolder(projectDir);
   if (!fs.existsSync(dir)) throw new NoteError(`${dir} doesn't exist. Connect the project first.`);
   return withLock(dir, () => {
@@ -110,6 +121,7 @@ export function createNote(projectDir: string, abbreviation: string, fields: Not
       }
     }
     const id = formatId(abbreviation, n);
+    for (const [name, data] of Object.entries(files)) fs.writeFileSync(path.join(folder, name), data);
     writeAtomic(path.join(folder, noteFile), renderNote(id, "New", fields));
     writeAtomic(path.join(dir, counterFile), `${n}\n`);
     return readNoteAt(folder, false) as Note;

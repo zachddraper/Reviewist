@@ -3,7 +3,8 @@
 Mark a problem in any web app you're building, on phone or desktop, and hand it to an
 agent or a developer to fix. Runs on dev and review builds only. Being built: see
 [the v1 plan](docs/plans/v1/plan.md). So far it connects a project, runs its dev server behind
-Reviewist and keeps notes written by command; the button arrives in build step 3.
+Reviewist, and saves notes marked on the page or written by command. The inbox arrives in build
+step 4.
 
 ## Layout
 - `src/app/`: entry points (command line, server, inbox pages, overlay), kept thin
@@ -27,6 +28,20 @@ Then, in the project you're building:
     reviewist connect          # once: wraps the "dev" script and makes the reviewist/ folder
     npm run dev                # the app's usual address now goes through Reviewist
 
+Every page of the app now has Reviewist's button:
+
+| | Phone | Desktop |
+|---|---|---|
+| Mark one item | Button, then tap | Button, then click |
+| Box an area | Button, then hold and drag | Button, then click and drag |
+| Without the button | Long-press (not on links, images or text fields) | Right-click, then Feedback. Shift + right-click opens the browser's menu |
+
+Write the note, pick tags and Save. The note goes into the project's `reviewist/` folder with a
+screenshot, the page, the device, the app's version and commit, and, for React and Next.js, the
+component, file and line with the source around it. If the PC can't be reached, the note waits on
+the device and is sent later. Phones reach the app on the PC's own address, such as its Tailscale
+address with the app's port.
+
 Notes by command (agents use the same commands):
 
     reviewist note add --title "Total is cut off" --tag Bug --page /account --text "..."
@@ -41,7 +56,11 @@ Notes by command (agents use the same commands):
 
 ## Developing
     npm run check              # type-check, lint and tests
-    npm run test:e2e           # builds, then runs the full flows in e2e/
+    npm run test:e2e           # builds, then runs the full flows in e2e/ in Chromium
+
+The full flows need Playwright's Chromium once: `npx playwright install chromium`. The overlay's
+browser code is in `client/` folders and `client.ts` files, built into one script by
+`scripts/build-overlay.ts`.
 
 ## Contributing
 Fork the repo and open a pull request against `dev`. [MIT license](LICENSE).

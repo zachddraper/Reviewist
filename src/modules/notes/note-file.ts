@@ -7,7 +7,7 @@
  * of our headings are escaped so they can't start a section.
  */
 import { Document, isMap, isSeq, parseDocument } from "yaml";
-import { isStatus, isTag, type Note, type NoteFields, type NoteStatus, type Reply } from "./model.ts";
+import { isStatus, isTag, type Mark, type Note, type NoteFields, type NoteStatus, type Reply } from "./model.ts";
 
 export type ParsedNote = Omit<Note, "folder" | "archived">;
 
@@ -20,6 +20,9 @@ const sectionNames = {
   screenshot: "Screenshot",
   replies: "Replies",
 } as const;
+
+/** The part of the Snippet section that holds the marked item's HTML. */
+const htmlHeading = "### Marked HTML";
 
 const headingLike = /^(\s{0,3})(#{1,6}(\s|$))/;
 const escapedHeading = /^(\s{0,3})\\(#{1,6}(\s|$))/;
@@ -47,6 +50,72 @@ function fence(code: string): string {
   return "`".repeat(longest + 1);
 }
 
+function fenced(code: string, language: string | undefined): string {
+  const f = fence(code);
+  const info = language && /^[\w+-]{1,20}$/.test(language) ? language : "";
+  return `${f}${info}\n${code.replace(/\r\n?/g, "\n").replace(/\n+$/, "")}\n${f}\n`;
+}
+
+const finite = (n: number) => (Number.isFinite(n) ? Math.round(n) : 0);
+
+function markFront(mark: Mark): Record<string, unknown> {
+  const out: Record<string, unknown> = {
+    kind: mark.kind,
+    x: finite(mark.x),
+    y: finite(mark.y),
+    width: finite(mark.width),
+    height: finite(mark.height),
+    viewport: oneLine(mark.viewport),
+  };
+  if (mark.selector) out.selector = oneLine(mark.selector);
+  return out;
+}
+
+function parseMark(value: unknown): Mark | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "object" || Array.isArray(value)) throw new NoteFileError(`"mark" must be a list of fields.`);
+  const m = value as Record<string, unknown>;
+  const num = (k: string) => {
+    if (typeof m[k] !== "number") throw new NoteFileError(`"mark.${k}" must be a number.`);
+    return m[k];
+  };
+  if (m.kind !== "item" && m.kind !== "box") throw new NoteFileError(`"mark.kind" must be item or box.`);
+  return {
+    kind: m.kind,
+    x: num("x"),
+    y: num("y"),
+    width: num("width"),
+    height: num("height"),
+    viewport: String(m.viewport ?? ""),
+    ...(typeof m.selector === "string" ? { selector: m.selector } : {}),
+  };
+}
+
+/** The first fenced block in `text`: its language and its code. */
+function firstFence(text: string): { language?: string; code: string } | undefined {
+  const m = /^\s*(`{3,}|~{3,})([^\n]*)\n([\s\S]*?)\n\s*\1\s*$/.exec(text.trim());
+  if (!m) return undefined;
+  const language = (m[2] as string).trim();
+  return { language: language || undefined, code: m[3] as string };
+}
+
+/** Splits the Snippet section into the source and the marked HTML, ignoring headings in code. */
+function splitSnippet(text: string): { source: string; html?: string } {
+  const lines = text.split("\n");
+  let open: string | undefined;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] as string;
+    const f = /^\s{0,3}(`{3,}|~{3,})/.exec(line);
+    if (f) {
+      const marker = f[1] as string;
+      if (!open) open = marker;
+      else if (marker[0] === open[0] && marker.length >= open.length && line.trim() === marker) open = undefined;
+    }
+    if (!open && line.trim() === htmlHeading) return { source: lines.slice(0, i).join("\n"), html: lines.slice(i + 1).join("\n") };
+  }
+  return { source: text };
+}
+
 function replyHeading(reply: Reply): string {
   return `### ${oneLine(reply.by)} · ${reply.at}`;
 }
@@ -68,6 +137,8 @@ export function renderNote(id: string, status: NoteStatus, fields: NoteFields): 
   if (fields.page) front.page = oneLine(fields.page);
   if (fields.appVersion) front.app_version = oneLine(fields.appVersion);
   if (fields.commit) front.commit = oneLine(fields.commit);
+  if (fields.device) front.device = oneLine(fields.device);
+  if (fields.mark) front.mark = markFront(fields.mark);
 
   const doc = new Document(front);
   const tagNode = doc.get("tags", true);
@@ -75,9 +146,11 @@ export function renderNote(id: string, status: NoteStatus, fields: NoteFields): 
   const parts = [`---\n${doc.toString({ flowCollectionPadding: false }).trimEnd()}\n---\n`];
   parts.push(`## ${sectionNames.note}\n\n${escapeText(fields.text) || "(no text)"}\n`);
   if (fields.codeLocation) parts.push(`## ${sectionNames.codeLocation}\n\n${escapeText(fields.codeLocation)}\n`);
-  if (fields.snippet) {
-    const f = fence(fields.snippet);
-    parts.push(`## ${sectionNames.snippet}\n\n${f}\n${fields.snippet.replace(/\r\n?/g, "\n").replace(/\n+$/, "")}\n${f}\n`);
+  if (fields.snippet || fields.html) {
+    const blocks: string[] = [];
+    if (fields.snippet) blocks.push(fenced(fields.snippet, fields.snippetLanguage));
+    if (fields.html) blocks.push(`${htmlHeading}\n\n${fenced(fields.html, "html")}`);
+    parts.push(`## ${sectionNames.snippet}\n\n${blocks.join("\n")}`);
   }
   if (fields.screenshot) parts.push(`## ${sectionNames.screenshot}\n\n![Screenshot](${encodeURI(fields.screenshot)})\n`);
   parts.push(`## ${sectionNames.replies}\n`);
@@ -168,8 +241,10 @@ export function parseNote(raw: string, expectedId: string): ParsedNote {
   if (!Array.isArray(tagList) || !tagList.every(isTag)) throw new NoteFileError(`"tags" must be a list of Bug, Idea, Confusing or Wording.`);
 
   const s = sections(body);
-  const snippetText = s.get(sectionNames.snippet);
-  const snippet = snippetText ? /^\s*(`{3,}|~{3,})[^\n]*\n([\s\S]*?)\n\s*\1\s*$/.exec(snippetText.trim())?.[2] : undefined;
+  const snippetParts = splitSnippet(s.get(sectionNames.snippet) ?? "");
+  const snippetText = snippetParts.source.trim();
+  const source = snippetText ? firstFence(snippetText) : undefined;
+  const html = snippetParts.html?.trim() ? firstFence(snippetParts.html) : undefined;
   const shot = s.get(sectionNames.screenshot);
   const screenshot = shot ? /!\[[^\]]*\]\(([^)]+)\)/.exec(shot)?.[1] : undefined;
   const codeLocation = s.get(sectionNames.codeLocation);
@@ -182,9 +257,13 @@ export function parseNote(raw: string, expectedId: string): ParsedNote {
     page: optionalString(f, "page"),
     appVersion: optionalString(f, "app_version"),
     commit: optionalString(f, "commit"),
+    device: optionalString(f, "device"),
+    mark: parseMark(f.mark),
     text: unescapeText(s.get(sectionNames.note) ?? ""),
     codeLocation: codeLocation ? unescapeText(codeLocation) : undefined,
-    snippet: snippet ?? (snippetText?.trim() || undefined),
+    snippet: source?.code ?? (snippetText || undefined),
+    snippetLanguage: source?.language,
+    html: html?.code ?? (snippetParts.html?.trim() || undefined),
     screenshot: screenshot ? decodeURI(screenshot) : undefined,
     replies: parseReplies(s.get(sectionNames.replies) ?? ""),
   };

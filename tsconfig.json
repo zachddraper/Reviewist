@@ -14,5 +14,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "e2e"]
+  "include": ["src", "e2e", "scripts"],
+  "exclude": ["src/**/client/**", "src/**/client.ts"]
 }

@@ -29,14 +29,43 @@ export type GatewayOptions = {
   devRequestPaths?: readonly string[];
   /** The overlay's script. */
   overlayScript: () => string;
+  /**
+   * Reviewist's own requests under the reserved prefix, other than the overlay script and
+   * status. Resolves false when it doesn't know the path. Requests that change anything reach
+   * it only when they come from a page on this same address.
+   */
+  routes?: (req: http.IncomingMessage, res: http.ServerResponse, path: string) => Promise<boolean>;
 };
+
+/** Header every request that changes something must carry. A page on another site can't send it without asking first. */
+export const requestHeader = "x-reviewist";
+
+/** Largest file `fetchDev` reads, such as a source map. */
+const maxFetch = 64 * 1024 * 1024;
 
 export type Gateway = {
   port: number;
   close(): Promise<void>;
   /** Whether the dev server accepts connections right now. */
   devServerUp(): Promise<boolean>;
+  /** Reads a file from the dev server, such as a script or its source map. */
+  fetchDev(pathAndQuery: string): Promise<{ status: number; body: Buffer }>;
 };
+
+/**
+ * Whether a request that changes something comes from a page on the gateway's own address.
+ * Browsers send Origin with such requests and won't send our header across sites unasked.
+ */
+export function sameSite(req: http.IncomingMessage): boolean {
+  if (req.headers[requestHeader] !== "1") return false;
+  const origin = req.headers.origin;
+  if (origin === undefined) return true;
+  try {
+    return new URL(origin).host === req.headers.host;
+  } catch {
+    return false;
+  }
+}
 
 const hopByHop = new Set([
   "connection",
@@ -111,6 +140,30 @@ export function startGateway(options: GatewayOptions): Promise<Gateway> {
       s.once("error", () => resolve(false));
     });
 
+  const fetchDev = (pathAndQuery: string) =>
+    new Promise<{ status: number; body: Buffer }>((resolve, reject) => {
+      if (!pathAndQuery.startsWith("/") || pathAndQuery.startsWith(reservedPrefix)) {
+        reject(new Error(`Not a dev server path: ${pathAndQuery}`));
+        return;
+      }
+      const r = http.get(
+        { host: targetHost, port: targetPort, path: pathAndQuery, headers: { "accept-encoding": "identity", host: `localhost:${targetPort}` } },
+        (res) => {
+          const chunks: Buffer[] = [];
+          let size = 0;
+          res.on("data", (c: Buffer) => {
+            size += c.length;
+            if (size > maxFetch) r.destroy(new Error("The file is too large."));
+            else chunks.push(c);
+          });
+          res.on("end", () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks) }));
+          res.on("error", reject);
+        },
+      );
+      r.setTimeout(15_000, () => r.destroy(new Error("The dev server didn't answer.")));
+      r.on("error", reject);
+    });
+
   async function ownRoute(req: http.IncomingMessage, res: http.ServerResponse, path: string): Promise<void> {
     if (path === overlayPath) {
       res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" });
@@ -122,6 +175,13 @@ export function startGateway(options: GatewayOptions): Promise<Gateway> {
       res.end(JSON.stringify({ devServer: (await devServerUp()) ? "up" : "down" }));
       return;
     }
+    if (req.method !== "GET" && req.method !== "HEAD" && !sameSite(req)) {
+      req.resume();
+      res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
+      res.end("Reviewist only accepts this from a page on its own address.");
+      return;
+    }
+    if (options.routes && (await options.routes(req, res, path))) return;
     res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
     res.end("Not found");
   }
@@ -145,7 +205,11 @@ export function startGateway(options: GatewayOptions): Promise<Gateway> {
     const url = req.url ?? "/";
     const path = url.split("?")[0] as string;
     if (path.startsWith(reservedPrefix)) {
-      ownRoute(req, res, path).catch((err: Error) => unreachable(req, res, err));
+      ownRoute(req, res, path).catch((err: Error) => {
+        if (res.headersSent) return void res.destroy(err);
+        res.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
+        res.end(`Reviewist: ${err.message}`);
+      });
       return;
     }
     const html = wantsHtml(req);
@@ -221,6 +285,7 @@ export function startGateway(options: GatewayOptions): Promise<Gateway> {
       resolve({
         port,
         devServerUp,
+        fetchDev,
         close: () =>
           new Promise<void>((done) => {
             server.close(() => done());

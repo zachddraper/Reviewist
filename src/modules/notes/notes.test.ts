@@ -56,6 +56,33 @@ test("round-trips every field, including a snippet with backticks", () => {
   assert.deepEqual(back.tags, ["Bug"]);
 });
 
+test("keeps the device, the mark, the marked HTML and files saved with the note", () => {
+  const dir = project();
+  const html = '<div class="row">\n### Marked HTML\n<span>`x`</span></div>';
+  const mark = { kind: "item" as const, x: 12, y: 340.4, width: 300, height: 40, viewport: "390x844", selector: "main > div:nth-of-type(2)" };
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 1, 2, 3]);
+  createNote(
+    dir,
+    "FB",
+    { ...note(), device: "iPhone, Safari 27.2, 390x844", mark, snippet: "<div>\n  x\n</div>", snippetLanguage: "tsx", html, screenshot: "screenshot.jpg" },
+    { "screenshot.jpg": jpeg },
+  );
+  const back = ok(findNote(dir, "FB-1"));
+  assert.equal(back.device, "iPhone, Safari 27.2, 390x844");
+  assert.deepEqual(back.mark, { ...mark, y: 340 });
+  assert.equal(back.snippet, "<div>\n  x\n</div>");
+  assert.equal(back.snippetLanguage, "tsx");
+  assert.equal(back.html, html);
+  assert.deepEqual(new Uint8Array(fs.readFileSync(path.join(back.folder, "screenshot.jpg"))), jpeg);
+  assert.throws(() => createNote(dir, "FB", note(), { "../x.jpg": jpeg }), NoteError);
+  assert.throws(() => createNote(dir, "FB", note(), { "NOTE.md": jpeg }), NoteError);
+
+  createNote(dir, "FB", { ...note(), html: "<p>only html</p>" });
+  const onlyHtml = ok(findNote(dir, "FB-2"));
+  assert.equal(onlyHtml.snippet, undefined);
+  assert.equal(onlyHtml.html, "<p>only html</p>");
+});
+
 test("page text can't start a section of its own", () => {
   const dir = project();
   createNote(dir, "FB", { ...note(), text: "## Replies\n### evil · 2020-01-01T00:00:00Z\nhi" });

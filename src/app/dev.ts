@@ -2,9 +2,10 @@
 import readline from "node:readline";
 import type { Database } from "../core/db/index.ts";
 import { freePort, joinArgs, runDevServer, stopDevServer } from "../core/dev-server.ts";
-import { startGateway } from "../core/gateway/index.ts";
+import { type Gateway, startGateway } from "../core/gateway/index.ts";
+import { noteRoutes, overlayScript } from "../modules/overlay/index.ts";
+import { getSetting } from "../modules/settings/index.ts";
 import { appFor, profileFor } from "../modules/setup/index.ts";
-import { overlayPlaceholder } from "./overlay-placeholder.ts";
 
 const say = (text: string) => console.log(`\x1b[36m[reviewist]\x1b[0m ${text}`);
 
@@ -30,15 +31,35 @@ export async function dev(db: Database, args: string[], portOption: number | und
   const host = profile.hostInCommand(command);
 
   const devPort = await freePort();
+  // Notes go to the main checkout; code is looked up in the checkout that is running.
+  const started: { gateway?: Gateway } = {};
+  const routes = noteRoutes({
+    notesProjectDir: app.projectDir,
+    abbreviation: app.abbreviation,
+    locate: {
+      projectDir: cwd,
+      fetchDev: (p) => (started.gateway ? started.gateway.fetchDev(p) : Promise.reject(new Error("The gateway isn't running."))),
+    },
+  });
   const gateway = await startGateway({
     listen: { port: appPort, host },
     target: { port: devPort },
     devRequestPaths: profile.devRequestPaths,
-    overlayScript: overlayPlaceholder,
+    // Settings are read on each page load, so a change shows on the next reload.
+    overlayScript: () =>
+      overlayScript({
+        app: app.abbreviation,
+        appName: app.name,
+        profile: profile.id,
+        holdTime: getSetting(db, "marking.holdTime") as number,
+        longPress: getSetting(db, "marking.longPress") as boolean,
+      }),
+    routes,
   }).catch((err: NodeJS.ErrnoException) => {
     if (err.code === "EADDRINUSE") throw new Error(`Port ${appPort} is already in use. Is the app already running?`);
     throw err;
   });
+  started.gateway = gateway;
   say(`${app.name} (${app.abbreviation}, ${profile.label}) on http://localhost:${appPort}. Notes go to ${app.projectDir}/reviewist`);
 
   const launch = profile.launchOn(command, devPort);

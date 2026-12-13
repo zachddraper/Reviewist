@@ -23,3 +23,18 @@ export function mainCheckout(dir: string): string {
   // A bare repository has no main checkout; use the top of this worktree.
   return path.resolve(git(abs, ["rev-parse", "--show-toplevel"]) ?? abs);
 }
+
+export type CommitInfo = {
+  /** Short hash of the checked-out commit. */
+  commit: string;
+  /** Whether tracked files had changes that weren't committed. */
+  uncommitted: boolean;
+};
+
+/** The commit `dir` is on, and whether it has uncommitted changes. Undefined without git. */
+export function commitInfo(dir: string): CommitInfo | undefined {
+  const commit = git(dir, ["rev-parse", "--short", "HEAD"]);
+  if (!commit) return undefined;
+  const status = git(dir, ["status", "--porcelain", "--untracked-files=no"]);
+  return { commit, uncommitted: (status ?? "") !== "" };
+}
