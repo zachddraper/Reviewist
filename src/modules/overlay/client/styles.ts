@@ -48,6 +48,10 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
     bottom 220ms cubic-bezier(0.23,0.88,0.26,0.92), left 220ms cubic-bezier(0.23,0.88,0.26,0.92); }
 .notes-pill.to-right { padding: 0 12px 0 calc(var(--under, 36px) + 6px); }
 .notes-pill[hidden] { display: none; }
+/* Measured from Next.js 16's badge with "1 Issue": 118.25 x 36, its own logo included. */
+.notes-pill:not(.status) { box-sizing: border-box; width: 118.25px; gap: 6px; }
+.notes-pill .n { display: inline-block; width: 3ch; text-align: left; color: hsla(0,0%,100%,.6); }
+.notes-pill .n.changed { color: #8ab4ff; }
 .notes-pill.status { gap: 6px; }
 .notes-pill .tone { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .notes-pill .tone.done { background: #22c55e; }

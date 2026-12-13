@@ -144,15 +144,17 @@ function boot(): void {
     button.classList.toggle("active", on);
     // At the top right: notes waiting on the device in red; else this session's notes in a small
     // circle, blue when one changed; else a dot when one changed.
+    // While the Notes pill is out, the session's count is in the pill instead.
     if (count.textContent) button.append(count);
-    else if (n) {
+    else if (n && !showingNotes()) {
       const tally = el("span", badge.changed ? "tally changed" : "tally");
       tally.textContent = n > 99 ? "99+" : String(n);
       button.append(tally);
-    } else if (badge.changed) button.append(el("span", "dot"));
+    } else if (badge.changed && !showingNotes()) button.append(el("span", "dot"));
     const about = [n ? `${n} note${n === 1 ? "" : "s"} this session` : "", badge.changed ? "a note changed" : ""].filter(Boolean).join(", ");
     button.setAttribute("aria-label", `Reviewist: ${on ? "stop marking" : "mark a problem"}${about ? ` (${about})` : ""}`);
-    // Just "Notes", so the pill is one size; the count is on the badge.
+    // "Notes" and this session's count, 0 included, in a slot for 3 digits: the pill is always
+    // the size of Next.js's "1 Issue" badge.
     const status = showingNotes() ? undefined : pillStatus;
     pill.classList.toggle("status", !!status);
     if (status) {
@@ -160,8 +162,10 @@ function boot(): void {
       pill.replaceChildren(dot, status.text);
       pill.setAttribute("aria-label", status.text);
     } else {
-      pill.textContent = "Notes";
-      pill.setAttribute("aria-label", "Open notes");
+      const num = el("span", badge.changed ? "n changed" : "n");
+      num.textContent = n > 999 ? "999" : String(n);
+      pill.replaceChildren("Notes", num);
+      pill.setAttribute("aria-label", `Open notes (${n} this session)`);
     }
     const show = pillWanted();
     if (pill.hidden === show) {

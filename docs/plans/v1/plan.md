@@ -76,7 +76,7 @@ the missing captures. The user submits it, and only then needs a GitHub account.
   around the badge to sit level with it, beside it, keeping the same gap to the badge. If the badge can't be found, the button
   uses its own corner.
 - The button is an R badge styled like the Next.js badge, with a small count circle for open notes made since the dev
-  server started (blue when a note changes), amber with a check while marking, when a grey "Notes" pill comes out from
+  server started (blue when a note changes), amber with a check while marking, when a grey "Notes" pill with the count comes out from
   under it
   ([0008](../../decisions/0008-badge.md)).
 - If the page removes the button, it puts itself back. If the dev server stops while a page is

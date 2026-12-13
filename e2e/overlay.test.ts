@@ -465,7 +465,9 @@ test("the badge: R at rest, a pill counting this session's notes, a check while 
     assert.deepEqual([on.x, on.y, on.width], [rest.x, rest.y, 36], "the badge stays put");
     assert.ok(Math.abs(pill.x + pill.width - (on.x + on.width)) < 1 && pill.x < on.x - 30, `pill ${pill.x}..${pill.x + pill.width}`);
     assert.equal(pill.y, on.y);
-    assert.equal(await o.locator(".notes-pill").textContent(), "Notes", "just Notes, one size");
+    assert.match((await o.locator(".notes-pill").textContent()) ?? "", /^Notes\d+$/, "Notes and the session's count");
+    assert.equal(Math.round(pill.width), 118, "the size of Next.js's 1 Issue badge, whatever the count");
+    assert.equal(await o.locator("button.button .tally").count(), 0, "the count moves into the pill");
     await page.waitForTimeout(400); // two quick presses would open the notes list
     await button.click();
     await waitFor(async () => assert.equal(await page.evaluate("window.__reviewist?.state()"), "idle"), 3000);
