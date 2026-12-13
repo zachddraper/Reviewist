@@ -1,0 +1,83 @@
+/** `reviewist dev -- <command>`: the gateway on the app's address, the dev server behind it. */
+import readline from "node:readline";
+import type { Database } from "../core/db/index.ts";
+import { freePort, joinArgs, runDevServer, stopDevServer } from "../core/dev-server.ts";
+import { startGateway } from "../core/gateway/index.ts";
+import { appFor, profileFor } from "../modules/setup/index.ts";
+import { overlayPlaceholder } from "./overlay-placeholder.ts";
+
+const say = (text: string) => console.log(`\x1b[36m[reviewist]\x1b[0m ${text}`);
+
+export async function dev(db: Database, args: string[], portOption: number | undefined): Promise<number> {
+  const command = joinArgs(args);
+  if (!command) throw new Error("Give the dev command after --, such as: reviewist dev -- next dev");
+  const cwd = process.cwd();
+  const app = appFor(db, cwd);
+  if (!app) {
+    say("This project isn't connected, so the dev server starts without Reviewist. Run: reviewist connect");
+    return await new Promise((resolve) => {
+      const child = runDevServer(command, {}, cwd);
+      const stop = () => stopDevServer(child);
+      process.once("SIGINT", stop);
+      process.once("SIGTERM", stop);
+      child.on("exit", (code) => resolve(code ?? 0));
+    });
+  }
+  const profile = profileFor(db, app);
+  const envPort = process.env.PORT ? Number(process.env.PORT) : undefined;
+  const appPort = portOption ?? profile.portInCommand(command) ?? envPort ?? profile.defaultPort;
+  if (!appPort) throw new Error("Reviewist can't tell which port the app uses. Add --port to the dev command, such as: reviewist dev --port 5173 -- vite");
+  const host = profile.hostInCommand(command);
+
+  const devPort = await freePort();
+  const gateway = await startGateway({
+    listen: { port: appPort, host },
+    target: { port: devPort },
+    devRequestPaths: profile.devRequestPaths,
+    overlayScript: overlayPlaceholder,
+  }).catch((err: NodeJS.ErrnoException) => {
+    if (err.code === "EADDRINUSE") throw new Error(`Port ${appPort} is already in use. Is the app already running?`);
+    throw err;
+  });
+  say(`${app.name} (${app.abbreviation}, ${profile.label}) on http://localhost:${appPort}. Notes go to ${app.projectDir}/reviewist`);
+
+  const launch = profile.launchOn(command, devPort);
+  return await new Promise<number>((resolve) => {
+    let child = runDevServer(launch.command, launch.env, cwd);
+    let stopping = false;
+    const interactive = process.stdin.isTTY === true;
+    const rl = interactive ? readline.createInterface({ input: process.stdin }) : undefined;
+
+    const finish = async (code: number) => {
+      rl?.close();
+      await gateway.close();
+      resolve(code);
+    };
+    const watch = () =>
+      child.on("exit", (code, signal) => {
+        if (stopping) return void finish(code ?? 0);
+        if (!interactive) {
+          say(`The dev server stopped (${signal ?? `exit code ${code}`}).`);
+          return void finish(code ?? 1);
+        }
+        say(`The dev server stopped (${signal ?? `exit code ${code}`}). Pages show Reviewist's own page meanwhile.`);
+        say("Press Enter to start it again, or Ctrl+C to quit.");
+      });
+    watch();
+
+    rl?.on("line", () => {
+      if (child.exitCode === null && child.signalCode === null) return;
+      say("Starting the dev server again.");
+      child = runDevServer(launch.command, launch.env, cwd);
+      watch();
+    });
+    const stop = () => {
+      if (stopping) return;
+      stopping = true;
+      if (child.exitCode !== null || child.signalCode !== null) void finish(0);
+      else stopDevServer(child);
+    };
+    process.once("SIGINT", stop);
+    process.once("SIGTERM", stop);
+  });
+}

@@ -190,6 +190,7 @@ Each step gets its own thread, branch and pull request.
    - moving a session that is waiting for an answer to the desktop app, in step 5
 2. **Project setup, then `gateway`, `setup`, `notes` and `settings`.** Done when a sample
    app can be connected with one command and a note written by command appears in its folder.
+   Done 2026-12-13: [PR #2](https://github.com/zachddraper/Reviewist/pull/2).
 3. **`overlay` and `capture`.** Done when a note can be marked and saved on phone and
    desktop. Pause: the owner tries it.
 4. **`inbox`.** Done when a note can go from New to Closed, with the access limits tested.

@@ -1,0 +1,71 @@
+/** What a note is. The `NOTE.md` file in its folder is the one source of truth. */
+
+export const statuses = ["New", "In progress", "Ready to check", "Closed", "Won't do"] as const;
+export type NoteStatus = (typeof statuses)[number];
+
+export const tags = ["Bug", "Idea", "Confusing", "Wording"] as const;
+export type NoteTag = (typeof tags)[number];
+
+export type Reply = {
+  by: string;
+  /** ISO time. */
+  at: string;
+  text: string;
+};
+
+export type NoteFields = {
+  /** Short description; the note's title. */
+  title: string;
+  tags: NoteTag[];
+  page?: string;
+  appVersion?: string;
+  commit?: string;
+  /** What the person wrote. */
+  text: string;
+  codeLocation?: string;
+  snippet?: string;
+  /** File name inside the note's folder. */
+  screenshot?: string;
+};
+
+export type Note = NoteFields & {
+  id: string;
+  status: NoteStatus;
+  replies: Reply[];
+  /** Absolute path of the note's folder. */
+  folder: string;
+  archived: boolean;
+};
+
+/** A note folder whose `NOTE.md` can't be read. It is flagged and never overwritten. */
+export type UnreadableNote = {
+  id: string;
+  folder: string;
+  archived: boolean;
+  problem: string;
+};
+
+export function isStatus(value: unknown): value is NoteStatus {
+  return typeof value === "string" && (statuses as readonly string[]).includes(value);
+}
+
+export function isTag(value: unknown): value is NoteTag {
+  return typeof value === "string" && (tags as readonly string[]).includes(value);
+}
+
+/** Finds a status or tag typed in any case, such as "ready to check". */
+export function matchStatus(text: string): NoteStatus | undefined {
+  return statuses.find((s) => s.toLowerCase() === text.trim().toLowerCase());
+}
+
+export function matchTag(text: string): NoteTag | undefined {
+  return tags.find((t) => t.toLowerCase() === text.trim().toLowerCase());
+}
+
+/**
+ * The status the inbox shows. A note set to Closed by editing its file, without being moved
+ * to the archive, shows as Ready to check: only the owner closes notes.
+ */
+export function shownStatus(note: Pick<Note, "status" | "archived">): NoteStatus {
+  return note.status === "Closed" && !note.archived ? "Ready to check" : note.status;
+}

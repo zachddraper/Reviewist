@@ -1,0 +1,11 @@
+{
+  "name": "plain-app",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "node server.mjs --port 4870"
+  },
+  "dependencies": {
+    "react": "19.3.0"
+  }
+}
