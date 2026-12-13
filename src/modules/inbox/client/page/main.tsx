@@ -3,7 +3,7 @@
  * version, status and tag, and everything a note can have done to it. Hand edits to NOTE.md
  * files show up on the next refresh, every few seconds.
  */
-import { StrictMode, useCallback, useEffect, useMemo, useState } from "react";
+import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { InboxApp, InboxData, NoteSummary, NoteView } from "../../types.ts";
 import { api } from "./api.ts";
@@ -220,11 +220,14 @@ function Detail(props: { id: string; app?: InboxApp; tick: number; onChange(): v
   const [error, setError] = useState("");
   const [reply, setReply] = useState("");
   const [busy, setBusy] = useState(false);
+  // Bumped by each change, so a refresh that started before it can't show the note as it was.
+  const changes = useRef(0);
 
   useEffect(() => {
     let live = true;
+    const at = changes.current;
     api.get(id).then(
-      (n) => live && (setNote(n), setError("")),
+      (n) => live && at === changes.current && (setNote(n), setError("")),
       (e: Error) => live && setError(e.message),
     );
     return () => void (live = false);
@@ -233,6 +236,7 @@ function Detail(props: { id: string; app?: InboxApp; tick: number; onChange(): v
   async function run(work: () => Promise<NoteView | undefined>, clearReply = false) {
     setBusy(true);
     setError("");
+    changes.current++;
     try {
       const n = await work();
       if (n) setNote(n);

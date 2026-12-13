@@ -111,7 +111,8 @@ test("a note goes from New to Closed: replied to and sent back on the phone, che
   assert.match((await pc.locator(".detail").textContent()) ?? "", /Seen on the phone too/);
   await pc.locator(".detail select").selectOption("In progress");
   await waitFor(async () => assert.match(fs.readFileSync(path.join(noteFolder(id), "NOTE.md"), "utf8"), /^status: In progress$/m));
-  await pc.locator(".detail select").selectOption("Ready to check");
+  await waitFor(async () => assert.equal(await pc.locator(".detail select").inputValue(), "In progress"));
+  await pc.locator(".detail select:enabled").selectOption("Ready to check");
   await waitFor(async () => assert.match(fs.readFileSync(path.join(noteFolder(id), "NOTE.md"), "utf8"), /^status: Ready to check$/m));
 
   // Phone: not fixed yet, so it goes back to New with a reply.
