@@ -6,7 +6,8 @@ import path from "node:path";
 import { test } from "node:test";
 import { mainCheckout } from "./git.ts";
 
-const tmp = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "rv-git-")));
+// The native form expands Windows short names such as RUNNER~1, as git does.
+const tmp = () => fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "rv-git-")));
 const run = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, stdio: "ignore" });
 
 test("a folder outside git is its own checkout", () => {
