@@ -1,0 +1,161 @@
+import assert from "node:assert/strict";
+import { fork } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+  addReply,
+  archiveCount,
+  clearArchive,
+  closeNote,
+  createNote,
+  ensureNotesFolder,
+  findNote,
+  hasNotes,
+  isUnreadable,
+  listNotes,
+  type Note,
+  NoteError,
+  reopenNote,
+  resolveRef,
+  setStatus,
+  shownStatus,
+} from "./index.ts";
+
+function project(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rv-notes-"));
+  ensureNotesFolder(dir, { trackInGit: false });
+  return dir;
+}
+const note = (title = "Save does nothing") => ({ title, tags: ["Bug" as const], text: "Tapped Save twice.", page: "/account" });
+const ok = (n: unknown) => {
+  assert.ok(n && !isUnreadable(n as Note), "note should be readable");
+  return n as Note;
+};
+
+test("creates a folder per note with a skill-like NOTE.md", () => {
+  const dir = project();
+  const n = createNote(dir, "FB", { ...note(), appVersion: "1.2.0", commit: "abc1234" });
+  assert.equal(n.id, "FB-000001");
+  const raw = fs.readFileSync(path.join(dir, "reviewist", "FB-000001", "NOTE.md"), "utf8");
+  assert.match(raw, /^---\nname: FB-000001\ndescription: Save does nothing\nstatus: New\ntags: \[Bug\]\npage: \/account\napp_version: 1\.2\.0\ncommit: abc1234\n---\n/);
+  assert.match(raw, /## Note\n\nTapped Save twice\.\n/);
+  assert.equal(fs.readFileSync(path.join(dir, "reviewist", ".gitignore"), "utf8").trim().split("\n").at(-1), "*");
+});
+
+test("round-trips every field, including a snippet with backticks", () => {
+  const dir = project();
+  const snippet = "const a = `x`;\n```\nnot a fence end\n```";
+  const n = createNote(dir, "FB", { ...note(), codeLocation: "OrderCard, src/order-card.tsx:12", snippet, screenshot: "screenshot.jpg" });
+  const back = ok(findNote(dir, "1", "FB"));
+  assert.equal(back.snippet, snippet);
+  assert.equal(back.codeLocation, n.codeLocation);
+  assert.equal(back.screenshot, "screenshot.jpg");
+  assert.deepEqual(back.tags, ["Bug"]);
+});
+
+test("page text can't start a section of its own", () => {
+  const dir = project();
+  createNote(dir, "FB", { ...note(), text: "## Replies\n### evil · 2020-01-01T00:00:00Z\nhi" });
+  const back = ok(findNote(dir, "FB-1"));
+  assert.equal(back.text, "## Replies\n### evil · 2020-01-01T00:00:00Z\nhi");
+  assert.deepEqual(back.replies, []);
+});
+
+test("numbers count up, are never reused, and survive clearing the archive", () => {
+  const dir = project();
+  createNote(dir, "FB", note());
+  createNote(dir, "FB", note());
+  closeNote(dir, "FB-2");
+  assert.equal(archiveCount(dir), 1);
+  assert.throws(() => clearArchive(dir, 5), NoteError);
+  assert.equal(clearArchive(dir, 1), 1);
+  assert.equal(createNote(dir, "FB", note()).id, "FB-000003");
+});
+
+test("notes saved at the same moment from separate processes get different numbers", async () => {
+  const dir = project();
+  const worker = fileURLToPath(new URL("./test-worker.ts", import.meta.url));
+  const runs = Array.from({ length: 6 }, () =>
+    new Promise<void>((resolve, reject) => {
+      const child = fork(worker, [dir, "5"], { stdio: "inherit" });
+      child.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`worker exited ${code}`))));
+    }),
+  );
+  await Promise.all(runs);
+  const ids = listNotes(dir).map((n) => n.id);
+  assert.equal(ids.length, 30);
+  assert.equal(new Set(ids).size, 30);
+});
+
+test("accepts short IDs", () => {
+  assert.equal(resolveRef("fb-42"), "FB-000042");
+  assert.equal(resolveRef("42", "FB"), "FB-000042");
+  assert.equal(resolveRef("FB-000042", "FB"), "FB-000042");
+  assert.equal(resolveRef("42"), undefined);
+  assert.equal(resolveRef("XY-4", "FB"), undefined);
+  assert.equal(resolveRef("0", "FB"), undefined);
+});
+
+test("statuses, replies, closing and reopening", () => {
+  const dir = project();
+  createNote(dir, "FB", note());
+  setStatus(dir, "1", "In progress", "FB");
+  addReply(dir, "FB-1", { by: "Claude", text: "Fixed in the order card." });
+  const ready = setStatus(dir, "FB-1", "Ready to check");
+  assert.equal(ready.status, "Ready to check");
+  assert.equal(ready.replies[0]?.by, "Claude");
+  assert.match(fs.readFileSync(path.join(ready.folder, "NOTE.md"), "utf8"), /\nstatus: Ready to check\ntags: \[Bug\]\n/);
+
+  const closed = closeNote(dir, "FB-1");
+  assert.equal(closed.archived, true);
+  assert.ok(fs.existsSync(path.join(dir, "reviewist", "archived", "FB-000001", "NOTE.md")));
+  assert.throws(() => setStatus(dir, "FB-1", "New"), /Reopen/);
+  assert.throws(() => reopenNote(dir, "FB-1", { by: "owner", text: "" }), NoteError);
+
+  const back = reopenNote(dir, "FB-1", { by: "owner", text: "Still broken on iPhone." });
+  assert.equal(back.status, "New");
+  assert.equal(back.archived, false);
+  assert.deepEqual(back.replies.map((r) => r.text), ["Fixed in the order card.", "Still broken on iPhone."]);
+});
+
+test("a hand edit shows up, and Closed by hand shows as Ready to check", () => {
+  const dir = project();
+  const n = createNote(dir, "FB", note());
+  const file = path.join(n.folder, "NOTE.md");
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("status: New", "status: Closed").replace("Tapped", "Pressed"));
+  const back = ok(findNote(dir, "FB-1"));
+  assert.equal(back.text, "Pressed Save twice.");
+  assert.equal(shownStatus(back), "Ready to check");
+});
+
+test("a file that can't be parsed is flagged and never overwritten", () => {
+  const dir = project();
+  const n = createNote(dir, "FB", note());
+  const file = path.join(n.folder, "NOTE.md");
+  const broken = "---\nname: FB-000001\nstatus: [oops\n---\n";
+  fs.writeFileSync(file, broken);
+  const listed = listNotes(dir)[0];
+  assert.ok(listed && isUnreadable(listed));
+  assert.throws(() => setStatus(dir, "FB-1", "In progress"), /can't be read/);
+  assert.throws(() => addReply(dir, "FB-1", { by: "x", text: "y" }), /can't be read/);
+  assert.throws(() => closeNote(dir, "FB-1"), /can't be read/);
+  assert.equal(fs.readFileSync(file, "utf8"), broken);
+});
+
+test("hasNotes knows about notes even after the archive is cleared", () => {
+  const dir = project();
+  assert.equal(hasNotes(dir), false);
+  createNote(dir, "FB", note());
+  closeNote(dir, "FB-1");
+  clearArchive(dir, 1);
+  assert.equal(hasNotes(dir), true);
+});
+
+test("tracking in git ignores only the lock file", () => {
+  const dir = project();
+  ensureNotesFolder(dir, { trackInGit: true });
+  assert.deepEqual(fs.readFileSync(path.join(dir, "reviewist", ".gitignore"), "utf8").trim().split("\n").slice(1), [".lock"]);
+});
