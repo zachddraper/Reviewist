@@ -6,12 +6,12 @@ Safari uses, both on the PC. The gateway was about 70 lines of Node with no pack
 
 | # | Question | Answer |
 |---|---|---|
-| 1 | Sign-in and live reload through the gateway | **Yes** on the PC. iPhone: **not tested yet** |
+| 1 | Sign-in and live reload through the gateway | **Yes** on the PC. iPhone: sign-in **yes**, live reload **not confirmed** |
 | 2 | Button survives a crash, a compile error and a stopped server | **Yes** |
 | 3 | Component, file and line of a marked item | **Yes** in Chromium, **partly** in Safari's engine |
 | 4 | Button follows the Next.js badge, or uses its own corner | **Yes** |
-| 5 | Command-started Claude session shows in the desktop app | **Not by itself.** Hand-off not proven |
-| 6 | iPhone long-press and hold-then-drag | **Not tested yet** |
+| 5 | Command-started Claude session shows in the desktop app | **Yes, with one extra command** after the work finishes |
+| 6 | iPhone long-press and hold-then-drag | **Looks like yes.** Owner still to confirm no system menu |
 
 ## 1. Gateway
 - **Sample app:** signed-out redirect, sign-in, cookie after reload and sign-out all worked.
@@ -24,6 +24,9 @@ Safari uses, both on the PC. The gateway was about 70 lines of Node with no pack
 - **Phone-style address:** Next.js refused the live reload connection from any address but
   localhost, and the page never became clickable. It worked once the gateway replaced the
   `Origin` header on Next.js's own dev requests (`/_next`, `/__nextjs`).
+
+- **iPhone, sample app:** pages opened, buttons worked and sign-in finished, over the PC's
+  Tailscale address. No Tailscale setting was changed.
 
 ## 2. Button when things break
 Present and on top in every case. Tested on both apps unless marked.
@@ -64,20 +67,32 @@ so an update could break that; the corner is the safety net.
 ## 5. Claude desktop app
 Installed: Claude Code 2.1.330, desktop app 19.9903.1.
 
-| Way to start | Result |
-|---|---|
-| `claude --bg "..."` | Started without a window. Not in the desktop app's session list. Refused in a folder Claude hasn't been told to trust |
-| `claude -p "..."` | Failed: the command-line tool isn't signed in on this PC, though the desktop app is |
-| `claude --desktop --resume <id>` | Documented way to move a session into the desktop app. Refused without a real terminal window, then stopped at "requires signing in" |
-| `claude://code/new?folder=...` | The desktop app builds this link itself. Not opened. Docs cover only the SSH form, where the prompt is filled in and never sent |
+1. `claude --bg "..."` started a session with no window, and it finished its task. It did not
+   show in the desktop app.
+2. After `claude stop <id>`, `claude --desktop --resume <id>` moved it across. It then appeared
+   in the desktop app's session list under its own name.
 
-The [docs](https://code.claude.com/docs/en/desktop) say the app's own session view leaves out
-sessions started from the terminal.
-To finish this test the owner runs `claude auth login`, then the hand-off is tried again.
+Both were run by a script, as Reviewist would. What it needs:
+- The command-line tool signed in. That is separate from the desktop app's sign-in.
+- The folder already trusted in Claude. A new folder was refused.
+- A real console window for step 2. With its output redirected it refused to run.
+
+Not tested: moving a session that is still working or waiting for an answer, and continuing
+one in the desktop app afterwards. The [docs](https://code.claude.com/docs/en/desktop) say
+sessions started from the terminal don't show in the app by themselves.
 
 ## 6. iPhone gestures
-A test page is ready and passed a rehearsal with emulated touch in Chromium: long-press, tap,
-box and scroll. That says nothing about the iPhone's own menu or text selection.
+Recorded by the test page on the owner's iPhone (iOS 27.2, in Chrome, which runs on Apple's
+engine). Not tried in Safari itself.
+
+| Gesture | Recorded |
+|---|---|
+| Long-press outside mark mode | 5 caught, no text selected. In one, held and then dragged, the page scrolled 64 px |
+| Hold, then drag a box | 4 boxes, page didn't scroll, no text selected |
+| Tap an app button in mark mode | Caught each time |
+| Drag to scroll in mark mode | Worked, though some short drags moved nothing |
+
+The page can't tell whether iOS showed its own menu. Only the owner can confirm that.
 
 ## Changes the plan needs
 1. **Gateway:** replace `Origin` on Next.js's dev requests, or phones get a dead page.
@@ -89,9 +104,9 @@ box and scroll. That says nothing about the iPhone's own menu or text selection.
 4. **Capture:** look up code on the PC, not in the browser, and fall back to the component's
    name. On iPhone, promise component and file; the line may be where the component starts.
 5. **Overlay:** put the button back if the page removes it, and say when the server has stopped.
-6. **Agents:** replace "a session started by Send to agent shows in the desktop app" with one of:
-   - start in the background, with an "Open in Claude" step (needs the hand-off to pass)
-   - open the desktop app with the prompt filled in, and the owner presses send
+6. **Agents:** "Send to agent" starts a background session, then moves it to the desktop app
+   when it finishes or the owner presses "Open in Claude". It won't show there while it works,
+   so the inbox should show its progress.
 7. **Setup:** check that the command-line tool is signed in and the folder is trusted.
 
 ## Not covered
