@@ -8,16 +8,23 @@ Adds to [0005](0005-overlay-reload.md), which still stands except where noted be
 ## Decision
 | Topic | Choice | Why |
 |---|---|---|
-| Helper | A dev-only helper on the owner's PC follows one Reviewist branch, pulls new commits and rebuilds | The owner tries each step inside a linked app and shouldn't have to run `git pull` and a build by hand |
-| How it hears of new commits | It fetches from GitHub about every 30 seconds | GitHub can't reach the PC without a public address, which Reviewist never uses |
-| Which branch | The one named when it starts. Starting it again with another name switches to that branch | The branch under review changes with each step, and each step's pull request names it |
+| What | When Reviewist runs from a git checkout, it can pull new commits on its branch and rebuild | The owner tries each step inside a linked app and shouldn't have to run `git pull` and a build by hand |
+| When it checks | Each page load starts a check in the background; one at a time | Nothing runs while the app isn't used, and the page never waits for it |
+| How the owner hears | The overlay shows "Update available, reload?"; Reload refreshes the page | The owner's wording. With step 3b a refresh shows the new overlay |
+| What's left by hand | Server-side changes still need `reviewist dev` restarted; the popup says so | The owner's goal is at most a dev server restart |
+| Which branch | The branch the Reviewist folder is on. `npm run follow -- <branch>` switches it | The branch under review changes with each step, and each step's pull request names it |
 | Safety | Fast-forward only. Uncommitted changes or a rewritten branch stop it with a message | Nothing on the PC is ever discarded |
-| What's left by hand | Overlay changes: a page refresh (step 3b). Server-side changes: restarting `reviewist dev`, which it points out | The owner's goal is at most a dev server restart |
-| Where it goes | Step 3c, next to step 3b. Not part of the installed package | It is for working on Reviewist, not for people using it |
+| On or off | A setting, off by default | Only matters for working on Reviewist itself |
+| Where it goes | Step 3c, next to step 3b | It builds on 3b's overlay reload |
+
+## Turned down
+- Checking every 30 seconds: runs when nobody is using the app.
+- Pulling and rebuilding before the page loads: takes several seconds on every load.
+- A GitHub webhook: GitHub can't reach the PC without a public address, which Reviewist never uses.
 
 ## Replaces
-In 0005's "Not included", the line "Picking up a Reviewist merge to `dev` automatically". The
-helper now does this for whichever branch it follows, `dev` included.
+In 0005's "Not included", the line "Picking up a Reviewist merge to `dev` automatically". This
+now happens for whichever branch the folder is on, `dev` included.
 
 ## Not included
 - Restarting `reviewist dev` by itself.

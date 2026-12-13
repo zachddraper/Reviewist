@@ -200,16 +200,18 @@ Each step gets its own thread, branch and pull request.
    is enough. Changes to Reviewist's server-side parts, such as how notes are saved, still need
    `reviewist dev` restarted. Done when a rebuilt overlay shows after a refresh while the dev
    server keeps running. See [decision 0005](../../decisions/0005-overlay-reload.md).
-3c. **Dev auto-update.** A helper for the owner's PC, for working on Reviewist only; it is not
-   part of the installed package. Started from the local Reviewist folder with the name of a
-   branch, it fetches that branch from GitHub about every 30 seconds. When there are new commits,
-   it pulls them, runs `npm install` if the lockfile changed, then `npm run build`. With step 3b,
-   overlay changes then show after a page refresh; when server-side files changed, it says that
-   `reviewist dev` needs a restart. To follow another branch, start it again with the new name;
-   it switches the folder to that branch. Each step's pull request names its branch. It only
-   moves forward: if the folder has uncommitted changes, or the branch was rewritten, it stops
-   and says so, and never discards anything. It runs the same on Windows, macOS and Linux. Done
-   when a commit pushed to the followed branch shows in the linked app with no `git pull`, no
+3c. **Dev auto-update.** For working on Reviewist only, when it runs from a git checkout on the
+   owner's PC; off by default, and a setting turns it on. Each page load starts a quick check in
+   the background, so the page doesn't wait, and only one check runs at a time. It fetches the
+   branch the Reviewist folder is on. When there are new commits, it pulls them, runs
+   `npm install` if the lockfile changed, then `npm run build`. Then the overlay shows
+   "Update available, reload?", and Reload refreshes the page, which with step 3b shows the new
+   overlay. If server-side files changed, the popup also says that `reviewist dev` needs a
+   restart. Nothing runs while the app isn't being used. To follow another branch,
+   `npm run follow -- <branch>` switches the folder to it and builds; each step's pull request
+   names its branch. It only moves forward: if the folder has uncommitted changes, or the branch
+   was rewritten, it stops and says so, and never discards anything. Done when a commit pushed to
+   the followed branch shows in the linked app after the popup's Reload, with no `git pull`, no
    build by hand and, for an overlay change, no restart. See
    [decision 0006](../../decisions/0006-dev-auto-update.md).
 4. **`inbox`.** Done when a note can go from New to Closed, with the access limits tested.
