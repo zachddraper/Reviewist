@@ -152,8 +152,8 @@ test("a note goes from New to Closed: replied to and sent back on the phone, che
   assert.equal(await o.locator(".buttons button", { hasText: "Reply" }).count(), 0, "a closed note is only reopened");
   await o.locator(".detail textarea").fill("Came back after the update.");
   await o.locator(".buttons button", { hasText: "Reopen" }).tap();
-  await waitFor(async () => assert.ok(fs.existsSync(path.join(noteFolder(id), "NOTE.md")), "back out of the archive"));
-  assert.match(fs.readFileSync(path.join(noteFolder(id), "NOTE.md"), "utf8"), /^status: New$/m);
+  // Reopening moves the folder back, then writes the status: wait for both.
+  await waitFor(async () => assert.match(fs.readFileSync(path.join(noteFolder(id), "NOTE.md"), "utf8"), /^status: New$/m));
   await phone.close();
   assert.deepEqual(errors, []);
 });
