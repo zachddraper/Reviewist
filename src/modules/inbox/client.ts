@@ -40,10 +40,11 @@ export function notesUi(root: ShadowRoot, options: { app: string; appName: strin
 
   /**
    * Like a popover on the button that opened it: grows out of it and shrinks back into it.
-   * It fills the screen above the button (below it when the button is at the top), the full
-   * width: the list in a column and the open note beside it (the owner, 2026-12-14).
+   * A third of the screen wide (at least 320 px) and 70% of its height, as far as there's room:
+   * the list in a column with the open note beside it when that fits (the owner, 2026-12-14).
    */
-  const place = () => panel && anchor && placePopover(panel.element, anchor, { width: window.innerWidth, height: window.innerHeight });
+  const place = () =>
+    panel && anchor && placePopover(panel.element, anchor, { width: Math.max(320, Math.round(window.innerWidth / 3)), height: Math.round(window.innerHeight * 0.7) });
   window.addEventListener("resize", () => void place());
 
   const close = () => {

@@ -406,9 +406,7 @@ test("note shortcuts: /tag sets a tag, Enter saves, Notes toggles the list, Spac
     await o.locator(".notes-pill").click();
     await waitFor(async () => assert.equal(await o.locator(".panel:not([data-closing])").count(), 0), 3000);
 
-    // Space with the list open takes a new note: on a narrow screen, where no note opens by itself.
-    const size = page.viewportSize();
-    await page.setViewportSize({ width: 600, height: 800 });
+    // Space with the list open takes a new note (at this width the panel shows the list alone).
     await page.waitForTimeout(400);
     await o.locator("button.button").dblclick();
     await o.locator(".panel .tabs").waitFor();
@@ -416,7 +414,6 @@ test("note shortcuts: /tag sets a tag, Enter saves, Notes toggles the list, Spac
     await waitFor(async () => assert.equal(await page.evaluate("window.__reviewist?.state()"), "marking"), 3000);
     assert.equal(await o.locator(".panel:not([data-closing])").count(), 0);
     await page.keyboard.press("Escape");
-    if (size) await page.setViewportSize(size);
 
     // Space with a note open adds a new mark to that note.
     await page.waitForTimeout(400);
