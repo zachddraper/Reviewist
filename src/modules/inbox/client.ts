@@ -29,9 +29,6 @@ export type NotesUi = {
 /** The page and query a note was made on, without the part after #. */
 const pageOf = (p: string) => p.split("#")[0];
 
-/** The notes list's height: its header, tabs and four notes. */
-const panelHeight = 320;
-
 export function notesUi(root: ShadowRoot, options: { app: string; appName: string; toast(text: string): void; onBadge(state: BadgeState): void }): NotesUi {
   const tracker = badgeTracker(options.app);
   const style = document.createElement("style");
@@ -43,10 +40,10 @@ export function notesUi(root: ShadowRoot, options: { app: string; appName: strin
 
   /**
    * Like a popover on the button that opened it: grows out of it and shrinks back into it.
-   * Always one size, about four notes tall, as far as the screen has room: the list or the open
-   * note scrolls inside it (the owner, 2026-12-13).
+   * It fills the screen above the button (below it when the button is at the top), the full
+   * width: the list in a column and the open note beside it (the owner, 2026-12-14).
    */
-  const place = () => panel && anchor && placePopover(panel.element, anchor, { width: 320, height: panelHeight });
+  const place = () => panel && anchor && placePopover(panel.element, anchor, { width: window.innerWidth, height: window.innerHeight });
   window.addEventListener("resize", () => void place());
 
   const close = () => {
