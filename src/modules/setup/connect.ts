@@ -8,9 +8,9 @@ import path from "node:path";
 import type { Database } from "../../core/db/index.ts";
 import { mainCheckout } from "../../core/git.ts";
 import { ensureNotesFolder, hasNotes } from "../notes/index.ts";
-import { getSetting } from "../settings/index.ts";
+import { clearAppSettings, getSetting } from "../settings/index.ts";
 import { checkAbbreviation, suggestAbbreviation } from "./abbreviation.ts";
-import { type App, findAppByAbbreviation, findAppByDir, listApps, saveApp } from "./apps.ts";
+import { type App, deleteApp, findAppByAbbreviation, findAppByDir, listApps, saveApp } from "./apps.ts";
 import { type Detected, detectFramework, readPackageJson } from "./detect.ts";
 import { profiles } from "./profiles.ts";
 
@@ -99,6 +99,31 @@ export function connect(db: Database, plan: ConnectPlan, abbreviation: string): 
   ensureNotesFolder(plan.projectDir, { trackInGit: getSetting(db, "notes.trackInGit", app.id) === true });
   writeDevScript(plan.packageDir, wrapPrefix + plan.devCommand);
   return app;
+}
+
+/**
+ * `reviewist disconnect`: undoes connect. The dev script goes back to the app's own command in
+ * the first of `packageDirs` whose package.json Reviewist wrapped (then the project folder),
+ * and the app and its settings are forgotten. The `reviewist/` folder isn't touched here.
+ * Returns the folder whose package.json was restored, if any.
+ */
+export function disconnect(db: Database, app: App, packageDirs: string[] = []): string | undefined {
+  let restored: string | undefined;
+  for (const dir of new Set([...packageDirs, app.projectDir].map((d) => path.resolve(d)))) {
+    let current: string | undefined;
+    try {
+      current = readPackageJson(dir).scripts?.[devScript];
+    } catch {
+      continue;
+    }
+    if (!current || !isWrapped(current)) continue;
+    writeDevScript(dir, unwrap(current));
+    restored = dir;
+    break;
+  }
+  clearAppSettings(db, app.id);
+  deleteApp(db, app.id);
+  return restored;
 }
 
 /**

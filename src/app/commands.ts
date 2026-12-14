@@ -10,6 +10,7 @@ import {
   agentsData,
   agentTypeLabels,
   checksFor,
+  listRuns,
   promptFor,
   removeAgent,
   reviewistCommand,
@@ -23,13 +24,16 @@ import {
   archiveCount,
   clearArchive,
   createNote,
+  deleteNotesFolder,
   ensureNotesFolder,
   findNote,
   isUnreadable,
   listNotes,
   matchStatus,
   matchTag,
+  noteCount,
   NoteError,
+  notesFolder,
   type Note,
   type NoteTag,
   setStatus,
@@ -37,7 +41,7 @@ import {
   type UnreadableNote,
 } from "../modules/notes/index.ts";
 import { getSetting, listSettings, parseValue, resetSetting, setSetting } from "../modules/settings/index.ts";
-import { type App, appFor, connect, detectFramework, findAppByAbbreviation, listApps, planConnect, profiles } from "../modules/setup/index.ts";
+import { type App, appFor, connect, detectFramework, disconnect, findAppByAbbreviation, listApps, planConnect, profiles } from "../modules/setup/index.ts";
 import { releaseUpdates, requestSupport, type SupportRequest, versionAt } from "../modules/updates/index.ts";
 import { dev } from "./dev.ts";
 import { reviewistRoot } from "./serve.ts";
@@ -47,6 +51,7 @@ export const usage = `Usage: reviewist <command>
   connect [folder] [--abbreviation FB] [--yes]   Connect a project (default: this folder)
   dev [--port N] -- <dev command>                 Run the dev server behind Reviewist
   apps                                            List connected apps
+  disconnect [folder] [--app FB] [--yes]          Undo connect; asks before deleting the notes
 
   note add --title TEXT [--text TEXT|-] [--tag Bug] [--page PATH]
   note list [--all]
@@ -156,6 +161,46 @@ async function connectCommand(db: Database, args: string[]): Promise<void> {
   console.log(`Connected ${app.name} as ${app.abbreviation}. Notes go in ${app.projectDir}/reviewist (ignored by git).`);
   if (readme !== "kept") console.log("reviewist/README.md tells agents and people how to use the notes.");
   console.log(`The "dev" script now starts through Reviewist: ${"reviewist dev -- " + app.devCommand}`);
+}
+
+async function disconnectCommand(db: Database, args: string[]): Promise<void> {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: { app: { type: "string" }, yes: { type: "boolean", short: "y" } },
+  });
+  const folder = positionals[0] ?? process.cwd();
+  let app: App | undefined;
+  if (values.app) app = appFrom(db, values.app);
+  else app = appFor(db, folder);
+  if (!app) throw new UsageError("This folder isn't a connected app. See: reviewist apps");
+  const busy = listRuns(db, app.id).filter((r) => r.state === "queued" || r.state === "working" || r.state === "waiting");
+  if (busy.length) throw new UsageError(`${app.name} has ${busy.length} agent session${busy.length === 1 ? "" : "s"} still going. Stop them first (reviewist runs).`);
+  const interactive = process.stdin.isTTY === true && !values.yes;
+  if (interactive && !/^y/i.test(await ask(`Disconnect ${app.name} (${app.abbreviation})? Its "dev" script goes back to: ${app.devCommand} [y/N] `)))
+    return console.log("Not disconnected.");
+  if (!interactive && !values.yes) throw new UsageError("Pass --yes to disconnect without asking.");
+
+  const restored = disconnect(db, app, [folder]);
+  console.log(`Disconnected ${app.name}.`);
+  console.log(restored ? `The "dev" script in ${restored}/package.json is back to: ${app.devCommand}` : `No package.json had Reviewist's "dev" script, so none was changed.`);
+
+  const dir = notesFolder(app.projectDir);
+  if (!fs.existsSync(dir)) return;
+  const kept = `Notes kept in ${dir}. Connect again to use them, or delete the folder.`;
+  if (!process.stdin.isTTY) return console.log(kept);
+  const count = noteCount(app.projectDir);
+  const answer = count
+    ? await ask(`Delete the reviewist/ folder and its ${count} note${count === 1 ? "" : "s"} for good? This can't be undone. Type ${count} to confirm, or press Enter to keep them: `)
+    : await ask("Delete the reviewist/ folder? It has no notes. [y/N] ");
+  if (count ? answer !== String(count) : !/^y/i.test(answer)) return console.log(kept);
+  try {
+    deleteNotesFolder(app.projectDir, count);
+    console.log(`Deleted ${dir}.`);
+  } catch (err) {
+    if (err instanceof NoteError) throw new UsageError(err.message);
+    throw err;
+  }
 }
 
 async function noteCommand(db: Database, args: string[]): Promise<void> {
@@ -428,6 +473,9 @@ export async function main(argv: string[]): Promise<number> {
     switch (command) {
       case "connect":
         await connectCommand(db, rest);
+        return 0;
+      case "disconnect":
+        await disconnectCommand(db, rest);
         return 0;
       case "dev": {
         const split = rest.indexOf("--");

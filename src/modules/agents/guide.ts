@@ -41,6 +41,7 @@ safeguard. The owner does those in the notes panel or on the PC.
   ${cli} send FB-42 [FB-43] [--agent NAME]       starts a session in its own worktree
   ${cli} runs                                    sessions and their state
   ${cli} prompt FB-42                            the prompt, for a session already open
+  ${cli} disconnect                              undoes connect; asks before deleting the notes
 `;
 }
 
