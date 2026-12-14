@@ -5,7 +5,7 @@
  */
 import { type Box, describeDevice, htmlOf, inspect, inspectArea, type PageCapture, screenshot, selectorOf } from "../../capture/client.ts";
 import { dropClosing, gap, grow, placePopover, shrink } from "../../../core/client/popover.ts";
-import { keepScrollInside } from "../../../core/client/scroll-lock.ts";
+import { holdPagePosition, keepScrollInside } from "../../../core/client/scroll-lock.ts";
 import { type BadgeState, notesUi } from "../../inbox/client.ts";
 import { errorAt, errorPopup, issuesPill, collectErrors, watchNewErrors } from "../../nextjs-errors/client.ts";
 import type { PageError } from "../../capture/client.ts";
@@ -935,17 +935,25 @@ function boot(): void {
     }, { passive: false });
 
     // Touch: tap picks an item; hold, then drag, boxes an area; a plain drag scrolls.
-    let touch: { x: number; y: number; timer: number; held: boolean; moved: boolean; last?: { x: number; y: number } } | undefined;
+    // While a box is drawn the page is held still, so the box stays over what it was drawn on.
+    let touch: { x: number; y: number; page: { x: number; y: number }; timer: number; held: boolean; moved: boolean; last?: { x: number; y: number }; release?: () => void } | undefined;
+    const forget = () => {
+      if (!touch) return;
+      clearTimeout(touch.timer);
+      touch.release?.();
+      touch = undefined;
+    };
     s.addEventListener("touchstart", (e) => {
       if (e.touches.length !== 1) {
-        if (touch) clearTimeout(touch.timer);
-        touch = undefined;
+        forget();
         return;
       }
+      forget();
       const t = e.touches[0] as Touch;
-      const current = { x: t.clientX, y: t.clientY, timer: 0, held: false, moved: false };
+      const current: NonNullable<typeof touch> = { x: t.clientX, y: t.clientY, page: { x: window.scrollX, y: window.scrollY }, timer: 0, held: false, moved: false };
       current.timer = window.setTimeout(() => {
         current.held = true;
+        current.release = holdPagePosition(current.page);
         navigator.vibrate?.(10);
       }, holdMs);
       touch = current;
@@ -954,7 +962,7 @@ function boot(): void {
       if (!touch) return;
       const t = e.touches[0] as Touch;
       if (touch.held) {
-        e.preventDefault();
+        if (e.cancelable) e.preventDefault();
         touch.last = { x: t.clientX, y: t.clientY };
         drawMark(boxFrom(touch, t.clientX, t.clientY), true);
       } else if (Math.hypot(t.clientX - touch.x, t.clientY - touch.y) > slop) {
@@ -965,8 +973,7 @@ function boot(): void {
     const endTouch = (e: TouchEvent, cancelled: boolean) => {
       if (!touch) return;
       const t = touch;
-      touch = undefined;
-      clearTimeout(t.timer);
+      forget();
       if (cancelled || t.moved) return;
       if (e.cancelable) e.preventDefault(); // no click after the tap
       const box = t.last ? boxFrom(t, t.last.x, t.last.y) : undefined;
