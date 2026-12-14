@@ -3,6 +3,7 @@
  * and Reopen, and its closed notes under Archived, which can be reopened. Everything else is
  * in the inbox on the PC.
  */
+import { showPicture } from "../../../core/client/lightbox.ts";
 import type { NoteSummary, NoteView } from "../types.ts";
 import { api } from "./api.ts";
 import { button, closeIcon, el, statusClass } from "./dom.ts";
@@ -169,7 +170,7 @@ export function makePanel(options: PanelOptions): Panel {
       img.src = api.screenshot(n.id);
       img.alt = `Screenshot of ${n.id}`;
       img.loading = "lazy";
-      img.addEventListener("click", () => window.open(img.src, "_blank", "noopener"));
+      img.addEventListener("click", () => showPicture(img.getRootNode() as ShadowRoot, img.src, img.alt));
       d.append(img);
     }
     if (n.codeLocation) d.append(el("pre", undefined, n.codeLocation));
@@ -191,7 +192,7 @@ export function makePanel(options: PanelOptions): Panel {
             img.src = api.screenshot(n.id, a.screenshot);
             img.alt = `Screenshot added to ${n.id}`;
             img.loading = "lazy";
-            img.addEventListener("click", () => window.open(img.src, "_blank", "noopener"));
+            img.addEventListener("click", () => showPicture(img.getRootNode() as ShadowRoot, img.src, img.alt));
             added.append(img);
           }
           if (a.codeLocation) added.append(el("pre", undefined, a.codeLocation));

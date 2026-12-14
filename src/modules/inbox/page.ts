@@ -118,7 +118,7 @@ tr.unreadable td { color: var(--bad); }
 .detail dt { color: var(--muted); }
 .detail dd { margin: 0; overflow-wrap: anywhere; }
 .detail .text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
-.detail img { max-width: 100%; max-height: 60vh; border-radius: 8px; border: 1px solid var(--line); display: block; }
+.detail img { max-width: 100%; max-height: 60vh; border-radius: 8px; border: 1px solid var(--line); display: block; cursor: zoom-in; }
 .detail pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace;
   background: var(--bg); border-radius: 8px; padding: 8px 10px; }
 .detail details summary { cursor: pointer; color: var(--muted); margin-bottom: 6px; }

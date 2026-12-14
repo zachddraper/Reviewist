@@ -2,6 +2,7 @@
  * Show me: the note's mark on the page it was made on, beside the original screenshot. The
  * mark follows the marked item when it can still be found, else it sits where it was.
  */
+import { showPicture } from "../../../core/client/lightbox.ts";
 import type { NoteView } from "../types.ts";
 import { api } from "./api.ts";
 import { button, el } from "./dom.ts";
@@ -56,7 +57,7 @@ export function showMark(root: ShadowRoot, note: NoteView, options: { onOpen(): 
     const img = el("img");
     img.src = api.screenshot(note.id);
     img.alt = `Screenshot of ${note.id} when it was saved`;
-    img.addEventListener("click", () => window.open(img.src, "_blank", "noopener"));
+    img.addEventListener("click", () => showPicture(img.getRootNode() as ShadowRoot, img.src, img.alt));
     card.append(el("div", "sub", "When it was saved:"), img);
   }
   const done = () => {
