@@ -59,7 +59,9 @@ A note has its status, Reply, Show me, Close note, Reopen for a note that is Rea
 Won't do, Send to an agent, Copy prompt and Create GitHub issue. "May be outdated" marks a note
 whose file changed since its commit. Closed notes are under **Archived**, where they can be
 reopened, and the app's agent sessions under **Sessions**. Show me opens the note's page with its
-mark on it, beside the original screenshot. Clear an app's archive with `reviewist archive clear`.
+mark on it, beside the original screenshot. With a note open, Space or a press on the badge adds
+a new mark to that note. A click on the app outside the panel closes it, unless a reply or an
+issue form is unsent. Clear an app's archive with `reviewist archive clear`.
 
 ### Agents
 Set up an agent on the PC first, with `reviewist agents add`: Claude Code, or a custom command
