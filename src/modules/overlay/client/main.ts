@@ -931,7 +931,7 @@ function boot(): void {
       dragging = false;
     });
     s.addEventListener("wheel", (e) => {
-      if (scrollUnder(e.clientX, e.clientY, e.deltaX, e.deltaY)) e.preventDefault();
+      if (state === "composing" || scrollUnder(e.clientX, e.clientY, e.deltaX, e.deltaY)) e.preventDefault();
     }, { passive: false });
 
     // Touch: tap picks an item; hold, then drag, boxes an area; a plain drag scrolls.
@@ -951,6 +951,8 @@ function boot(): void {
       touch = current;
     }, { passive: true });
     s.addEventListener("touchmove", (e) => {
+      // While a note is written the page doesn't scroll at all.
+      if (state === "composing" && e.cancelable) e.preventDefault();
       if (!touch) return;
       const t = e.touches[0] as Touch;
       if (touch.held) {
@@ -1201,14 +1203,8 @@ function boot(): void {
     }
     if (target) sheet.show(target);
     renderButton();
-    // On a phone the sheet covers the bottom of the page: bring the mark into view above it.
-    const t = target;
-    requestAnimationFrame(() => {
-      if (!sheet || !t) return;
-      const top = sheet.form.getBoundingClientRect().top;
-      const box = markBox(t);
-      if (box.y + box.height > top - 8) window.scrollBy({ top: Math.min(box.y - 16, box.y + box.height - top + 24) });
-    });
+    // The page stays where it was until the note is closed, even if the sheet covers the mark
+    // (the owner, 2026-12-14): moving it made the mark look as if it had jumped.
   }
 
   // ---- Shortcuts: long-press on a phone, right-click on desktop -------------------------------
