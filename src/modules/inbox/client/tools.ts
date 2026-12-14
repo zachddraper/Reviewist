@@ -1,5 +1,5 @@
 /**
- * The full inbox's actions on a note in the app's notes panel (decision 0017): status, Send to an
+ * The actions on a note in the app's notes panel (decisions 0017 and 0018): status, Send to an
  * agent and Copy prompt, the note's agent sessions with Stop and Open in Claude, and a GitHub
  * issue from the note with its title and text to edit. Plain DOM, like the rest of the panel.
  */
@@ -9,7 +9,7 @@ import { api } from "./api.ts";
 import { button, el } from "./dom.ts";
 
 const settable = ["New", "In progress", "Ready to check", "Won't do"] as const;
-const runLabels: Record<RunInfo["state"], string> = { working: "Working", waiting: "Waiting for you", finished: "Finished", failed: "Failed", stopped: "Stopped" };
+export const runLabels: Record<RunInfo["state"], string> = { working: "Working", waiting: "Waiting for you", finished: "Finished", failed: "Failed", stopped: "Stopped" };
 
 export type ToolsOptions = {
   toast(text: string): void;
@@ -45,7 +45,7 @@ export function noteTools(n: NoteView, o: ToolsOptions): HTMLElement {
     agentsRow.replaceChildren();
     const def = d.defaults[n.app] ?? d.defaults[""] ?? d.agents[0]?.name;
     if (d.agents.length === 0) {
-      agentsRow.append(el("span", "tool-hint", "Set up an agent in the inbox on your PC to send notes to it."));
+      agentsRow.append(el("span", "tool-hint", "Set up an agent on your PC to send notes to it: reviewist agents add."));
     } else {
       let chosen = def;
       const send = button(`Send to ${chosen}`, "primary", async () => {
@@ -92,9 +92,22 @@ export function noteTools(n: NoteView, o: ToolsOptions): HTMLElement {
     showSessions(d);
   };
 
+  let follow: ReturnType<typeof setInterval> | undefined;
   const showSessions = (d: AgentsData) => {
     sessions.replaceChildren();
-    for (const r of d.runs.filter((r) => r.notes.includes(n.id))) {
+    const mine = d.runs.filter((r) => r.notes.includes(n.id));
+    // Follow a running session until it stops, while the note stays open.
+    const running = mine.some((r) => r.state === "working" || r.state === "waiting");
+    if (running && !follow) {
+      follow = setInterval(() => {
+        if (!box.isConnected) return void (clearInterval(follow), (follow = undefined));
+        void api.agents().then(showSessions, () => undefined);
+      }, 4000);
+    } else if (!running && follow) {
+      clearInterval(follow);
+      follow = undefined;
+    }
+    for (const r of mine) {
       const line = el("div", "session");
       line.append(el("span", `run-state r-${r.state}`, runLabels[r.state]), el("span", "who", `${r.agent}${r.detail ? ` · ${r.detail}` : ""}`));
       if (r.canStop) line.append(button("Stop", "link", () => void api.stopRun(r.id).then(showSessions, fail)));

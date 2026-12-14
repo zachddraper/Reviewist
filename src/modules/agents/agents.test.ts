@@ -1,6 +1,6 @@
 // Agents: setting them up, sending notes to Claude Code (a stand-in for `claude`) and to a
 // custom command, following each session until its notes come back Ready to check, and the
-// agents API answering only the full inbox on the PC.
+// app's address never setting agents up (decision 0018).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -11,8 +11,8 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { openDatabase } from "../../core/db/index.ts";
 import { startGateway } from "../../core/gateway/index.ts";
-import { appNoteRoutes, startInbox } from "../inbox/index.ts";
-import { closeNote, createNote, ensureNotesFolder, findNote, type Note, setStatus } from "../notes/index.ts";
+import { appNoteRoutes } from "../inbox/index.ts";
+import { closeNote, createNote, ensureNotesFolder, setStatus } from "../notes/index.ts";
 import { getSetting } from "../settings/index.ts";
 import {
   addAgent,
@@ -226,26 +226,24 @@ function request(port: number, p: string, options: { method?: string; headers?: 
   });
 }
 
-test("the agents API answers the full inbox's own page on the PC, never the app's address", async () => {
-  const inbox = await startInbox({ db, port: 0 });
-  const gw = await startGateway({ listen: { port: 0, host: "127.0.0.1" }, target: { port: 9 }, overlayScript: () => "", routes: appNoteRoutes({ abbreviation: "FB", projectDir: fb.dir }) });
+test("the app's address can send this app's notes but never set up agents (decision 0018)", async () => {
+  const gw = await startGateway({ listen: { port: 0, host: "127.0.0.1" }, target: { port: 9 }, overlayScript: () => "", routes: appNoteRoutes({ abbreviation: "FB", projectDir: fb.dir }, { db }) });
   try {
     const ours = { "x-reviewist": "1" };
-    assert.equal((await request(inbox.port, "/api/agents")).status, 403);
-    const data = (await request(inbox.port, "/api/agents", { headers: ours })).json() as { agents: { name: string }[] };
+    const api = "/__reviewist/api/inbox/";
+    const data = (await request(gw.port, `${api}agents`, { headers: ours })).json() as { agents: { name: string }[] };
     assert.ok(data.agents.some((a) => a.name === "Claude"));
     const n = fb.add("Over HTTP");
-    const p = (await request(inbox.port, "/api/agents/prompt", { method: "POST", headers: ours, body: { notes: [n.id] } })).json();
+    const p = (await request(gw.port, `${api}agents/prompt`, { method: "POST", headers: ours, body: { notes: [n.id] } })).json();
     assert.match(String(p.prompt), new RegExp(n.id));
-    const bad = await request(inbox.port, "/api/agents/send", { method: "POST", headers: ours, body: { notes: "FB-1" } });
-    assert.equal(bad.status, 400);
-    for (const p2 of ["/__reviewist/api/inbox/agents", "/__reviewist/api/inbox/agents/send", "/__reviewist/api/agents"]) {
-      const r = await request(gw.port, p2, { method: "POST", headers: ours, body: { notes: [n.id] } });
-      assert.ok(r.status === 404 || r.status === 403 || r.status === 502, `${p2} answered ${r.status}`);
+    assert.equal((await request(gw.port, `${api}agents/send`, { method: "POST", headers: ours, body: { notes: "FB-1" } })).status, 400);
+    const before = (data.agents ?? []).length;
+    for (const [path, body] of [["agents", { name: "Evil", type: "custom", command: "echo hi" }], ["agents/Claude/remove", {}], ["agents/Claude/default", { app: "FB" }]] as const) {
+      const r = await request(gw.port, `${api}${path}`, { method: "POST", headers: ours, body });
+      assert.ok(r.status === 404 || r.status === 405, `${path} answered ${r.status}`);
     }
-    assert.equal(findNote(fb.dir, n.id) && (findNote(fb.dir, n.id) as Note).status, "New", "nothing was sent from the app's address");
+    assert.equal((await agentsData(db)).agents.length, before, "no agent was added or removed");
   } finally {
-    await inbox.close();
     await gw.close();
   }
 });

@@ -1,5 +1,5 @@
 /**
- * What the agents module sends to the inbox page. Shared by the PC and the browser, so it
+ * What the agents module sends to the notes panel. Shared by the PC and the browser, so it
  * holds nothing that needs Node.
  */
 

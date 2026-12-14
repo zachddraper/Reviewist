@@ -19,6 +19,8 @@ import {
 } from "../modules/agents/index.ts";
 import {
   addReply,
+  archiveCount,
+  clearArchive,
   createNote,
   ensureNotesFolder,
   findNote,
@@ -26,6 +28,7 @@ import {
   listNotes,
   matchStatus,
   matchTag,
+  NoteError,
   type Note,
   type NoteTag,
   setStatus,
@@ -35,7 +38,7 @@ import {
 import { getSetting, listSettings, parseValue, resetSetting, setSetting } from "../modules/settings/index.ts";
 import { type App, appFor, connect, detectFramework, findAppByAbbreviation, listApps, planConnect, profiles } from "../modules/setup/index.ts";
 import { releaseUpdates, requestSupport, type SupportRequest, versionAt } from "../modules/updates/index.ts";
-import { dev, openInbox } from "./dev.ts";
+import { dev } from "./dev.ts";
 import { reviewistRoot } from "./serve.ts";
 
 const usage = `Usage: reviewist <command>
@@ -43,13 +46,13 @@ const usage = `Usage: reviewist <command>
   connect [folder] [--abbreviation FB] [--yes]   Connect a project (default: this folder)
   dev [--port N] -- <dev command>                 Run the dev server behind Reviewist
   apps                                            List connected apps
-  inbox                                           Open the inbox for every app, on this PC only
 
   note add --title TEXT [--text TEXT|-] [--tag Bug] [--page PATH]
   note list [--all]
   note show <id>
   note reply <id> --by NAME --text TEXT|-
   note status <id> <New|In progress|Ready to check>
+  archive clear [--app FB]                        Delete the app's closed notes for good (asks first)
 
   agents [list]                                   Agents set up, and the default
   agents add NAME --type claude-code|custom [--command CMD] [--default]
@@ -77,7 +80,7 @@ Add --json for output a program can read. Note IDs can be short: FB-42, or 42.`;
 
 class UsageError extends Error {}
 
-/** Statuses a command may set. Closing, reopening and Won't do are the owner's, in the inbox. */
+/** Statuses a command may set. Closing, reopening and Won't do are the owner's, in the notes panel. */
 const commandStatuses = ["New", "In progress", "Ready to check"] as const;
 
 function readText(value: string | undefined): string | undefined {
@@ -209,7 +212,7 @@ async function noteCommand(db: Database, args: string[]): Promise<void> {
       const wanted = positionals.slice(1).join(" ");
       const status = matchStatus(wanted);
       if (!status || !(commandStatuses as readonly string[]).includes(status))
-        throw new UsageError(`A command can set ${commandStatuses.join(", ")}. Closing and reopening are done in the inbox.`);
+        throw new UsageError(`A command can set ${commandStatuses.join(", ")}. Closing and reopening are done in the notes panel.`);
       const note = setStatus(dir, id(), status, abbr);
       return out(json, note, () => console.log(`${note.id} is now ${note.status}.`));
     }
@@ -322,7 +325,7 @@ async function checksCommand(db: Database, app: string | undefined, json = false
 async function sendCommand(db: Database, args: string[]): Promise<void> {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { app: { type: "string" }, agent: { type: "string" }, json: { type: "boolean" } } });
   const run = await sendNotes(db, positionals, { agent: values.agent, app: values.app ?? appFor(db, process.cwd())?.abbreviation });
-  out(values.json === true, run, () => console.log(`Sent ${run.notes.join(", ")} to ${run.agentName}. Follow it in the inbox, or: reviewist runs`));
+  out(values.json === true, run, () => console.log(`Sent ${run.notes.join(", ")} to ${run.agentName}. Follow it under Sessions in the notes panel, or: reviewist runs`));
 }
 
 async function runsCommand(db: Database, args: string[]): Promise<void> {
@@ -374,6 +377,27 @@ async function updateCommand(db: Database, args: string[]): Promise<void> {
   if (state.result && !state.result.ok) throw new Error(state.result.text);
 }
 
+/**
+ * Clearing an app's archive, on the PC only (decision 0018). It asks the person at the terminal
+ * to type the count, so it can't run unattended.
+ */
+async function archiveCommand(db: Database, args: string[]): Promise<void> {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { app: { type: "string" } } });
+  if (positionals[0] !== "clear" || positionals.length !== 1) throw new UsageError("Use: reviewist archive clear [--app FB]");
+  const app = appFrom(db, values.app);
+  const count = archiveCount(app.projectDir);
+  if (count === 0) return console.log(`${app.name} has no closed notes.`);
+  if (!process.stdin.isTTY) throw new UsageError("Clearing the archive asks you to confirm, so run it in a terminal.");
+  const answer = await ask(`Delete ${count} closed note${count === 1 ? "" : "s"} of ${app.name} for good? This can't be undone. Type ${count} to confirm: `);
+  if (answer !== String(count)) return console.log("Nothing was deleted.");
+  try {
+    console.log(`Deleted ${clearArchive(app.projectDir, count)} closed notes.`);
+  } catch (err) {
+    if (err instanceof NoteError) throw new UsageError(err.message);
+    throw err;
+  }
+}
+
 function appsCommand(db: Database, json: boolean): void {
   const apps = listApps(db);
   out(json, apps, () => {
@@ -411,16 +435,9 @@ export async function main(argv: string[]): Promise<number> {
       case "apps":
         appsCommand(db, rest.includes("--json"));
         return 0;
-      case "inbox": {
-        const inbox = await openInbox(db);
-        if (!inbox) return 1;
-        await new Promise<void>((resolve) => {
-          process.once("SIGINT", resolve);
-          process.once("SIGTERM", resolve);
-        });
-        await inbox.close();
+      case "archive":
+        await archiveCommand(db, rest);
         return 0;
-      }
       case "note":
         await noteCommand(db, rest);
         return 0;

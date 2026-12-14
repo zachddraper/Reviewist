@@ -1,5 +1,6 @@
-// Full flow from the plan's step 5: on the PC, a note is sent to Claude Code (a stand-in for
-// `claude`), its session shows in the inbox, and it comes back Ready to check.
+// Full flow from the plan's step 5: the agent is set up by command on the PC, a note is sent to
+// Claude Code (a stand-in for `claude`) from the notes panel, its session shows in the note and
+// under Sessions, and it comes back Ready to check.
 // Runs the built CLI: npm run test:e2e.
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync } from "node:child_process";
@@ -8,8 +9,8 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { type Browser, chromium } from "playwright";
-import { freePort, type SampleApp, sampleApp } from "./helpers.ts";
+import { type Browser, chromium, type Page } from "playwright";
+import { type SampleApp, sampleApp } from "./helpers.ts";
 
 const fake = fs.mkdtempSync(path.join(os.tmpdir(), "rv-e2e-claude-"));
 const config = fs.mkdtempSync(path.join(os.tmpdir(), "rv-e2e-claude-config-"));
@@ -17,7 +18,7 @@ const fakeScript = fileURLToPath(new URL("../src/modules/agents/fake-claude.mjs"
 let app: SampleApp;
 let dev: ChildProcess | undefined;
 let browser: Browser;
-let inboxUrl: string;
+let url: string;
 
 before(async () => {
   process.env.FAKE_CLAUDE_DIR = fake;
@@ -33,10 +34,8 @@ before(async () => {
   // Trust the folder as Reviewist recorded it (on Windows, git's long form of the temp path).
   const projectDir = (JSON.parse(app.reviewist("apps", "--json")) as { projectDir: string }[])[0]?.projectDir as string;
   fs.writeFileSync(path.join(config, ".claude.json"), JSON.stringify({ projects: { [projectDir.replace(/\\/g, "/")]: { hasTrustDialogAccepted: true } } }));
-  const port = await freePort();
-  app.reviewist("settings", "set", "inbox.port", String(port));
-  inboxUrl = `http://localhost:${port}/`;
   dev = await app.start();
+  url = `http://127.0.0.1:${app.port}/`;
   browser = await chromium.launch();
 });
 
@@ -45,20 +44,21 @@ after(async () => {
   dev?.kill("SIGTERM");
 });
 
-test("a note sent to Claude Code from the inbox comes back Ready to check", async () => {
+const overlay = (page: Page) => page.locator("reviewist-overlay");
+
+test("a note sent to Claude Code from the notes panel comes back Ready to check", async () => {
+  // Agents are set up on the PC, by command (decision 0018); the check says Claude trusts the folder.
+  assert.match(app.reviewist("agents", "check", "--app", "AG"), /trust/i);
+  app.reviewist("agents", "add", "Claude", "--type", "claude-code");
   const id = /Saved (AG-\d{6})/.exec(app.reviewist("note", "add", "--title", "Fix the heading"))?.[1];
   assert.ok(id);
-  const page = await browser.newPage();
-  await page.goto(inboxUrl);
-  await page.getByText("Fix the heading").click();
-  const detail = page.locator(".detail");
-
-  // No agent yet: set one up from the note.
-  await detail.getByRole("button", { name: "Set up an agent" }).click();
-  const dialog = page.getByRole("dialog", { name: "Set up an agent" });
-  await dialog.getByText("Claude trusts").waitFor();
-  await dialog.getByRole("button", { name: "Add agent" }).click();
-  await dialog.waitFor({ state: "detached" });
+  const page = await browser.newPage({ viewport: { width: 1300, height: 850 } });
+  await page.goto(url);
+  const o = overlay(page);
+  await o.locator("button.button").click();
+  await o.locator(".notes-pill").click();
+  await o.locator(".row", { hasText: id }).click();
+  const detail = o.locator(".detail");
 
   await detail.getByRole("button", { name: "Send to Claude" }).click();
   const card = detail.locator(".session");
@@ -76,8 +76,10 @@ test("a note sent to Claude Code from the inbox comes back Ready to check", asyn
 
   await card.getByText("Finished").waitFor({ timeout: 20_000 });
   await card.getByRole("button", { name: "Open in Claude" }).waitFor();
-  await detail.locator(".detail-head .pill").getByText("Ready to check").waitFor();
   assert.match(app.reviewist("note", "show", id), /Made the heading smaller/);
-  await page.getByRole("tab", { name: /Agents/ }).click();
-  await page.locator("table.runs").getByText(id).waitFor();
+  // The list follows: the note shows Ready to check, and its session is under Sessions.
+  await o.locator(".back").click();
+  await o.locator(".row", { hasText: id }).getByText("Ready to check").waitFor({ timeout: 10_000 });
+  await o.locator(".tab", { hasText: "Sessions" }).click();
+  await o.locator(".session-row", { hasText: id }).getByText("Finished").waitFor();
 });

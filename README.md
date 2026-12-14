@@ -7,7 +7,7 @@ Reviewist, saves notes marked on the page or written by command, has an inbox fo
 each note from New to Closed, and sends notes to Claude Code or another agent.
 
 ## Layout
-- `src/app/`: entry points (command line, server, inbox pages, overlay), kept thin
+- `src/app/`: entry points (command line, server, overlay), kept thin
 - `src/modules/`: one folder per feature, listed in [the Module Catalog](docs/module-catalog.md)
 - `src/core/`: shared platform code, including the gateway in front of the dev server
 - `src/ui/`: shared components and styles
@@ -41,30 +41,28 @@ component, file and line with the source around it. If the PC can't be reached, 
 the device and is sent later. Phones reach the app on the PC's own address, such as its Tailscale
 address with the app's port.
 
-### Inbox
-`npm run dev` also starts the inbox for every connected app at `http://localhost:4747`, on the PC
-only (`reviewist inbox` starts it on its own). Sort and filter by app, version, status and tag,
-search by note ID (`FB-42`), set a status, reply, close, reopen, Show me, and clear an app's
-archive. "May be outdated" marks a note whose file changed since its commit. The port is the
-`inbox.port` setting; never share it, for example with Tailscale.
-
-Reviewist's button is the R badge. A small circle at its top right counts the notes made since
+### Notes panel
+The notes panel inside the app is the inbox. Reviewist's button is the R badge. A small circle at its top right counts the notes made since
 the dev server started, and turns blue when a note changes, such as an agent marking it Ready to
 check. While marking it turns amber with a check (press the check to stop), and a grey **Notes**
 pill comes out from under it, away from the screen's edge. Its menus and
 popups look like the Next.js dev tools menu, light or dark as the device is.
 
 Inside the app, on any device: tap the badge, then **Notes** (or double-click the badge). This lists the app's open notes,
-with Reply, Show me, Close note, and Reopen for a note that is Ready to check or Won't do.
-Closed notes are under **Archived**, where they can be reopened. Show me opens the note's page with its mark on it, beside the original screenshot.
+with search (also by note ID, `FB-42`), status chips, and checkboxes to send several to an agent.
+A note has its status, Reply, Show me, Close note, Reopen for a note that is Ready to check or
+Won't do, Send to an agent, Copy prompt and Create GitHub issue. "May be outdated" marks a note
+whose file changed since its commit. Closed notes are under **Archived**, where they can be
+reopened, and the app's agent sessions under **Sessions**. Show me opens the note's page with its
+mark on it, beside the original screenshot. Clear an app's archive with `reviewist archive clear`.
 
 ### Agents
-In the inbox, open a note (or tick several from one app) and press **Send to Claude**. The first
-time, **Set up an agent** adds one: Claude Code, or a custom command that gets the prompt on its
-standard input. Claude Code needs its command-line tool signed in (`claude auth login`) and the
-project trusted (run `claude` in it once); the form checks both. Each send starts a background
+Set up an agent on the PC first, with `reviewist agents add`: Claude Code, or a custom command
+that gets the prompt on its standard input. Claude Code needs its command-line tool signed in
+(`claude auth login`) and the project trusted (run `claude` in it once); `reviewist agents check`
+checks both. Then in the notes panel, open a note (or tick several) and press **Send to Claude**. Each send starts a background
 session in a worktree of its own, which reads the notes, fixes them, replies and marks them Ready
-to check. It never merges. The note and the **Agents** tab show its state and last activity;
+to check. It never merges. The note and the **Sessions** tab show its state and last activity;
 **Open in Claude** moves a Claude Code session to the Claude desktop app once it stops, and
 **Copy prompt** covers a session you already have open. The `agents.permissionMode` setting says
 what a session may do without asking (default `auto`).
@@ -84,11 +82,11 @@ Notes by command (agents use the same commands):
     reviewist settings
 
 ### Updates
-Once a day Reviewist looks for a new release. The inbox then says so, with what changed:
-**Update** installs it, and goes back to the version you had if that fails; **Skip** hides that
-version. After an update Reviewist restarts its own server by itself while your app's dev server
-keeps running. `reviewist update` does the same from the command line; the `updates.check`
-setting turns the daily check off.
+Once a day Reviewist looks for a new release. The notes panel and the terminal then say so, with
+a link to what changed. `reviewist update --install` installs it, and goes back to the version
+you had if that fails; `reviewist update --skip` hides that version. After an update Reviewist
+restarts its own server by itself, on the app's next page load, while your app's dev server keeps
+running. The `updates.check` setting turns the daily check off.
 
 If your app's framework isn't supported yet, `reviewist connect` (or `reviewist support`) gives
 a link to ask for it on GitHub: an existing request, or a new one filled in with the framework,
@@ -102,8 +100,8 @@ its version and what notes miss. Nothing is posted until you submit it.
     npm run test:e2e           # builds, then runs the full flows in e2e/ in Chromium
 
 The full flows need Playwright's Chromium once: `npx playwright install chromium`. Browser code is
-in `client/` folders and `client.ts` files. `scripts/build-overlay.ts` builds the overlay into one
-script, and the inbox page (React) into another.
+in `client/` folders and `client.ts` files. `scripts/build-overlay.ts` builds the overlay, with the notes
+panel, into one script.
 
 Trying Reviewist inside a linked app while working on it: turn on dev auto-update once with
 `reviewist settings set dev.autoUpdate true` and restart `npm run dev`. Each page load then

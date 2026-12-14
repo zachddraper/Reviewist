@@ -23,7 +23,8 @@ without losing track of it. Dev and review builds only, open source, no sign-in.
   server moves to another port.
 - For Next.js, Reviewist presents the dev server's own address on Next.js's dev requests.
   Without that, pages opened from a phone load but don't respond.
-- Notes live in the project being reviewed. One inbox on the PC covers every connected app.
+- Notes live in the project being reviewed. Each app's notes panel is its inbox; there is no
+  separate inbox on the PC ([decision 0018](../../decisions/0018-notes-panel-is-the-only-inbox.md)).
 
 ## Modules
 | Module | Owns |
@@ -36,7 +37,7 @@ without losing track of it. Dev and review builds only, open source, no sign-in.
 | `agents` | Configured agents, Send to agent, Copy prompt, commands for agents and their guide |
 | `github-issues` | Issue preview and creation |
 | `nextjs-errors` | Offering to save a Next.js error as a bug |
-| `updates` | Support requests, update notice, Update and Skip |
+| `updates` | Support requests, update notice, `reviewist update` (install and skip) |
 | `settings` | Every setting and its default |
 | `core/gateway` | Passing traffic to the dev server, adding the overlay, access limits |
 
@@ -135,33 +136,34 @@ check. If a file is edited to Closed by anyone else, the inbox shows Ready to ch
 "Show me" opens the page with the mark on it, beside the original screenshot.
 
 ### Inbox
-- Sort and filter by app, version, status and tag.
+- The notes panel in the app is the inbox (decision 0018): search, filter by status, choose
+  several notes to send, and see the app's agent sessions.
 - "May be outdated" shows on a note when the marked file has changed since the commit the
   note was made on. It needs git and a known file, and never changes the status by itself.
 
 ### Access
-| | In the app being reviewed | On the PC itself |
+| | In the app being reviewed (notes panel) | On the PC itself (commands) |
 |---|---|---|
 | Add notes | Yes | Yes |
 | See open notes | This app only | All apps |
-| See and reopen closed notes (Archived) | This app only | All apps |
-| Reply, Show me, Close, Reopen, status | This app only | Yes |
-| Send to agent, Copy prompt, its sessions, GitHub issue | This app only (decision 0017) | Yes |
-| Set up agents | No | Yes |
-| Settings, setup, clearing the archive, updates | No | Yes |
+| See and reopen closed notes (Archived) | This app only | See only |
+| Reply, Show me, Close, Reopen, status | This app only | Reply, status (not Close, Reopen, Won't do) |
+| Send to agent, Copy prompt, its sessions, GitHub issue | This app only (decision 0017) | Send, prompt, sessions |
+| See that a release is out | Yes | Yes |
+| Set up agents, install updates, clear the archive, settings, setup | No | Yes (decision 0018) |
 
-The full inbox answers only to the PC itself. It has its own port, which is never shared:
-Tailscale passes phone requests on from the PC's own address, so the sender's address can't be
-used to tell them apart.
+Tailscale passes phone requests on from the PC's own address, so the sender's address can't tell
+the PC from a phone. That's why anything that sets up commands, installs or deletes for good is a
+command on the PC, never a button in the app.
 
 ### Agents
-- Agents are added in settings: name, type and how to start them. The button uses the
+- Agents are added on the PC with `reviewist agents add`: name, type and how to start them. The button uses the
   configured name ("Send to Claude"); with several, the default shows and an arrow lists
-  the rest. With none, it says "Set up an agent". Each app can have its own default.
+  the rest. With none, it says how to set one up. Each app can have its own default.
 - v1 types: Claude Code, and Custom (a command that starts any other agent).
 - Sending starts a new session on the PC in its own worktree for the chosen note or notes.
   It reads the note folder, fixes, replies and marks Ready to check. It never merges.
-- For Claude Code, the session runs in the background and the inbox shows its progress. Once it
+- For Claude Code, the session runs in the background and the notes panel shows its progress. Once it
   stops, "Open in Claude" moves it to the Claude desktop app.
 - Setup checks that Claude Code's command-line tool is signed in (separate from the desktop
   app) and that Claude trusts the project folder, and says how to fix either.
@@ -189,8 +191,9 @@ note gets the error's message, stack, file and line and the page. Outside markin
 behaves as usual.
 
 ### Updates
-Reviewist checks once a day for a published release and shows what changed. Update installs
-it and returns to the old version if that fails. Skip hides that version. Apps whose
+Reviewist checks once a day for a published release; the notes panel and the terminal say so,
+with a link to what changed. `reviewist update --install` installs it and returns to the old
+version if that fails; `--skip` hides that version (decision 0018). Apps whose
 framework became supported switch to the new profile.
 Releases are published on GitHub with their built package, which `npm install --global`
 installs. After an update, Reviewist's own server restarts by itself while the app's dev server

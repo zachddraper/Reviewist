@@ -1,5 +1,6 @@
-// The inbox's access limits and actions: the app's own address sees and changes only that
-// app's open notes; the full inbox answers only to its own page on this PC.
+// The notes panel's access limits and actions: the app's own address sees and changes only that
+// app's notes. Setting up agents, installing updates and clearing the archive are never answered
+// there; they are commands on the PC (decision 0018).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -9,8 +10,9 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import { openDatabase } from "../../core/db/index.ts";
 import { type Gateway, startGateway } from "../../core/gateway/index.ts";
-import { closeNote, createNote, ensureNotesFolder, findNote, isUnreadable, type Note, setStatus } from "../notes/index.ts";
-import { appNoteRoutes, badgeData, type Inbox, lastNoteNumber, markedFile, samePagePath, startInbox } from "./index.ts";
+import { archiveCount, clearArchive, closeNote, createNote, ensureNotesFolder, findNote, isUnreadable, type Note, NoteError, setStatus } from "../notes/index.ts";
+import type { UpdateState } from "../updates/index.ts";
+import { appNoteRoutes, badgeData, lastNoteNumber, markedFile, samePagePath } from "./index.ts";
 
 type Answer = { status: number; body: string; json: () => Record<string, unknown> & { error?: string } };
 
@@ -52,7 +54,6 @@ const read = (dir: string, id: string) => findNote(dir, id) as Note;
 let fb: ReturnType<typeof project>;
 let ot: ReturnType<typeof project>;
 let gw: Gateway;
-let inbox: Inbox;
 const db = openDatabase(":memory:");
 
 before(async () => {
@@ -63,16 +64,16 @@ before(async () => {
     listen: { port: 0, host: "127.0.0.1" },
     target: { port: 9 },
     overlayScript: () => "",
-    routes: appNoteRoutes({ abbreviation: "FB", projectDir: fb.dir }, { db }),
+    routes: appNoteRoutes({ abbreviation: "FB", projectDir: fb.dir }, { db, updates: async () => offer }),
   });
   insert.run("Feedback", "FB", fb.dir, new Date().toISOString(), gw.port);
   insert.run("Other", "OT", ot.dir, new Date().toISOString(), null);
-  inbox = await startInbox({ db, port: 0 });
 });
+
+const offer: UpdateState = { current: "1.0.0", install: "release", checking: true, installing: false, available: { version: "1.1.0", notes: "New things.", page: "https://github.com/example/releases/v1.1.0" } };
 
 after(async () => {
   await gw.close();
-  await inbox.close();
 });
 
 const api = "/__reviewist/api/inbox/";
@@ -163,79 +164,38 @@ test("Show me leaves the note's ID for the overlay and opens the note's page on 
   assert.doesNotMatch((await request(gw.port, `/__reviewist/show/${tricky.id}`)).body, /<\/script><script>alert/);
 });
 
-test("the full inbox answers only to its own page on this PC", async () => {
-  const p = inbox.port;
-  const host = { host: `localhost:${p}` };
-  assert.equal((await request(p, "/api/inbox", { headers: { ...ours, host: `192.168.1.5:${p}` } })).status, 421);
-  assert.equal((await request(p, "/api/inbox", { headers: { ...ours, host: `evil.example:${p}` } })).status, 421, "DNS rebinding");
-  assert.equal((await request(p, "/api/inbox", { headers: host })).status, 403);
-  assert.equal((await request(p, "/api/inbox", { headers: { ...ours, ...host, origin: "http://evil.example" } })).status, 403);
-  const page = await request(p, "/", { headers: host });
-  assert.equal(page.status, 200);
-  assert.match(page.body, /<script src="\/inbox.js">/);
-
-  const data = (await request(p, "/api/inbox", { headers: { ...ours, ...host, origin: `http://localhost:${p}` } })).json() as unknown as {
-    apps: { abbreviation: string; running: boolean; showUrl?: string }[];
-    notes: { id: string }[];
-  };
-  assert.deepEqual(data.apps.map((a) => a.abbreviation), ["FB", "OT"]);
-  assert.equal(data.apps[0]?.running, true);
-  assert.equal(data.apps[0]?.showUrl, `http://localhost:${gw.port}/__reviewist/show/`);
-  assert.equal(data.apps[1]?.running, false);
-  assert.ok(data.notes.some((n) => n.id.startsWith("OT-")), "every app's notes");
-});
-
-test("on the PC a note goes from New to Closed, and back", async () => {
-  const p = inbox.port;
-  const n = ot.add("Wrong total");
-  const headers = { ...ours, host: `127.0.0.1:${p}` };
-  const post = (what: string, body?: unknown) => request(p, `/api/notes/${n.id}/${what}`, { method: "POST", headers, body });
-
-  for (const status of ["In progress", "Ready to check"]) {
-    const r = await post("status", { status });
-    assert.equal(r.status, 200, r.body);
-    assert.equal(r.json().status, status);
+test("the app's address never sets up agents, installs updates or clears the archive (decision 0018)", async () => {
+  const post = (p: string, body?: unknown) => request(gw.port, `${api}${p}`, { method: "POST", headers: ours, body });
+  assert.equal((await post("agents", { name: "Evil", type: "custom", command: "rm -rf /" })).status, 405);
+  for (const p of ["agents/Claude/remove", "agents/Claude/default", "updates/install", "updates/skip", "updates/check", "apps/FB/clear-archive", "clear-archive"]) {
+    const r = await post(p, { version: "1.1.0", count: 0 });
+    assert.ok(r.status === 404 || r.status === 405, `${p} answered ${r.status}`);
   }
-  assert.equal((await post("status", { status: "Closed" })).status, 400, "closing has its own action");
-  assert.equal((await post("reply", { text: "Checked on PC." })).status, 200);
-  const closed = await post("close");
-  assert.equal(closed.json().archived, true);
-  assert.equal(closed.json().status, "Closed");
-
-  const open = (await request(p, "/api/inbox", { headers })).json() as unknown as { notes: { id: string }[] };
-  assert.ok(!open.notes.some((x) => x.id === n.id));
-  const all = (await request(p, "/api/inbox?closed=1", { headers })).json() as unknown as { notes: { id: string; status: string }[] };
-  assert.equal(all.notes.find((x) => x.id === n.id)?.status, "Closed");
-
-  const back = await post("reopen", { text: "Total still wrong." });
-  assert.equal(back.json().status, "New");
-  assert.equal(back.json().archived, false);
-  assert.equal((await request(p, "/api/notes/OT-999", { headers })).status, 404);
-  assert.equal((await request(p, "/api/notes/ZZ-1", { headers })).status, 404);
+  assert.equal((await request(gw.port, `${api}agents/check`, { headers: ours })).status, 404);
+  // The release on offer can be read, without the update's history.
+  const u = await request(gw.port, `${api}updates`, { headers: ours });
+  assert.deepEqual(u.json(), { current: "1.0.0", install: "release", available: offer.available });
+  assert.equal((await request(gw.port, `${api}updates`)).status, 403, "only with Reviewist's header");
 });
 
 test("a note that can't be read is flagged and never changed", async () => {
-  const p = inbox.port;
-  const n = ot.add("Will break");
+  const n = fb.add("Will break");
   const file = path.join(n.folder, "NOTE.md");
   fs.writeFileSync(file, "not front matter");
-  const headers = { ...ours, host: `localhost:${p}` };
-  const data = (await request(p, "/api/inbox", { headers })).json() as unknown as { notes: { id: string; problem?: string }[] };
-  assert.match(data.notes.find((x) => x.id === n.id)?.problem ?? "", /front matter/);
-  assert.equal((await request(p, `/api/notes/${n.id}/close`, { method: "POST", headers })).status, 409);
+  const list = (await request(gw.port, `${api}notes`, { headers: ours })).json() as unknown as { id: string; problem?: string }[];
+  assert.match(list.find((x) => x.id === n.id)?.problem ?? "", /front matter/);
+  assert.equal((await request(gw.port, `${api}notes/${n.id}/close`, { method: "POST", headers: ours })).status, 409);
   assert.equal(fs.readFileSync(file, "utf8"), "not front matter");
-  assert.ok(isUnreadable(findNote(ot.dir, n.id)));
+  assert.ok(isUnreadable(findNote(fb.dir, n.id)));
+  fs.rmSync(n.folder, { recursive: true });
 });
 
-test("Clear archive deletes only the count that was confirmed", async () => {
-  const p = inbox.port;
-  const headers = { ...ours, host: `localhost:${p}` };
+test("clearing the archive deletes only the count that was confirmed", () => {
   closeNote(ot.dir, ot.add("Old").id);
-  const count = (fs.readdirSync(path.join(ot.dir, "reviewist", "archived"))).length;
-  assert.equal((await request(p, "/api/apps/OT/clear-archive", { method: "POST", headers, body: { count: count + 1 } })).status, 409);
-  const r = await request(p, "/api/apps/OT/clear-archive", { method: "POST", headers, body: { count } });
-  assert.equal(r.json().deleted, count);
-  assert.equal(fs.readdirSync(path.join(ot.dir, "reviewist", "archived")).length, 0);
+  const count = archiveCount(ot.dir);
+  assert.throws(() => clearArchive(ot.dir, count + 1), NoteError);
+  assert.equal(clearArchive(ot.dir, count), count);
+  assert.equal(archiveCount(ot.dir), 0);
 });
 
 test("May be outdated: the marked file changed since the note's commit", async () => {
@@ -252,14 +212,17 @@ test("May be outdated: the marked file changed since the note's commit", async (
   const commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: repo, encoding: "utf8" }).trim();
   ensureNotesFolder(repo, { trackInGit: false });
   const n = createNote(repo, "GT", { title: "Card", tags: [], text: "x", commit, codeLocation: "Component: Card\nFile: src/card.tsx, line 1" });
-  db.prepare("INSERT INTO apps (name, abbreviation, project_dir, framework, dev_command, connected_at) VALUES ('Git', 'GT', ?, 'other', 'x', ?)").run(repo, new Date().toISOString());
-  const headers = { ...ours, host: `localhost:${inbox.port}` };
-  const outdated = async () => ((await request(inbox.port, `/api/notes/${n.id}`, { headers })).json().outdated as boolean);
-  assert.equal(await outdated(), false);
-  fs.writeFileSync(path.join(repo, "src", "card.tsx"), "two\n");
-  await new Promise((r) => setTimeout(r, 5100)); // past the short cache
-  assert.equal(await outdated(), true);
-  assert.equal(read(repo, n.id).status, "New", "the label never changes the status");
+  const g = await startGateway({ listen: { port: 0, host: "127.0.0.1" }, target: { port: 9 }, overlayScript: () => "", routes: appNoteRoutes({ abbreviation: "GT", projectDir: repo }) });
+  try {
+    const outdated = async () => ((await request(g.port, `${api}notes/${n.id}`, { headers: ours })).json().outdated as boolean);
+    assert.equal(await outdated(), false);
+    fs.writeFileSync(path.join(repo, "src", "card.tsx"), "two\n");
+    await new Promise((r) => setTimeout(r, 5100)); // past the short cache
+    assert.equal(await outdated(), true);
+    assert.equal(read(repo, n.id).status, "New", "the label never changes the status");
+  } finally {
+    await g.close();
+  }
 });
 
 test("the button counts open notes since the dev server started, and sees changes", async () => {

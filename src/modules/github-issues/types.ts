@@ -1,4 +1,4 @@
-/** What the full inbox's issue preview is given. Shared by the PC and the inbox page. */
+/** What the notes panel's issue preview is given. Shared by the PC and the browser. */
 export type IssuePreview = {
   note: string;
   title: string;

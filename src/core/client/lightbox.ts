@@ -1,6 +1,6 @@
 /**
  * A picture shown over everything, fitted to the screen, for Reviewist's own screenshots in the
- * page and in the inbox. Closes with ×, Escape, or a click or tap outside the picture. Browser only.
+ * page. Closes with ×, Escape, or a click or tap outside the picture. Browser only.
  */
 
 const css = `

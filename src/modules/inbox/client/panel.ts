@@ -1,13 +1,15 @@
 /**
- * The notes list in the app's pages: this app's open notes, each with Reply, Show me, Close
- * and Reopen, and its closed notes under Archived, which can be reopened. Everything else is
- * in the inbox on the PC.
+ * The notes panel in the app's pages: this app's open notes, with search, status chips and
+ * checkboxes to send several to an agent; its closed notes under Archived, which can be reopened;
+ * and its agent sessions. Since decision 0018 it is the only inbox. Setting up agents, installing
+ * updates and clearing the archive are commands on the PC.
  */
 import { showPicture } from "../../../core/client/lightbox.ts";
+import type { AgentsData, RunInfo } from "../../agents/client.ts";
 import type { NoteSummary, NoteView } from "../types.ts";
 import { api } from "./api.ts";
 import { button, closeIcon, el, statusClass } from "./dom.ts";
-import { noteTools, statusMenu } from "./tools.ts";
+import { noteTools, runLabels, statusMenu } from "./tools.ts";
 
 export type PanelOptions = {
   appName: string;
@@ -24,6 +26,15 @@ export type Panel = {
   /** The note shown, or undefined while the list is. */
   noteId(): string | undefined;
   stop(): void;
+};
+
+const noticeKey = "reviewist-update-hidden";
+const dismissed = () => {
+  try {
+    return localStorage.getItem(noticeKey);
+  } catch {
+    return null;
+  }
 };
 
 const when = (iso: string) => {
@@ -44,9 +55,34 @@ export function makePanel(options: PanelOptions): Panel {
   const split = el("div", "split");
   split.append(side, note);
   body.append(split);
-  panel.append(head, body);
+  // A release on offer, above the list and note (decision 0018).
+  const notice = el("div", "update-notice");
+  notice.hidden = true;
+  panel.append(head, notice, body);
   let alive = true;
-  let tab: "open" | "archived" = "open";
+  let tab: "open" | "archived" | "sessions" = "open";
+  let search = "";
+  let statusFilter = "";
+  /** Notes chosen with their checkboxes, for Send or Copy prompt. */
+  const chosen = new Set<string>();
+  let agents: AgentsData | undefined;
+  // The list column: tabs, then (on Open) search, status chips and the chosen notes' buttons, then the rows.
+  const tabsBox = el("div");
+  const searchBox = el("input", "search");
+  searchBox.type = "search";
+  searchBox.placeholder = "Search notes";
+  searchBox.setAttribute("aria-label", "Search notes");
+  searchBox.addEventListener("input", () => ((search = searchBox.value), renderList()));
+  const chipsBox = el("div", "filter-chips");
+  chipsBox.setAttribute("role", "group");
+  chipsBox.setAttribute("aria-label", "Status");
+  const chooseBox = el("div", "choose");
+  const listBox = el("div", "list");
+  const listError = el("div", "error");
+  side.append(tabsBox, searchBox, chipsBox, chooseBox, listError, listBox);
+  let open: NoteSummary[] = [];
+  let archived: NoteSummary[] = [];
+  let lastKey = "";
   let shownId: string | undefined;
   /** Set when a note was asked for by ID, so loading the list doesn't swap it for the first. */
   let pinned = false;
@@ -68,11 +104,11 @@ export function makePanel(options: PanelOptions): Panel {
     head.append(close);
   };
 
-  /** Open and Archived, each with its count. */
-  const tabs = (counts: { open: number; archived: number }) => {
+  /** Open, Archived and Sessions, each with its count. */
+  const tabs = (counts: { open: number; archived: number; sessions: number }) => {
     const bar = el("div", "tabs");
     bar.setAttribute("role", "tablist");
-    for (const [id, label] of [["open", "Open"], ["archived", "Archived"]] as const) {
+    for (const [id, label] of [["open", "Open"], ["archived", "Archived"], ["sessions", "Sessions"]] as const) {
       const b = button("", id === tab ? "tab on" : "tab", () => {
         if (tab === id) return;
         tab = id;
@@ -92,18 +128,56 @@ export function makePanel(options: PanelOptions): Panel {
    * shown isn't in the list, opens the first one on a wide screen, or shows the list on a narrow one.
    */
   async function load(o: { pickFirst?: boolean } = {}) {
-    let open: NoteSummary[];
-    let archived: NoteSummary[];
     try {
-      [open, archived] = await Promise.all([api.list(), api.archived()]);
+      [open, archived, agents] = await Promise.all([api.list(), api.archived(), api.agents().catch(() => agents)]);
     } catch (err) {
-      if (alive) side.replaceChildren(el("div", "failed", (err as Error).message));
+      if (alive) listBox.replaceChildren(el("div", "failed", (err as Error).message));
       return;
     }
     if (!alive) return;
-    const notes = tab === "open" ? open : archived;
-    side.replaceChildren(tabs({ open: open.length, archived: archived.length }));
-    if (notes.length === 0) side.append(el("div", "empty", tab === "open" ? "No open notes for this app." : "No closed notes for this app."));
+    // Redraw only when something changed, so a refresh never swaps a row out from under a click.
+    const key = JSON.stringify([open, archived, agents?.runs]);
+    if (key !== lastKey || o.pickFirst) renderList();
+    lastKey = key;
+    const notes = shownNotes();
+    if (tab !== "sessions" && o.pickFirst && !pinned && !notes.some((n) => n.id === shownId)) {
+      const first = notes.find((n) => !n.problem);
+      // Wide enough for the list column beside the note (as the styles decide); else one at a time.
+      if (first && panel.clientWidth >= 720) return void showNote(first.id);
+      return showList();
+    }
+    if (tab === "sessions" && o.pickFirst && !pinned) return showList();
+  }
+
+  const runs = (): RunInfo[] => agents?.runs ?? [];
+  const matches = (n: NoteSummary) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return [n.id, n.title, n.status, n.page ?? "", ...n.tags].some((v) => v.toLowerCase().includes(q));
+  };
+  /** The notes the tab shows after search; on Open, also the status chip. */
+  const shownNotes = () => {
+    const all = (tab === "archived" ? archived : open).filter(matches);
+    return tab === "open" && statusFilter ? all.filter((n) => n.status === statusFilter) : all;
+  };
+
+  /** Redraws the list column from what was loaded, without fetching. */
+  function renderList() {
+    tabsBox.replaceChildren(tabs({ open: open.length, archived: archived.length, sessions: runs().length }));
+    const notesTab = tab !== "sessions";
+    searchBox.hidden = !notesTab;
+    chipsBox.hidden = tab !== "open";
+    chooseBox.hidden = tab !== "open";
+    listBox.replaceChildren();
+    if (!notesTab) return renderSessions();
+    if (tab === "open") renderChips();
+    const notes = shownNotes();
+    for (const id of [...chosen]) if (!open.some((n) => n.id === id && !n.problem)) chosen.delete(id);
+    if (tab === "open") renderChoose(notes);
+    if (notes.length === 0) {
+      const none = search || statusFilter ? "No notes match." : tab === "open" ? "No open notes for this app." : "No closed notes for this app.";
+      listBox.append(el("div", "empty", none));
+    }
     for (const n of notes) {
       const row = button("", "row", () => void showNote(n.id));
       row.dataset.id = n.id;
@@ -112,15 +186,155 @@ export function makePanel(options: PanelOptions): Panel {
       const meta = [n.tags.join(", "), n.page, n.replies ? `${n.replies} repl${n.replies === 1 ? "y" : "ies"}` : ""].filter(Boolean).join(" · ");
       if (meta) row.append(el("span", "meta", meta));
       if (n.problem) row.disabled = true;
-      side.append(row);
-    }
-    if (o.pickFirst && !pinned && !notes.some((n) => n.id === shownId)) {
-      const first = notes.find((n) => !n.problem);
-      // Wide enough for the list column beside the note (as the styles decide); else one at a time.
-      if (first && panel.clientWidth >= 720) return void showNote(first.id);
-      return showList();
+      if (tab !== "open") {
+        listBox.append(row);
+        continue;
+      }
+      const item = el("div", "item");
+      const box = el("input", "pick");
+      box.type = "checkbox";
+      box.checked = chosen.has(n.id);
+      box.disabled = !!n.problem;
+      box.setAttribute("aria-label", `Choose ${n.id}`);
+      box.addEventListener("change", () => {
+        if (box.checked) chosen.add(n.id);
+        else chosen.delete(n.id);
+        renderChoose(shownNotes());
+      });
+      item.append(box, row);
+      listBox.append(item);
     }
     mark();
+  }
+
+  /** All, then each status with its count among the notes the search leaves. */
+  function renderChips() {
+    chipsBox.replaceChildren();
+    const found = open.filter(matches);
+    const order = ["New", "In progress", "Ready to check", "Won't do"];
+    const counts = order.map((st) => [st, found.filter((n) => n.status === st).length] as const).filter(([st, c]) => c > 0 || st === statusFilter);
+    for (const [st, count] of [["", found.length] as const, ...counts]) {
+      const on = statusFilter === st;
+      const chip = button("", on ? "filter-chip on" : "filter-chip", () => {
+        statusFilter = on && st ? "" : st;
+        pinned = false;
+        renderList();
+      });
+      chip.setAttribute("aria-pressed", String(on));
+      chip.append(el("span", undefined, st || "All"), el("span", "n", String(count)));
+      chipsBox.append(chip);
+    }
+  }
+
+  /** Choose every note shown, and with some chosen: Send to the agent, Copy prompt and Clear. */
+  function renderChoose(notes: NoteSummary[]) {
+    chooseBox.replaceChildren();
+    const pickable = notes.filter((n) => !n.problem);
+    if (pickable.length === 0) return;
+    const all = el("input", "pick");
+    all.type = "checkbox";
+    all.checked = pickable.every((n) => chosen.has(n.id));
+    all.setAttribute("aria-label", "Choose every note shown");
+    all.addEventListener("change", () => {
+      for (const n of pickable) {
+        if (all.checked) chosen.add(n.id);
+        else chosen.delete(n.id);
+      }
+      renderList();
+    });
+    chooseBox.append(all, el("span", "chosen-count", chosen.size ? `${chosen.size} chosen` : `${pickable.length} note${pickable.length === 1 ? "" : "s"}`));
+    if (!chosen.size) return;
+    const ids = [...chosen];
+    const fail = (err: unknown) => (listError.textContent = (err as Error).message);
+    // The app's default agent, else the PC's, else the first (the panel gets only this app's default).
+    const d = agents;
+    const appKey = d && Object.keys(d.defaults).find((k) => k !== "");
+    const def = d && ((appKey && d.defaults[appKey]) || d.defaults[""] || d.agents[0]?.name);
+    const row = el("div", "buttons start");
+    if (def) {
+      const send = button(`Send to ${def}`, "primary", async () => {
+        listError.textContent = "";
+        send.disabled = true;
+        try {
+          const r = await api.send(ids, def);
+          agents = r.data;
+          chosen.clear();
+          options.toast(`Sent ${ids.length} note${ids.length === 1 ? "" : "s"} to ${def}.`);
+          renderList();
+        } catch (err) {
+          fail(err);
+          send.disabled = false;
+        }
+      });
+      row.append(send);
+    } else row.append(el("span", "tool-hint", "Set up an agent on your PC: reviewist agents add."));
+    row.append(
+      button("Copy prompt", "", async () => {
+        listError.textContent = "";
+        try {
+          await navigator.clipboard.writeText((await api.prompt(ids)).prompt);
+          options.toast("Prompt copied.");
+        } catch (err) {
+          fail(err);
+        }
+      }),
+      button("Clear", "plain", () => (chosen.clear(), renderList())),
+    );
+    chooseBox.append(row);
+  }
+
+  /** This app's agent sessions, newest first, with Stop and Open in Claude. */
+  function renderSessions() {
+    const list = [...runs()].sort((a, b) => b.id - a.id);
+    if (list.length === 0) listBox.append(el("div", "empty", "No agent sessions for this app yet."));
+    const fail = (err: unknown) => (listError.textContent = (err as Error).message);
+    const after = (d: AgentsData) => ((agents = d), renderList());
+    for (const r of list) {
+      const item = el("div", "session-row");
+      const top = el("div", "top");
+      top.append(el("span", "who", `${r.agent} · ${r.notes.join(", ")}`), el("span", `run-state r-${r.state}`, runLabels[r.state]));
+      item.append(top);
+      const sub = [when(r.startedAt), r.detail].filter(Boolean).join(" · ");
+      item.append(el("div", "sub", sub));
+      const row = el("div", "buttons start");
+      for (const id of r.notes) row.append(button(id, "link", () => ((tab = "open"), (pinned = true), renderList(), void showNote(id))));
+      if (r.canStop) row.append(button("Stop", "", () => void api.stopRun(r.id).then(after, fail)));
+      if (r.canOpen) row.append(button("Open in Claude", "", () => void api.openRun(r.id).then((x) => (options.toast(x.opened ? "Opened on the PC." : `Run on the PC: ${x.command}`), after(x.data)), fail)));
+      item.append(row);
+      listBox.append(item);
+    }
+  }
+
+  /** The release on offer, unless this version was dismissed on this device. */
+  async function loadNotice() {
+    let u;
+    try {
+      u = await api.updates();
+    } catch {
+      return;
+    }
+    const offer = u.available;
+    if (!alive || !offer || u.install !== "release" || dismissed() === offer.version) return;
+    notice.replaceChildren(el("span", "text", `Reviewist ${offer.version} is out. To install it, run reviewist update --install on your PC.`));
+    if (offer.page) {
+      const a = el("a", "link", "What's new");
+      a.href = offer.page;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      notice.append(a);
+    }
+    const x = button("", "icon", () => {
+      try {
+        localStorage.setItem(noticeKey, offer.version);
+      } catch {
+        // Private browsing: it shows again next time.
+      }
+      notice.hidden = true;
+    });
+    x.innerHTML = closeIcon;
+    x.setAttribute("aria-label", "Hide this notice");
+    notice.append(x);
+    notice.hidden = false;
   }
 
   /** Highlights the open note's row. */
@@ -131,6 +345,7 @@ export function makePanel(options: PanelOptions): Panel {
   /** No note open: the list alone, with "Choose a note" beside it on a wide screen. */
   function showList() {
     turn++;
+    listError.textContent = "";
     shownId = undefined;
     header();
     mark();
@@ -273,9 +488,14 @@ export function makePanel(options: PanelOptions): Panel {
   }
 
   note.append(el("div", "loading", "Loading…"));
-  side.append(el("div", "loading", "Loading…"));
+  listBox.append(el("div", "loading", "Loading…"));
   header();
   void load({ pickFirst: true });
+  void loadNotice();
+  // Hand edits, agents and other devices change notes: refresh the list every few seconds while it shows.
+  const timer = setInterval(() => {
+    if (alive && document.visibilityState === "visible") void load();
+  }, 4000);
   return {
     element: panel,
     openNote: (id) => {
@@ -285,6 +505,7 @@ export function makePanel(options: PanelOptions): Panel {
     noteId: () => shownId,
     stop() {
       alive = false;
+      clearInterval(timer);
     },
   };
 }
