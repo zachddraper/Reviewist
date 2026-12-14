@@ -20,7 +20,9 @@ else if (args[0] === "--bg") {
   state.sessions[name] = { state: "running", log: "Reading the note" };
   out(`Started ${name} in the background (id 7f3k2a)`);
 } else if (args[0] === "agents") {
-  out(JSON.stringify(Object.entries(state.sessions).map(([name, s]) => ({ id: "7f3k2a", name, status: s.state, cwd: process.cwd() }))));
+  // The documented shape: state is working, blocked, done, failed or stopped.
+  const word = { running: "working", needs_permission: "blocked", completed: "done" };
+  out(JSON.stringify(Object.entries(state.sessions).map(([name, s], i) => ({ id: "7f3k2a", name, state: word[s.state] ?? s.state, sessionId: `0b8e6c1e-2f4a-4c8d-9a7b-${String(i).padStart(12, "0")}`, cwd: process.cwd() }))));
 } else if (args[0] === "logs") out(`\u001b[2m╭──╮\u001b[0m\n> ${state.sessions[args[1]]?.log ?? ""}\n`);
 else if (args[0] === "stop") {
   if (state.sessions[args[1]]) state.sessions[args[1]].state = "stopped";

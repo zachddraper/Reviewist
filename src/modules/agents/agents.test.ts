@@ -22,10 +22,12 @@ import {
   chooseNotes,
   defaultAgent,
   getRun,
+  newestTranscript,
   parseSessions,
   promptFor,
   refreshRuns,
   removeAgent,
+  resumeTarget,
   sendNotes,
   setDefaultAgent,
   stateFrom,
@@ -60,7 +62,7 @@ function project(abbreviation: string) {
 const fakeState = () => JSON.parse(fs.readFileSync(path.join(fake, "state.json"), "utf8")) as { sessions: Record<string, { state: string; log: string }>; calls: { args: string[]; cwd: string }[] };
 function setSession(name: string, change: { state?: string; log?: string }) {
   const s = fakeState();
-  Object.assign(s.sessions[name] as object, change);
+  s.sessions[name] = { state: "", log: "", ...s.sessions[name], ...change };
   fs.writeFileSync(path.join(fake, "state.json"), JSON.stringify(s));
 }
 const trust = (dir: string) => fs.writeFileSync(path.join(claudeConfig, ".claude.json"), JSON.stringify({ projects: { [dir.replace(/\\/g, "/")]: { hasTrustDialogAccepted: true } } }));
@@ -202,14 +204,35 @@ test("session states and trusted folders are read from Claude Code's own output 
   assert.equal(stateFrom("needs_permission"), "waiting");
   assert.equal(stateFrom("completed"), "finished");
   assert.equal(stateFrom("error"), "failed");
-  const m = parseSessions(JSON.stringify([{ id: "a1", name: "reviewist-fb-1", status: "busy" }, { id: "b2", name: "other", status: "idle" }]), ["reviewist-fb-1", "reviewist-fb-2"]);
-  assert.deepEqual([...m], [["reviewist-fb-1", "working"]]);
+  assert.equal(stateFrom("blocked"), "waiting");
+  assert.equal(stateFrom("done"), "finished");
+  const id = "0b8e6c1e-2f4a-4c8d-9a7b-000000000001";
+  const m = parseSessions(JSON.stringify([{ id: "a1", name: "reviewist-fb-1", state: "working", status: "busy", sessionId: id, cwd: "/w" }, { id: "b2", name: "other", status: "idle" }]), ["reviewist-fb-1", "reviewist-fb-2"]);
+  assert.deepEqual([...m], [["reviewist-fb-1", { state: "working", sessionId: id, cwd: "/w" }]]);
+  assert.equal(parseSessions(JSON.stringify([{ name: "x", state: "done", sessionId: "x" }]), ["x"]).get("x")?.sessionId, undefined, "only a full session id is kept");
   assert.equal(parseSessions("not json", ["x"]).size, 0);
   const f = path.join(tmp("rv-trust-"), ".claude.json");
   fs.writeFileSync(f, JSON.stringify({ projects: { "/work/app": { hasTrustDialogAccepted: true }, "/work/other": {} } }));
   assert.equal(trustsFolder("/work/app/packages/web", f), true);
   assert.equal(trustsFolder("/work/other", f), false);
   assert.equal(trustsFolder("/work", path.join(os.tmpdir(), "no-such.json")), undefined);
+});
+
+test("Open in Claude resumes by the full session id, from Claude Code's list or its newest transcript", async () => {
+  const project = tmp("rv-resume-");
+  setSession("reviewist-rs-1", { state: "idle" });
+  const listed = await resumeTarget("reviewist-rs-1", project);
+  assert.match(listed?.sessionId ?? "", /^[0-9a-f]{8}-[0-9a-f]{4}-/);
+  const worktree = path.join(project, ".claude", "worktrees", "reviewist-rs-9");
+  fs.mkdirSync(worktree, { recursive: true });
+  assert.equal(await resumeTarget("reviewist-rs-9", project, worktree), undefined, "no id, so no command that would fail");
+  const folder = path.join(claudeConfig, "projects", path.resolve(worktree).replace(/[^a-zA-Z0-9]/g, "-"));
+  fs.mkdirSync(folder, { recursive: true });
+  const id = "5d2c8a10-7e3b-4f6a-8c9d-112233445566";
+  fs.writeFileSync(path.join(folder, `${id}.jsonl`), "{}\n");
+  fs.writeFileSync(path.join(folder, "notes.txt"), "");
+  assert.equal(newestTranscript(worktree), id);
+  assert.deepEqual(await resumeTarget("reviewist-rs-9", project, worktree), { sessionId: id, cwd: worktree });
 });
 
 type Answer = { status: number; json: () => Record<string, unknown> };

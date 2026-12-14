@@ -11,7 +11,7 @@ import { isRunning, stopTree } from "../../core/process.ts";
 import { findNote, isUnreadable, NoteError, parseId, resolveRef } from "../notes/index.ts";
 import { getSetting } from "../settings/index.ts";
 import { type App, findAppByAbbreviation, listApps } from "../setup/index.ts";
-import { claudeChecks, claudeLog, claudeSessions, lastActivity, openInDesktop, sessionName, startClaude, stopClaude } from "./claude-code.ts";
+import { claudeChecks, claudeLog, claudeSessions, lastActivity, openInDesktop, resumeTarget, sessionName, startClaude, stopClaude } from "./claude-code.ts";
 import { exitOf, startCustom, tail } from "./custom.ts";
 import { buildPrompt, reviewistCommand } from "./prompt.ts";
 import { createRun, getRun, isEnded, listRuns, type Run, updateRun } from "./runs.ts";
@@ -175,7 +175,7 @@ export async function refreshRuns(db: Database, runs: Run[] = listRuns(db, undef
     if (!app) continue;
     const states = await claudeSessions(app.projectDir, list.map((r) => r.session as string));
     for (const r of list) {
-      let state: RunState | undefined = states?.get(r.session as string);
+      let state: RunState | undefined = states?.get(r.session as string)?.state;
       if (state === "finished" || state === "stopped") state = notesDone(app, r) ? "finished" : state;
       if (states && !state) state = notesDone(app, r) ? "finished" : r.state;
       const change: Partial<Run> = {};
@@ -238,12 +238,14 @@ export async function openRun(db: Database, id: number): Promise<{ run: Run; ope
   const { run, app } = runOrThrow(db, id);
   if (run.agentType !== "claude-code" || !run.session) throw new AgentError("Only Claude Code sessions open in the Claude app.");
   if (run.state === "working") throw new AgentError("It's still working. Stop it first, or wait until it finishes.");
+  const target = await resumeTarget(run.session, app.projectDir, run.worktree);
+  if (!target) throw new AgentError(`Claude Code didn't list session ${run.session}, so it can't be opened. Run \`claude agents\` on the PC to find it.`);
   let now = run;
   if (run.state === "waiting") {
     await stopClaude(run.session, app.projectDir);
     now = updateRun(db, id, { state: "stopped", detail: "Moved to the Claude app" });
   }
-  const { opened, command } = openInDesktop(run.session, app.projectDir);
+  const { opened, command } = openInDesktop(target.sessionId, target.cwd);
   return { run: now, opened, command };
 }
 
