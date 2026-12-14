@@ -31,8 +31,10 @@ import {
   sendNotes,
   setDefaultAgent,
   stateFrom,
+  stopClaude,
   stopRun,
   trustsFolder,
+  waitForExit,
 } from "./index.ts";
 
 const tmp = (prefix: string) => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -208,7 +210,7 @@ test("session states and trusted folders are read from Claude Code's own output 
   assert.equal(stateFrom("done"), "finished");
   const id = "0b8e6c1e-2f4a-4c8d-9a7b-000000000001";
   const m = parseSessions(JSON.stringify([{ id: "a1", name: "reviewist-fb-1", state: "working", status: "busy", sessionId: id, cwd: "/w" }, { id: "b2", name: "other", status: "idle" }]), ["reviewist-fb-1", "reviewist-fb-2"]);
-  assert.deepEqual([...m], [["reviewist-fb-1", { state: "working", sessionId: id, cwd: "/w" }]]);
+  assert.deepEqual([...m], [["reviewist-fb-1", { state: "working", id: "a1", sessionId: id, cwd: "/w" }]]);
   assert.equal(parseSessions(JSON.stringify([{ name: "x", state: "done", sessionId: "x" }]), ["x"]).get("x")?.sessionId, undefined, "only a full session id is kept");
   assert.equal(parseSessions("not json", ["x"]).size, 0);
   const f = path.join(tmp("rv-trust-"), ".claude.json");
@@ -223,6 +225,12 @@ test("Open in Claude resumes by the full session id, from Claude Code's list or 
   setSession("reviewist-rs-1", { state: "idle" });
   const listed = await resumeTarget("reviewist-rs-1", project);
   assert.match(listed?.sessionId ?? "", /^[0-9a-f]{8}-[0-9a-f]{4}-/);
+  assert.equal(listed?.running, true, "a finished session's process can still be alive, and then --resume refuses it");
+  assert.ok(listed?.id);
+  await stopClaude("reviewist-rs-1", project);
+  assert.equal(fakeState().calls.at(-1)?.args.join(" "), `stop ${listed?.id}`, "claude stop gets the short id");
+  assert.equal(await waitForExit("reviewist-rs-1", project, 1000), true);
+  assert.equal((await resumeTarget("reviewist-rs-1", project))?.running, false);
   const worktree = path.join(project, ".claude", "worktrees", "reviewist-rs-9");
   fs.mkdirSync(worktree, { recursive: true });
   assert.equal(await resumeTarget("reviewist-rs-9", project, worktree), undefined, "no id, so no command that would fail");
@@ -232,7 +240,7 @@ test("Open in Claude resumes by the full session id, from Claude Code's list or 
   fs.writeFileSync(path.join(folder, `${id}.jsonl`), "{}\n");
   fs.writeFileSync(path.join(folder, "notes.txt"), "");
   assert.equal(newestTranscript(worktree), id);
-  assert.deepEqual(await resumeTarget("reviewist-rs-9", project, worktree), { sessionId: id, cwd: worktree });
+  assert.deepEqual(await resumeTarget("reviewist-rs-9", project, worktree), { sessionId: id, cwd: worktree, running: false });
 });
 
 type Answer = { status: number; json: () => Record<string, unknown> };

@@ -11,7 +11,7 @@ import { isRunning, stopTree } from "../../core/process.ts";
 import { findNote, isUnreadable, NoteError, parseId, resolveRef } from "../notes/index.ts";
 import { getSetting } from "../settings/index.ts";
 import { type App, findAppByAbbreviation, listApps } from "../setup/index.ts";
-import { claudeChecks, claudeLog, claudeSessions, lastActivity, openInDesktop, resumeTarget, sessionName, startClaude, stopClaude } from "./claude-code.ts";
+import { attachInConsole, claudeChecks, claudeLog, claudeSessions, lastActivity, openInDesktop, resumeTarget, sessionName, startClaude, stopClaude, waitForExit } from "./claude-code.ts";
 import { exitOf, startCustom, tail } from "./custom.ts";
 import { buildPrompt, reviewistCommand } from "./prompt.ts";
 import { createRun, getRun, isEnded, listRuns, type Run, updateRun } from "./runs.ts";
@@ -233,7 +233,11 @@ export async function stopRun(db: Database, id: number): Promise<Run> {
   return updateRun(db, id, { state: "stopped", detail: "Stopped by you" });
 }
 
-/** Moves a Claude Code session to the desktop app, stopping it first if it's waiting for an answer. */
+/**
+ * Moves a Claude Code session to the desktop app. `claude --resume` refuses a session whose
+ * background process is still alive (a finished one can be), so that process is stopped first,
+ * which keeps the conversation. If it won't end, the session opens with `claude attach` instead.
+ */
 export async function openRun(db: Database, id: number): Promise<{ run: Run; opened: boolean; command: string }> {
   const { run, app } = runOrThrow(db, id);
   if (run.agentType !== "claude-code" || !run.session) throw new AgentError("Only Claude Code sessions open in the Claude app.");
@@ -241,9 +245,10 @@ export async function openRun(db: Database, id: number): Promise<{ run: Run; ope
   const target = await resumeTarget(run.session, app.projectDir, run.worktree);
   if (!target) throw new AgentError(`Claude Code didn't list session ${run.session}, so it can't be opened. Run \`claude agents\` on the PC to find it.`);
   let now = run;
-  if (run.state === "waiting") {
+  if (target.running) {
     await stopClaude(run.session, app.projectDir);
-    now = updateRun(db, id, { state: "stopped", detail: "Moved to the Claude app" });
+    if (run.state === "waiting") now = updateRun(db, id, { state: "stopped", detail: "Moved to the Claude app" });
+    if (!(await waitForExit(run.session, app.projectDir)) && target.id) return { run: now, ...attachInConsole(target.id, target.cwd) };
   }
   const { opened, command } = openInDesktop(target.sessionId, target.cwd);
   return { run: now, opened, command };

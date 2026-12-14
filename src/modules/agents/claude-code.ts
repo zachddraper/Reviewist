@@ -159,7 +159,7 @@ export function stateFrom(word: string): RunState | undefined {
 }
 
 /** What `claude agents --json` says about one session. */
-export type SessionInfo = { state?: RunState; sessionId?: string; cwd?: string };
+export type SessionInfo = { state?: RunState; id?: string; sessionId?: string; cwd?: string; running?: boolean };
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -187,7 +187,10 @@ export function parseSessions(text: string, names: readonly string[]): Map<strin
     const info: SessionInfo = {};
     const state = word ? stateFrom(word) : undefined;
     if (state) info.state = state;
+    if (typeof o.id === "string" && /^[\w-]+$/.test(o.id)) info.id = o.id;
     if (typeof o.sessionId === "string" && uuid.test(o.sessionId)) info.sessionId = o.sessionId;
+    // A pid is listed only while the session's process is alive, even once it's done.
+    if (typeof o.pid === "number") info.running = true;
     if (typeof o.cwd === "string" && o.cwd) info.cwd = o.cwd;
     found.set(name, info);
   }
@@ -222,12 +225,15 @@ export function newestTranscript(dir: string, configDir = process.env.CLAUDE_CON
   return newest?.id;
 }
 
-/** The full session id and folder `claude --resume` needs for a background session. */
-export async function resumeTarget(session: string, projectDir: string, worktree?: string): Promise<{ sessionId: string; cwd: string } | undefined> {
+/** What opening a background session needs: its ids, folder, and whether its process is alive. */
+export type ResumeTarget = { sessionId: string; cwd: string; id?: string; running: boolean };
+
+export async function resumeTarget(session: string, projectDir: string, worktree?: string): Promise<ResumeTarget | undefined> {
   const info = (await claudeSessions(projectDir, [session]))?.get(session);
   const cwd = [info?.cwd, worktree].find((d): d is string => !!d && fs.existsSync(d)) ?? projectDir;
   const sessionId = info?.sessionId ?? newestTranscript(cwd);
-  return sessionId ? { sessionId, cwd } : undefined;
+  if (!sessionId) return undefined;
+  return { sessionId, cwd, ...(info?.id ? { id: info.id } : {}), running: info?.running === true };
 }
 
 // Terminal colours and the box drawing Claude Code's screen uses.
@@ -253,10 +259,22 @@ export function lastActivity(log: string): string | undefined {
   return lines.at(-1)?.replace(/^[>❯⏺●•*]\s+/, "").slice(0, 200);
 }
 
+/** Stops a background session. `claude stop` takes the session's short id, so it's looked up by name. */
 export async function stopClaude(session: string, cwd: string): Promise<void> {
   const claude = claudeProgram();
   if (!claude) return;
-  await runProgram(claude, ["stop", session], { cwd });
+  const id = (await claudeSessions(cwd, [session]))?.get(session)?.id;
+  await runProgram(claude, ["stop", id ?? session], { cwd });
+}
+
+/** Waits up to `ms` for a session's process to end. True once it has. */
+export async function waitForExit(session: string, cwd: string, ms = 10_000): Promise<boolean> {
+  const until = Date.now() + ms;
+  for (;;) {
+    if (!(await claudeSessions(cwd, [session]))?.get(session)?.running) return true;
+    if (Date.now() > until) return false;
+    await new Promise((r) => setTimeout(r, 500));
+  }
 }
 
 /**
@@ -268,4 +286,10 @@ export function openInDesktop(sessionId: string, cwd: string): { opened: boolean
   const claude = claudeProgram() ?? "claude";
   const command = `claude --desktop --resume ${sessionId}`;
   return { opened: openInConsole(claude, ["--desktop", "--resume", sessionId], cwd), command };
+}
+
+/** Opens a session whose process is still alive in a console, with `claude attach`. */
+export function attachInConsole(id: string, cwd: string): { opened: boolean; command: string } {
+  const claude = claudeProgram() ?? "claude";
+  return { opened: openInConsole(claude, ["attach", id], cwd), command: `claude attach ${id}` };
 }

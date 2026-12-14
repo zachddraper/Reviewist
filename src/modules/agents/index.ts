@@ -3,7 +3,7 @@
  * its session, Copy prompt, and the guide for agents. Its inbox API answers on the PC only.
  * Browser code reads its types from `client.ts`.
  */
-export { claudeChecks, newestTranscript, parseSessions, resumeTarget, stateFrom, trustsFolder } from "./claude-code.ts";
+export { claudeChecks, newestTranscript, parseSessions, resumeTarget, stateFrom, stopClaude, trustsFolder, waitForExit } from "./claude-code.ts";
 export { agentGuide } from "./guide.ts";
 export { buildPrompt, reviewistCommand } from "./prompt.ts";
 export { getRun, listRuns } from "./runs.ts";

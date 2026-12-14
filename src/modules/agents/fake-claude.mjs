@@ -22,10 +22,11 @@ else if (args[0] === "--bg") {
 } else if (args[0] === "agents") {
   // The documented shape: state is working, blocked, done, failed or stopped.
   const word = { running: "working", needs_permission: "blocked", completed: "done" };
-  out(JSON.stringify(Object.entries(state.sessions).map(([name, s], i) => ({ id: "7f3k2a", name, state: word[s.state] ?? s.state, sessionId: `0b8e6c1e-2f4a-4c8d-9a7b-${String(i).padStart(12, "0")}`, cwd: process.cwd() }))));
+  out(JSON.stringify(Object.entries(state.sessions).map(([name, s], i) => ({ id: "7f3k2a" + i, name, state: word[s.state] ?? s.state, sessionId: `0b8e6c1e-2f4a-4c8d-9a7b-${String(i).padStart(12, "0")}`, cwd: process.cwd(), ...(s.state === "stopped" ? {} : { pid: 4242 }) }))));
 } else if (args[0] === "logs") out(`\u001b[2m╭──╮\u001b[0m\n> ${state.sessions[args[1]]?.log ?? ""}\n`);
 else if (args[0] === "stop") {
-  if (state.sessions[args[1]]) state.sessions[args[1]].state = "stopped";
+  const name = Object.keys(state.sessions).find((n, i) => n === args[1] || args[1] === "7f3k2a" + i);
+  if (name) state.sessions[name].state = "stopped";
 } else {
   process.stderr.write("fake claude: unknown command\n");
   save();
