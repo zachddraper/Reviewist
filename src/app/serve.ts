@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import type { Database } from "../core/db/index.ts";
 import { devUpdater } from "../core/dev-update/index.ts";
 import { type GatewayOptions, startGateway } from "../core/gateway/index.ts";
-import { followQueue } from "../modules/agents/index.ts";
+import { followQueue, writeProjectReadme } from "../modules/agents/index.ts";
 import { appNoteRoutes, lastNoteNumber } from "../modules/inbox/index.ts";
 import { bundleVersion, noteRoutes, overlayScript, type UpdateNotice } from "../modules/overlay/index.ts";
 import { getSetting } from "../modules/settings/index.ts";
@@ -52,6 +52,8 @@ export async function serve(db: Database, options: ServeOptions, restart: (why: 
   for (const changed of refreshFrameworks(db)) say(`${changed.name} now uses the ${changed.label} profile.`);
   const app = appFor(db, cwd);
   if (!app) throw new Error("This project isn't connected any more. Run: reviewist connect");
+  // Keeps reviewist/README.md in step with this version's guide, after an update too.
+  writeProjectReadme(app.projectDir);
   const profile = profileFor(db, app);
 
   const started: { gateway?: Awaited<ReturnType<typeof startGateway>> } = {};

@@ -32,6 +32,10 @@ Then, in the project you're building:
     reviewist connect          # once: wraps the "dev" script and makes the reviewist/ folder
     npm run dev                # the app's usual address now goes through Reviewist
 
+The reviewist/ folder gets a README.md that tells agents and people how the notes work (the
+same guide as `reviewist guide`). Reviewist keeps it current; delete its first line to keep
+your own edits instead.
+
 Every page of the app now has Reviewist's button:
 
 | | Phone | Desktop |

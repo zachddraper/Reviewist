@@ -1,10 +1,10 @@
 /**
  * Public API of the agents module: agents set up on the PC, sending notes to one, following
- * its session, Copy prompt, and the guide for agents. Its inbox API answers on the PC only.
+ * its session, Copy prompt, the guide for agents and the README it keeps in each project's reviewist/ folder. Its inbox API answers on the PC only.
  * Browser code reads its types from `client.ts`.
  */
 export { claudeChecks, newestTranscript, parseSessions, resumeTarget, stateFrom, stopClaude, trustsFolder } from "./claude-code.ts";
-export { agentGuide } from "./guide.ts";
+export { agentGuide, projectReadme, readmeMarker, writeProjectReadme } from "./guide.ts";
 export { buildPrompt, reviewistCommand } from "./prompt.ts";
 export { getRun, listRuns } from "./runs.ts";
 export type { Run } from "./runs.ts";

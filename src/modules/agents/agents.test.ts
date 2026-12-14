@@ -33,6 +33,9 @@ import {
   setDefaultAgent,
   stateFrom,
   stopClaude,
+  writeProjectReadme,
+  readmeMarker,
+  agentGuide,
   stopRun,
   trustsFolder,
 } from "./index.ts";
@@ -305,4 +308,21 @@ test("several notes start one session each, and past agents.maxRunning the rest 
   } finally {
     setSetting(db, "agents.maxRunning", 0);
   }
+});
+
+test("connecting writes reviewist/README.md with the guide, keeps it current, and leaves a user's own README alone", () => {
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), "reviewist-readme-"));
+  const file = path.join(project, "reviewist", "README.md");
+  assert.equal(writeProjectReadme(project), "written");
+  const text = fs.readFileSync(file, "utf8");
+  assert.ok(text.startsWith(readmeMarker));
+  assert.ok(text.includes(agentGuide()));
+  assert.equal(writeProjectReadme(project), "unchanged");
+  fs.writeFileSync(file, `${readmeMarker}\nan older version\n`);
+  assert.equal(writeProjectReadme(project), "written");
+  assert.equal(fs.readFileSync(file, "utf8"), text);
+  fs.writeFileSync(file, "# Our own notes\n");
+  assert.equal(writeProjectReadme(project), "kept");
+  assert.equal(fs.readFileSync(file, "utf8"), "# Our own notes\n");
+  fs.rmSync(project, { recursive: true, force: true });
 });
