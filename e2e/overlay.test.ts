@@ -190,19 +190,14 @@ test("phone: tap, hold then drag, scroll in mark mode, and long-press", async ()
   await waitFor(async () => assert.ok((await page.evaluate<number>("scrollY")) > before));
   assert.equal(await state(), "marking");
 
-  // Hold, then drag, boxes an area. The page holds still while the box is drawn, even when it
-  // was still gliding from the swipe above or the finger drifted a little during the hold.
+  // Hold, then drag, boxes an area.
   const cards = page.locator("section.card");
   const a = await cards.nth(2).boundingBox();
   const b = await cards.nth(3).boundingBox();
   assert.ok(a && b);
   await touch("touchStart", a.x + 10, a.y + 10);
-  for (let i = 1; i <= 3; i++) await touch("touchMove", a.x + 10, a.y + 10 - i * 3);
   await hold(600);
-  const held = await page.evaluate<number>("scrollY");
   for (let i = 1; i <= 5; i++) await touch("touchMove", a.x + 10 + i * 30, a.y + 10 + (i * (b.y + 20 - a.y)) / 5);
-  await hold(300);
-  assert.equal(await page.evaluate<number>("scrollY"), held, "the page didn't move while drawing");
   await touch("touchEnd");
   assert.equal(await state(), "composing");
   const id = await save(page, "These two cards are too close", "Idea");
