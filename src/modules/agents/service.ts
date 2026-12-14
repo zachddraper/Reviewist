@@ -11,7 +11,7 @@ import { isRunning, stopTree } from "../../core/process.ts";
 import { findNote, isUnreadable, NoteError, parseId, resolveRef } from "../notes/index.ts";
 import { getSetting } from "../settings/index.ts";
 import { type App, findAppByAbbreviation, listApps } from "../setup/index.ts";
-import { attachInConsole, claudeChecks, claudeLog, claudeSessions, lastActivity, openInDesktop, resumeTarget, sessionName, startClaude, stopClaude, waitForExit } from "./claude-code.ts";
+import { attachInConsole, claudeChecks, claudeLog, claudeSessions, lastActivity, openInDesktop, resumeTarget, sessionName, startClaude, stopClaude } from "./claude-code.ts";
 import { exitOf, startCustom, tail } from "./custom.ts";
 import { buildPrompt, reviewistCommand } from "./prompt.ts";
 import { createRun, getRun, isEnded, listRuns, type Run, updateRun } from "./runs.ts";
@@ -201,7 +201,7 @@ export function runInfo(r: Run, apps: Map<number, App>): RunInfo {
     startedAt: r.startedAt,
     endedAt: r.endedAt,
     canStop: r.state === "working",
-    canOpen: r.agentType === "claude-code" && !!r.session && r.state !== "working",
+    canOpen: r.agentType === "claude-code" && !!r.session,
   };
 }
 
@@ -234,24 +234,17 @@ export async function stopRun(db: Database, id: number): Promise<Run> {
 }
 
 /**
- * Moves a Claude Code session to the desktop app. `claude --resume` refuses a session whose
- * background process is still alive (a finished one can be), so that process is stopped first,
- * which keeps the conversation. If it won't end, the session opens with `claude attach` instead.
+ * Opens a Claude Code session to watch or continue it, without stopping it. While its background
+ * process is alive (working, waiting, or done but not yet ended) that's `claude attach`, in a
+ * console; once the process has ended, `claude --desktop --resume` opens it in the Claude app.
  */
 export async function openRun(db: Database, id: number): Promise<{ run: Run; opened: boolean; command: string }> {
   const { run, app } = runOrThrow(db, id);
-  if (run.agentType !== "claude-code" || !run.session) throw new AgentError("Only Claude Code sessions open in the Claude app.");
-  if (run.state === "working") throw new AgentError("It's still working. Stop it first, or wait until it finishes.");
+  if (run.agentType !== "claude-code" || !run.session) throw new AgentError("Only Claude Code sessions open in Claude.");
   const target = await resumeTarget(run.session, app.projectDir, run.worktree);
+  if (target?.running || (!target && !isEnded(run.state))) return { run, ...attachInConsole(target?.id ?? run.session, target?.cwd ?? app.projectDir) };
   if (!target) throw new AgentError(`Claude Code didn't list session ${run.session}, so it can't be opened. Run \`claude agents\` on the PC to find it.`);
-  let now = run;
-  if (target.running) {
-    await stopClaude(run.session, app.projectDir);
-    if (run.state === "waiting") now = updateRun(db, id, { state: "stopped", detail: "Moved to the Claude app" });
-    if (!(await waitForExit(run.session, app.projectDir)) && target.id) return { run: now, ...attachInConsole(target.id, target.cwd) };
-  }
-  const { opened, command } = openInDesktop(target.sessionId, target.cwd);
-  return { run: now, opened, command };
+  return { run, ...openInDesktop(target.sessionId, target.cwd) };
 }
 
 export async function runLog(db: Database, id: number): Promise<string> {

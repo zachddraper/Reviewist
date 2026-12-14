@@ -68,7 +68,8 @@ that gets the prompt on its standard input. Claude Code needs its command-line t
 checks both. Then in the notes panel, open a note (or tick several) and press **Send to Claude**. Each send starts a background
 session in a worktree of its own, which reads the notes, fixes them, replies and marks them Ready
 to check. It never merges. The note and the **Sessions** tab show its state and last activity;
-**Open in Claude** moves a Claude Code session to the Claude desktop app once it stops, and
+**Open in Claude** opens a Claude Code session on the PC without stopping it (`claude attach` while
+it runs, the Claude desktop app once it has ended), and
 **Copy prompt** covers a session you already have open. The `agents.permissionMode` setting says
 what a session may do without asking (default `auto`).
 

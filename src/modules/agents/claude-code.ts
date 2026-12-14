@@ -267,16 +267,6 @@ export async function stopClaude(session: string, cwd: string): Promise<void> {
   await runProgram(claude, ["stop", id ?? session], { cwd });
 }
 
-/** Waits up to `ms` for a session's process to end. True once it has. */
-export async function waitForExit(session: string, cwd: string, ms = 10_000): Promise<boolean> {
-  const until = Date.now() + ms;
-  for (;;) {
-    if (!(await claudeSessions(cwd, [session]))?.get(session)?.running) return true;
-    if (Date.now() > until) return false;
-    await new Promise((r) => setTimeout(r, 500));
-  }
-}
-
 /**
  * Opens the session in the Claude desktop app. `claude --desktop` needs a console window of its
  * own, so it opens in one that stays open if the command fails. Returns the command to run by
@@ -288,7 +278,7 @@ export function openInDesktop(sessionId: string, cwd: string): { opened: boolean
   return { opened: openInConsole(claude, ["--desktop", "--resume", sessionId], cwd), command };
 }
 
-/** Opens a session whose process is still alive in a console, with `claude attach`. */
+/** Opens a session whose process is still alive in a console with `claude attach`, which leaves it running. */
 export function attachInConsole(id: string, cwd: string): { opened: boolean; command: string } {
   const claude = claudeProgram() ?? "claude";
   return { opened: openInConsole(claude, ["attach", id], cwd), command: `claude attach ${id}` };
