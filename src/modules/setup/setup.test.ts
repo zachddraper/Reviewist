@@ -13,7 +13,7 @@ function app(pkg: object, indent = 2): string {
   fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify(pkg, null, indent) + "\n");
   return dir;
 }
-const next = (name = "field-book") => ({ name, scripts: { dev: "next dev -p 4000", build: "next build" }, dependencies: { next: "16.4.6", react: "19.3.0" } });
+const next = (name = "paper-boat") => ({ name, scripts: { dev: "next dev -p 4000", build: "next build" }, dependencies: { next: "16.4.6", react: "19.3.0" } });
 
 test("detects Next.js, React, named others and unknown", () => {
   assert.equal(detectFramework(app(next())).profile, "nextjs");
@@ -24,19 +24,19 @@ test("detects Next.js, React, named others and unknown", () => {
 });
 
 test("suggests a short, unique abbreviation", () => {
-  assert.equal(suggestAbbreviation("field-book", new Set()), "FB");
-  assert.equal(suggestAbbreviation("@acme/fieldBook", new Set()), "FB");
+  assert.equal(suggestAbbreviation("paper-boat", new Set()), "PB");
+  assert.equal(suggestAbbreviation("@acme/paperBoat", new Set()), "PB");
   assert.equal(suggestAbbreviation("reviewist", new Set()), "RE");
-  assert.equal(suggestAbbreviation("field-book", new Set(["FB"])), "FB2");
+  assert.equal(suggestAbbreviation("paper-boat", new Set(["PB"])), "PB2");
 });
 
 test("connecting wraps the dev command, makes the notes folder and remembers the app", () => {
   const db = openDatabase(":memory:");
   const dir = app(next(), 4);
   const plan = planConnect(db, dir);
-  assert.equal(plan.suggestedAbbreviation, "FB");
-  const saved = connect(db, plan, "fb");
-  assert.equal(saved.abbreviation, "FB");
+  assert.equal(plan.suggestedAbbreviation, "PB");
+  const saved = connect(db, plan, "pb");
+  assert.equal(saved.abbreviation, "PB");
   const pkg = fs.readFileSync(path.join(dir, "package.json"), "utf8");
   assert.match(pkg, /"dev": "reviewist dev -- next dev -p 4000"/);
   assert.match(pkg, /^ {4}"name"/m, "keeps four-space indent");
@@ -44,26 +44,26 @@ test("connecting wraps the dev command, makes the notes folder and remembers the
   assert.equal(appFor(db, dir)?.id, saved.id);
 
   // Running it again changes nothing and doesn't wrap twice.
-  const again = connect(db, planConnect(db, dir), "FB");
+  const again = connect(db, planConnect(db, dir), "PB");
   assert.equal(again.devCommand, "next dev -p 4000");
   assert.equal(fs.readFileSync(path.join(dir, "package.json"), "utf8"), pkg);
 });
 
 test("abbreviations are unique among apps and fixed once notes exist", () => {
   const db = openDatabase(":memory:");
-  const a = app(next("field-book"));
-  const b = app(next("food-bank"));
-  connect(db, planConnect(db, a), "FB");
+  const a = app(next("paper-boat"));
+  const b = app(next("pine-bark"));
+  connect(db, planConnect(db, a), "PB");
   const planB = planConnect(db, b);
-  assert.equal(planB.suggestedAbbreviation, "FB2");
-  assert.throws(() => connect(db, planB, "FB"), SetupError);
+  assert.equal(planB.suggestedAbbreviation, "PB2");
+  assert.throws(() => connect(db, planB, "PB"), SetupError);
   assert.throws(() => connect(db, planB, "f"), SetupError);
 
   connect(db, planConnect(db, a), "FLD");
   createNote(a, "FLD", { title: "x", tags: [], text: "" });
   const planA = planConnect(db, a);
   assert.equal(planA.abbreviationFixed, true);
-  assert.throws(() => connect(db, planA, "FB"), /stays FLD/);
+  assert.throws(() => connect(db, planA, "PB"), /stays FLD/);
 });
 
 test("a project without a dev script can't be connected", () => {
@@ -73,7 +73,7 @@ test("a project without a dev script can't be connected", () => {
 
 test("the profile setting overrides the detected one", () => {
   const db = openDatabase(":memory:");
-  const saved = connect(db, planConnect(db, app(next())), "FB");
+  const saved = connect(db, planConnect(db, app(next())), "PB");
   assert.equal(profileFor(db, saved).id, "nextjs");
   setSetting(db, "setup.profile", "other", { appId: saved.id });
   assert.equal(profileFor(db, saved).id, "other");
