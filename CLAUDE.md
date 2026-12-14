@@ -39,6 +39,13 @@
 - Post to GitHub, close a note or turn off a safeguard without the owner doing it.
 - Hard-code OS-specific paths or shell commands.
 
+## Docs and releases
+- A pull request that changes what people see or type (screens, commands, setup, install)
+  updates the README in the same pull request. A test fails when a command isn't in the README.
+- Releases publish themselves when `dev` is merged into `main` with a new version in
+  `package.json` and its `docs/releases/vX.Y.Z.md`. Never tag or edit a release page by hand;
+  fix the notes file instead (decision 0019).
+
 ## Done means
-Type-check, lint and tests pass, the change works in a running app, and the module catalog
-and decisions are up to date.
+Type-check, lint and tests pass, the change works in a running app, the README matches, and the
+module catalog and decisions are up to date.
