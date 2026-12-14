@@ -31,7 +31,7 @@ export type NoteView = NoteSummary & {
   html?: string;
   /** The error the note was saved from, with its stack (step 6). */
   error?: string;
-  /** The GitHub issue made from it (step 6). Only in the full inbox. */
+  /** The GitHub issue made from it (step 6). */
   issue?: string;
   /** Where it was marked, in page pixels, and a selector for the marked item. */
   mark?: { kind: "item" | "box"; x: number; y: number; width: number; height: number; viewport: string; selector?: string };

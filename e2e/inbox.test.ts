@@ -188,7 +188,7 @@ test("access limits: the app's address can't reach the full inbox or other notes
     });
     assert.equal(reached, false, `the inbox answered on ${other}`);
   }
-  // On the app's address: no status changes, no other apps, nothing of the PC's.
+  // On the app's address: this app's notes only, nothing of the PC's.
   const host = `phone.example:${app.port}`;
   assert.equal(await status(app.port, "/__reviewist/api/inbox/notes", host), 200);
   assert.equal(await status(app.port, "/__reviewist/api/inbox/notes/ZZ-1", host), 404);

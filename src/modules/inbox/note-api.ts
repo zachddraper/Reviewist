@@ -1,7 +1,7 @@
 /**
  * Reading and changing notes over HTTP, for one app at a time. The full inbox on the PC and
  * the gateway in front of the app both use it; `inApp` applies the app's own limits:
- * that app's notes only; Reply and Close on open notes; closed notes only read and reopened.
+ * that app's notes only; Reply, Close and status changes on open notes; closed notes only read and reopened.
  */
 import fs from "node:fs";
 import type http from "node:http";
@@ -37,8 +37,8 @@ const maxText = 20_000;
 /** Statuses set with a status change. Closed and reopening have their own actions. */
 const settable: readonly NoteStatus[] = ["New", "In progress", "Ready to check", "Won't do"];
 
-export const appActions = ["reply", "close", "reopen"] as const;
-export const pcActions = [...appActions, "status"] as const;
+export const appActions = ["reply", "close", "reopen", "status"] as const;
+export const pcActions = appActions;
 type Action = (typeof pcActions)[number];
 
 function text(body: unknown, what: string): string {

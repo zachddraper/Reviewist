@@ -87,6 +87,26 @@ button.link { background: none; border: 0; padding: 0; height: auto; color: var(
 .buttons button.primary, .buttons button.primary:hover:not(:disabled) { background: var(--rv-primary); color: var(--rv-on-primary); border-color: var(--rv-primary); }
 .buttons button:disabled { opacity: .4; cursor: default; }
 .detail .error { color: var(--rv-danger); font-size: 13px; }
+.detail .error:empty { display: none; }
+/* The full inbox's actions in the panel (decision 0017). */
+.buttons.start { justify-content: flex-start; align-items: center; }
+.detail select { height: 32px; border: 1px solid var(--rv-border); border-radius: 6px; padding: 0 8px; background: var(--rv-bg); color: var(--rv-text); font: 500 14px/20px var(--rv-font); }
+.tools { display: grid; gap: 10px; }
+.tools > :empty { display: none; }
+.tool-hint { color: var(--rv-muted); font-size: 12px; line-height: 16px; }
+.sessions { display: grid; gap: 6px; }
+.sessions:empty { display: none; }
+.session { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 12px; line-height: 16px; color: var(--rv-muted); }
+.session .who { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.run-state { font-weight: 500; }
+.r-working { color: #2f6fdb; }
+.r-waiting { color: #b26a00; }
+.r-finished { color: #1f8a3e; }
+.r-failed { color: var(--rv-danger); }
+.issue a.link { color: var(--rv-text); font-size: 13px; }
+.issue-form { display: grid; gap: 8px; }
+.issue-form input { height: 32px; border: 1px solid var(--rv-border); border-radius: 6px; padding: 0 8px; background: var(--rv-bg); color: var(--rv-text); font: 14px/20px var(--rv-font); }
+.issue-form textarea.issue-body { min-height: 160px; font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; }
 .show-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; }
 .show-mark { position: absolute; border: 3px solid #7c3aed; border-radius: 10px; pointer-events: none;
   box-shadow: 0 0 0 4px rgba(124,58,237,.25); }

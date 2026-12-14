@@ -2,13 +2,16 @@
  * The notes list in the app's own pages, through the gateway. Access limits for the app's
  * address are enforced here: this app's notes only; Reply, Show me and Close on open notes;
  * closed notes (Archived) can be read and reopened.
- * Everything else (other apps, status changes, agents, settings, clearing the archive)
- * answers only to the full inbox on the PC.
+ * Since decision 0017 the panel also changes status, sends to agents and makes GitHub issues for
+ * this app's notes (app-extras.ts). Other apps, setting up agents, settings and clearing the
+ * archive answer only to the full inbox on the PC.
  */
 import type http from "node:http";
+import type { Database } from "../../core/db/index.ts";
 import { requestHeader } from "../../core/gateway/index.ts";
 import { HttpError, sendJson } from "../../core/http.ts";
 import { isUnreadable, listNotes, parseId, shownStatus } from "../notes/index.ts";
+import { handleAppExtras } from "./app-extras.ts";
 import { type AppScope, handleNotes, imageFromOwnPage, noteIn, summaries } from "./note-api.ts";
 import { appApi, showKey, showPath } from "./paths.ts";
 import type { BadgeData } from "./types.ts";
@@ -67,7 +70,7 @@ export function badgeData(scope: AppScope, sessionAfter: number): BadgeData {
  * Gateway routes for one app's notes, read and changed from its own pages. `sessionAfter` gives
  * the highest note number when the dev server last started: newer notes count on the button.
  */
-export function appNoteRoutes(scope: AppScope, options: { sessionAfter?: () => number } = {}) {
+export function appNoteRoutes(scope: AppScope, options: { sessionAfter?: () => number; db?: Database } = {}) {
   const scopeFor = (abbreviation: string) => (abbreviation === scope.abbreviation ? scope : undefined);
   return async (req: http.IncomingMessage, res: http.ServerResponse, path: string): Promise<boolean> => {
     if (path.startsWith(showPath) && req.method === "GET") {
@@ -92,6 +95,7 @@ export function appNoteRoutes(scope: AppScope, options: { sessionAfter?: () => n
       if (req.method !== "GET") return sendJson(res, 405, { error: "Use GET." }), true;
       return sendJson(res, 200, badgeData(scope, options.sessionAfter?.() ?? 0)), true;
     }
+    if (options.db && (await handleAppExtras(req, res, rest, scope, options.db))) return true;
     return handleNotes(req, res, rest, scopeFor, { inApp: true, listScope: () => scope });
   };
 }

@@ -66,7 +66,7 @@ export async function serve(db: Database, options: ServeOptions, restart: (why: 
   // The app's pages see and change this app's open notes only (the plan's access limits).
   // The button counts notes made since the dev server last started, so a restart resets it.
   let sessionAfter = options.sessionAfter ?? lastNoteNumber(app.projectDir);
-  const appNotes = appNoteRoutes({ abbreviation: app.abbreviation, projectDir: app.projectDir }, { sessionAfter: () => sessionAfter });
+  const appNotes = appNoteRoutes({ abbreviation: app.abbreviation, projectDir: app.projectDir }, { sessionAfter: () => sessionAfter, db });
   const routes: GatewayOptions["routes"] = async (req, res, path) => (await receive(req, res, path)) || appNotes(req, res, path);
 
   // Dev auto-update (decision 0006) keeps the Reviewist checkout this runs from up to date.
