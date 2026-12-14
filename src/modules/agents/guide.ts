@@ -1,3 +1,7 @@
+import fs from "node:fs";
+import path from "node:path";
+import { notesFolder } from "../notes/index.ts";
+
 /** The short guide for agents that ships with Reviewist: `reviewist guide`. */
 export function agentGuide(cli = "reviewist"): string {
   return `# Reviewist for agents
@@ -7,9 +11,9 @@ folder in the project's reviewist/ folder (FB-000042/NOTE.md, with a screenshot)
 is the one source of truth: change notes with these commands, not by editing NOTE.md.
 
 ## Set up
-  npm install, then npm link, in a clone of Reviewist   puts \`reviewist\` on PATH
-  ${cli} connect [folder] --yes                          connects a project (one per app)
-  ${cli} apps                                            lists connected apps
+Install Reviewist from its releases page (see its README), then:
+  ${cli} connect [folder] --yes   connects a project (one per app)
+  ${cli} apps                     lists connected apps
 
 ## Notes
 Commands use the app of the current folder (a worktree counts), or --app FB.
@@ -38,4 +42,34 @@ safeguard. The owner does those in the notes panel or on the PC.
   ${cli} runs                                    sessions and their state
   ${cli} prompt FB-42                            the prompt, for a session already open
 `;
+}
+
+/** First line of the README Reviewist keeps in a project's reviewist/ folder. */
+export const readmeMarker = "<!-- Made by Reviewist, which keeps this file current. Delete this line to keep your own edits. -->";
+
+/** The README in a project's reviewist/ folder: what the folder is, then the agent guide. */
+export function projectReadme(cli = "reviewist"): string {
+  return `${readmeMarker}
+This folder holds Reviewist notes for this app: one folder per note (FB-000042/NOTE.md, with
+a screenshot), and closed notes in archived/. Open the notes panel in the running app (npm run
+dev) to see them. The guide below is also what \`${cli} guide\` prints.
+
+${agentGuide(cli)}`;
+}
+
+/**
+ * Writes reviewist/README.md, or brings it up to date. A README whose first line isn't
+ * Reviewist's marker belongs to the user and is left alone.
+ */
+export function writeProjectReadme(projectDir: string, cli = "reviewist"): "written" | "unchanged" | "kept" {
+  const file = path.join(notesFolder(projectDir), "README.md");
+  const content = projectReadme(cli);
+  if (fs.existsSync(file)) {
+    const current = fs.readFileSync(file, "utf8");
+    if (current === content) return "unchanged";
+    if (!current.startsWith(readmeMarker)) return "kept";
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, content);
+  return "written";
 }

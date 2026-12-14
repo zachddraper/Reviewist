@@ -16,6 +16,7 @@ import {
   runStateLabels,
   sendNotes,
   setDefaultAgent,
+  writeProjectReadme,
 } from "../modules/agents/index.ts";
 import {
   addReply,
@@ -151,7 +152,9 @@ async function connectCommand(db: Database, args: string[]): Promise<void> {
     abbreviation = (await ask(`Abbreviation for note IDs [${plan.suggestedAbbreviation}]: `)) || plan.suggestedAbbreviation;
   }
   const app = connect(db, plan, abbreviation);
+  const readme = writeProjectReadme(app.projectDir);
   console.log(`Connected ${app.name} as ${app.abbreviation}. Notes go in ${app.projectDir}/reviewist (ignored by git).`);
+  if (readme !== "kept") console.log("reviewist/README.md tells agents and people how to use the notes.");
   console.log(`The "dev" script now starts through Reviewist: ${"reviewist dev -- " + app.devCommand}`);
 }
 
