@@ -12,12 +12,14 @@ import {
   clearArchive,
   closeNote,
   createNote,
+  deleteNotesFolder,
   ensureNotesFolder,
   findNote,
   hasNotes,
   isUnreadable,
   listNotes,
   type Note,
+  noteCount,
   NoteError,
   reopenNote,
   resolveRef,
@@ -102,6 +104,18 @@ test("numbers count up, are never reused, and survive clearing the archive", () 
   assert.throws(() => clearArchive(dir, 5), NoteError);
   assert.equal(clearArchive(dir, 1), 1);
   assert.equal(createNote(dir, "FB", note()).id, "FB-000003");
+});
+
+test("the whole notes folder is deleted only for the note count agreed to", () => {
+  const dir = project();
+  createNote(dir, "FB", note());
+  createNote(dir, "FB", note());
+  closeNote(dir, "FB-1");
+  assert.equal(noteCount(dir), 2);
+  assert.throws(() => deleteNotesFolder(dir, 1), NoteError);
+  assert.ok(fs.existsSync(path.join(dir, "reviewist")));
+  deleteNotesFolder(dir, 2);
+  assert.equal(fs.existsSync(path.join(dir, "reviewist")), false);
 });
 
 test("notes saved at the same moment from separate processes get different numbers", async () => {

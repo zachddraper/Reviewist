@@ -5,8 +5,8 @@ import path from "node:path";
 import { test } from "node:test";
 import { openDatabase } from "../../core/db/index.ts";
 import { createNote } from "../notes/index.ts";
-import { setSetting } from "../settings/index.ts";
-import { appFor, connect, detectFramework, planConnect, profileFor, profiles, refreshFrameworks, SetupError, suggestAbbreviation } from "./index.ts";
+import { getSetting, setSetting } from "../settings/index.ts";
+import { appFor, connect, detectFramework, disconnect, planConnect, profileFor, profiles, refreshFrameworks, SetupError, suggestAbbreviation } from "./index.ts";
 
 function app(pkg: object, indent = 2): string {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "rv-setup-")));
@@ -109,4 +109,22 @@ test("after an update, an app whose framework is now supported switches profile,
   assert.deepEqual(refreshFrameworks(db), [{ name: "later", label: "React" }]);
   assert.equal(profileFor(db, appFor(db, dir) ?? a).id, "react");
   assert.equal(profileFor(db, appFor(db, chosen) ?? b).id, "other");
+});
+
+test("disconnecting puts the dev command back and forgets the app and its settings, but not its notes", () => {
+  const db = openDatabase(":memory:");
+  const dir = app(next(), 4);
+  const before = fs.readFileSync(path.join(dir, "package.json"), "utf8");
+  const saved = connect(db, planConnect(db, dir), "PB");
+  setSetting(db, "notes.trackInGit", true, { appId: saved.id });
+  createNote(dir, "PB", { title: "x", tags: [], text: "" });
+  assert.equal(disconnect(db, saved, [dir]), dir);
+  assert.equal(fs.readFileSync(path.join(dir, "package.json"), "utf8"), before);
+  assert.equal(appFor(db, dir), undefined);
+  assert.equal(getSetting(db, "notes.trackInGit", saved.id), false);
+  assert.ok(fs.existsSync(path.join(dir, "reviewist")));
+  // Running it again finds nothing to change.
+  const again = connect(db, planConnect(db, dir), "PB");
+  fs.writeFileSync(path.join(dir, "package.json"), before);
+  assert.equal(disconnect(db, again, [dir]), undefined);
 });

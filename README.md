@@ -36,6 +36,10 @@ The reviewist/ folder gets a README.md that tells agents and people how the note
 same guide as `reviewist guide`). Reviewist keeps it current; delete its first line to keep
 your own edits instead.
 
+To stop using Reviewist in a project, run `reviewist disconnect` there. It puts the "dev" script
+back and forgets the app; it asks before deleting the reviewist/ folder, and keeps it unless you
+type the number of notes. `npm uninstall --global reviewist` then removes Reviewist itself.
+
 Every page of the app now has Reviewist's button:
 
 | | Phone | Desktop |
@@ -114,6 +118,7 @@ its version and what notes miss. Nothing is posted until you submit it.
 | `reviewist connect` | Connect the project in this folder (once) |
 | `reviewist dev -- <command>` | Run the dev server behind Reviewist; `reviewist connect` makes `npm run dev` do this |
 | `reviewist apps` | List connected apps |
+| `reviewist disconnect` | Undo connect: the "dev" script goes back to the app's own command and Reviewist forgets the app. Asks before deleting the reviewist/ folder (type the note count); otherwise the notes stay |
 | `reviewist note add`, `reviewist note list`, `reviewist note show`, `reviewist note reply`, `reviewist note status` | Notes by command, for people and agents |
 | `reviewist archive clear` | Delete an app's closed notes for good, after typing their count |
 | `reviewist agents add`, `reviewist agents remove`, `reviewist agents default`, `reviewist agents check` | Set up the agents Send uses |

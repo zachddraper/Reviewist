@@ -293,6 +293,22 @@ export function clearArchive(projectDir: string, confirmedCount: number): number
   });
 }
 
+/** How many notes the project has, open and archived. */
+export function noteCount(projectDir: string): number {
+  const dir = notesFolder(projectDir);
+  return idsIn(dir).length + idsIn(path.join(dir, archiveName)).length;
+}
+
+/**
+ * Deletes the whole `reviewist/` folder for good, when an app is disconnected. `confirmedCount`
+ * is the note count the person agreed to; if it changed since, nothing is deleted.
+ */
+export function deleteNotesFolder(projectDir: string, confirmedCount: number): void {
+  const count = noteCount(projectDir);
+  if (count !== confirmedCount) throw new NoteError(`The folder now has ${count} notes, not ${confirmedCount}. Nothing was deleted.`);
+  fs.rmSync(notesFolder(projectDir), { recursive: true, force: true });
+}
+
 /** True once the project has any note, open or archived. The abbreviation is then fixed. */
 export function hasNotes(projectDir: string): boolean {
   const dir = notesFolder(projectDir);

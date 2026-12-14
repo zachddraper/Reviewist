@@ -97,6 +97,11 @@ export function resetSetting(db: Database, key: string, options: Pick<SetOptions
   db.prepare("DELETE FROM settings WHERE scope = ? AND key = ?").run(scopeOf(options.appId), key);
 }
 
+/** Forgets every value set for one app, when it is disconnected. */
+export function clearAppSettings(db: Database, appId: number): void {
+  db.prepare("DELETE FROM settings WHERE scope = ?").run(scopeOf(appId));
+}
+
 export type SettingState = {
   key: string;
   description: string;
