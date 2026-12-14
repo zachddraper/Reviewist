@@ -113,13 +113,14 @@ export type ClaudeStart = { session: string; worktree: string };
 export const sessionName = (abbreviation: string, runId: number) => `reviewist-${abbreviation.toLowerCase()}-${runId}`;
 
 /**
- * Starts the background session in its own worktree of the project. The prompt is in a file
- * in the run's folder, which the session may read.
+ * Starts the background session in its own worktree of the project, with the prompt as its
+ * argument. A folder outside the project, such as Reviewist's own, would have to be trusted in
+ * Claude first (decision 0011), so the prompt isn't handed over as a file.
  */
 export async function startClaude(options: {
   projectDir: string;
   session: string;
-  promptFile: string;
+  prompt: string;
   permissionMode: string;
   allowedCommand: string;
 }): Promise<ClaudeStart> {
@@ -133,12 +134,11 @@ export async function startClaude(options: {
     options.session,
     "--permission-mode",
     options.permissionMode,
-    "--add-dir",
-    path.dirname(options.promptFile),
   ];
   // With accept-edits only, Reviewist's own note commands still need no answer.
   if (options.permissionMode === "acceptEdits") args.push("--allowedTools", `Bash(${options.allowedCommand} note:*)`);
-  args.push(`Read the file ${options.promptFile} and do what it says.`);
+  // Windows runs a .cmd \`claude\` through its shell, where a line break ends the command.
+  args.push(/\.(cmd|bat)$/i.test(claude) ? options.prompt.replace(/\s*\n\s*/g, " ") : options.prompt);
   const r = await runProgram(claude, args, { cwd: options.projectDir, timeoutMs: 60_000 });
   if (r.code !== 0) {
     const said = (r.stderr || r.stdout).trim().split(/\r?\n/).slice(-3).join(" ");

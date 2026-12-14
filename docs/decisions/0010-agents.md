@@ -1,5 +1,5 @@
 # 0010: Agents (step 5)
-- **Status:** proposed (the owner confirms with the step 5 pull request)
+- **Status:** accepted; the "Claude Code session" row is superseded by [0014](0014-claude-prompt-as-argument.md)
 - **Date:** 2026-12-13
 - **Decided by:** the step 5 build, for the owner to confirm; the permission mode by the owner
 

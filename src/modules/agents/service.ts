@@ -84,7 +84,8 @@ export async function sendNotes(db: Database, refs: readonly string[], options: 
   fs.mkdirSync(runDir, { recursive: true });
   const cli = reviewistCommand();
   const promptFile = path.join(runDir, "prompt.md");
-  fs.writeFileSync(promptFile, buildPrompt({ appName: app.name, abbreviation: app.abbreviation, notes: ids, by: agent.name, inWorktree: true, cli }));
+  const prompt = buildPrompt({ appName: app.name, abbreviation: app.abbreviation, notes: ids, by: agent.name, inWorktree: true, cli });
+  fs.writeFileSync(promptFile, prompt);
   updateRun(db, run.id, { runDir });
 
   try {
@@ -93,7 +94,7 @@ export async function sendNotes(db: Database, refs: readonly string[], options: 
       const started = await startClaude({
         projectDir: app.projectDir,
         session: name,
-        promptFile,
+        prompt,
         permissionMode: String(getSetting(db, "agents.permissionMode", app.id)),
         allowedCommand: cli,
       });
