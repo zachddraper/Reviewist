@@ -54,7 +54,9 @@ pill comes out from under it, away from the screen's edge. Its menus and
 popups look like the Next.js dev tools menu, light or dark as the device is.
 
 Inside the app, on any device: tap the badge, then **Notes** (or double-click the badge). This lists the app's open notes,
-with search (also by note ID, `FB-42`), status chips, and checkboxes to send several to an agent.
+with search (also by note ID, `FB-42`), status chips, and **Select** to choose several and send them to an agent. In select mode a click
+selects a note, Ctrl or Cmd+click adds one, Shift+click a range, Ctrl or Cmd+A all, and a drag in the
+list draws a box; **Select all**, **Deselect all**, **Cancel** or Esc. On a phone, a tap adds or removes a note.
 A note has its status, Reply, Show me, Close note, Reopen for a note that is Ready to check or
 Won't do, Send to an agent, Copy prompt and Create GitHub issue. "May be outdated" marks a note
 whose file changed since its commit. Closed notes are under **Archived**, where they can be
@@ -67,13 +69,15 @@ issue form is unsent. Clear an app's archive with `reviewist archive clear`.
 Set up an agent on the PC first, with `reviewist agents add`: Claude Code, or a custom command
 that gets the prompt on its standard input. Claude Code needs its command-line tool signed in
 (`claude auth login`) and the project trusted (run `claude` in it once); `reviewist agents check`
-checks both. Then in the notes panel, open a note (or tick several) and press **Send to Claude**. Each send starts a background
+checks both. Then in the notes panel, open a note (or select several) and press **Send to Claude**. Each note gets its own background
 session in a worktree of its own, which reads the notes, fixes them, replies and marks them Ready
 to check. It never merges. The note and the **Sessions** tab show its state and last activity;
 **Open in Claude** opens a Claude Code session on the PC without stopping it (`claude attach` while
 it runs, the Claude desktop app once it has ended), and
 **Copy prompt** covers a session you already have open. The `agents.permissionMode` setting says
-what a session may do without asking (default `auto`).
+what a session may do without asking (default `auto`). At most `agents.maxRunning` sessions work
+at once (default 5); the rest wait as Queued and start as others finish. Change it with
+`reviewist settings set agents.maxRunning 10`, or `0` for no limit.
 
     reviewist agents add Claude --type claude-code
     reviewist send FB-42 FB-43

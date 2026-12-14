@@ -76,8 +76,8 @@ export async function handleAppExtras(req: http.IncomingMessage, res: http.Serve
     if (what === "send" && parts.length === 2) {
       must("POST");
       const b = await readJson(req);
-      const run = await sendNotes(db, notesIn(scope, b), { agent: agentOf(b), app: scope.abbreviation });
-      return sendJson(res, 200, { run: run.id, data: await dataFor(db, scope) }), true;
+      const runs = await sendNotes(db, notesIn(scope, b), { agent: agentOf(b), app: scope.abbreviation });
+      return sendJson(res, 200, { runs: runs.map((r) => r.id), data: await dataFor(db, scope) }), true;
     }
     if (what === "runs" && id && parts.length === 4) {
       const run = runOf(db, scope, id);

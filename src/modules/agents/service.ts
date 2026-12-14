@@ -68,18 +68,83 @@ export async function checksFor(db: Database, appAbbreviation?: string): Promise
 const runsHome = () => path.join(reviewistHome(), "runs");
 const worktreesHome = () => path.join(reviewistHome(), "worktrees");
 
-/** Starts a session for the chosen notes with the named agent, or the default one. */
-export async function sendNotes(db: Database, refs: readonly string[], options: { agent?: string; app?: string } = {}): Promise<Run> {
+/** How many sessions may work at once; 0 means no limit (setting `agents.maxRunning`). */
+const maxRunning = (db: Database) => Number(getSetting(db, "agents.maxRunning")) || Infinity;
+const active = (db: Database) => listRuns(db, undefined, 500).filter((r) => r.state === "working" || r.state === "waiting").length;
+
+/**
+ * Starts one session per chosen note with the named agent, or the default one (the owner,
+ * 2026-12-14). Past `agents.maxRunning` sessions at once, the rest wait as Queued and start as
+ * others end.
+ */
+export async function sendNotes(db: Database, refs: readonly string[], options: { agent?: string; app?: string } = {}): Promise<Run[]> {
   const { app, ids } = chooseNotes(db, refs, options.app);
   const agent = options.agent ? findAgent(db, options.agent) : defaultAgent(db, app.id);
   if (!agent) throw new AgentError(options.agent ? `There's no agent called ${options.agent}.` : "Set up an agent first: reviewist agents add Claude --type claude-code");
+  await canStart(app, agent);
+  const runs: Run[] = [];
+  for (const id of ids) {
+    const run = createRun(db, { appId: app.id, agentId: agent.id, agentName: agent.name, agentType: agent.type, notes: [id], runDir: "", state: "queued" });
+    runs.push(updateRun(db, run.id, { detail: "Waiting for a free session" }));
+  }
+  await startQueued(db);
+  return runs.map((r) => getRun(db, r.id) as Run);
+}
+
+/** Throws AgentError when this agent can't work on this app now. */
+async function canStart(app: App, agent: { type: string }): Promise<void> {
   if (!isRepository(app.projectDir)) throw new AgentError(`${app.name} isn't a git repository. Sending needs git, for the session's own worktree.`);
   if (agent.type === "claude-code") {
     const failed = (await claudeChecks(app.projectDir)).find((c) => c.ok === false);
     if (failed) throw new AgentError(`${failed.text}. ${failed.fix ?? ""}`.trim());
   }
+}
 
-  const run = createRun(db, { appId: app.id, agentId: agent.id, agentName: agent.name, agentType: agent.type, notes: ids, runDir: "" });
+let starting: Promise<void> | undefined;
+let lookAgain = false;
+/**
+ * Starts queued sessions, oldest first, while fewer than the limit are working. Only one pass runs
+ * at a time; a call during a pass makes it look once more, so a run queued meanwhile isn't missed.
+ */
+export function startQueued(db: Database): Promise<void> {
+  lookAgain = true;
+  if (starting) return starting;
+  const pass = async () => {
+    while (lookAgain) {
+      lookAgain = false;
+      for (;;) {
+        if (active(db) >= maxRunning(db)) break;
+        const next = listRuns(db, undefined, 500).filter((r) => r.state === "queued").at(-1);
+        if (!next) break;
+        await launch(db, next).catch(() => undefined);
+      }
+    }
+  };
+  // Cleared only after it's stored: a pass with nothing to start finishes without waiting.
+  const p = pass().finally(() => {
+    if (starting === p) starting = undefined;
+  });
+  starting = p;
+  return p;
+}
+
+/** Starts a queued run's session. Marks it Failed, and throws, when it can't start. */
+async function launch(db: Database, queued: Run): Promise<Run> {
+  const app = listApps(db).find((a) => a.id === queued.appId);
+  const agent = queued.agentId === undefined ? undefined : listAgents(db).find((a) => a.id === queued.agentId);
+  const fail = (message: string) => {
+    updateRun(db, queued.id, { state: "failed", detail: message });
+    return new AgentError(message);
+  };
+  if (!app) throw fail("Its app isn't connected any more.");
+  if (!agent) throw fail(`The agent ${queued.agentName} was removed.`);
+  try {
+    await canStart(app, agent);
+  } catch (err) {
+    throw fail((err as Error).message);
+  }
+  const ids = queued.notes;
+  const run = updateRun(db, queued.id, { state: "working", detail: "Starting" });
   const runDir = path.join(runsHome(), String(run.id));
   fs.mkdirSync(runDir, { recursive: true });
   const cli = reviewistCommand();
@@ -109,6 +174,7 @@ export async function sendNotes(db: Database, refs: readonly string[], options: 
       try {
         const now = getRun(db, run.id);
         if (now && !isEnded(now.state)) updateRun(db, run.id, customEnd(now));
+        void startQueued(db);
       } catch {
         // The database is closed: the next look at the run decides.
       }
@@ -122,8 +188,7 @@ export async function sendNotes(db: Database, refs: readonly string[], options: 
     });
     return updateRun(db, run.id, { pid: child.pid, worktree, detail: "Started" });
   } catch (err) {
-    updateRun(db, run.id, { state: "failed", detail: (err as Error).message });
-    throw new AgentError((err as Error).message);
+    throw fail((err as Error).message);
   }
 }
 
@@ -154,8 +219,8 @@ const lookEveryMs = 4000;
 /** Brings the state of unfinished runs up to date. Each run is looked at once every few seconds at most. */
 export async function refreshRuns(db: Database, runs: Run[] = listRuns(db, undefined, 50), options: { now?: boolean } = {}): Promise<void> {
   const now = Date.now();
-  const due = runs.filter((r) => !isEnded(r.state) && (options.now || now - (lastLook.get(r.id) ?? 0) >= lookEveryMs));
-  if (!due.length) return;
+  const due = runs.filter((r) => !isEnded(r.state) && r.state !== "queued" && (options.now || now - (lastLook.get(r.id) ?? 0) >= lookEveryMs));
+  if (!due.length) return void (await startQueued(db));
   for (const r of due) lastLook.set(r.id, now);
   const apps = new Map(listApps(db).map((a) => [a.id, a]));
 
@@ -187,6 +252,7 @@ export async function refreshRuns(db: Database, runs: Run[] = listRuns(db, undef
       if (Object.keys(change).length) updateRun(db, r.id, change);
     }
   }
+  await startQueued(db);
 }
 
 export function runInfo(r: Run, apps: Map<number, App>): RunInfo {
@@ -200,7 +266,7 @@ export function runInfo(r: Run, apps: Map<number, App>): RunInfo {
     detail: r.detail,
     startedAt: r.startedAt,
     endedAt: r.endedAt,
-    canStop: r.state === "working",
+    canStop: r.state === "working" || r.state === "queued",
     canOpen: r.agentType === "claude-code" && !!r.session,
   };
 }
@@ -228,9 +294,17 @@ function runOrThrow(db: Database, id: number): { run: Run; app: App } {
 export async function stopRun(db: Database, id: number): Promise<Run> {
   const { run, app } = runOrThrow(db, id);
   if (isEnded(run.state)) return run;
+  if (run.state === "queued") return updateRun(db, id, { state: "stopped", detail: "Cancelled before it started" });
   if (run.agentType === "claude-code" && run.session) await stopClaude(run.session, app.projectDir);
   if (run.agentType === "custom" && run.pid && isRunning(run.pid)) await stopTree(run.pid);
-  return updateRun(db, id, { state: "stopped", detail: "Stopped by you" });
+  const stopped = updateRun(db, id, { state: "stopped", detail: "Stopped by you" });
+  await startQueued(db);
+  return stopped;
+}
+
+/** Starts queued sessions when there's room; for a running Reviewist to call every few seconds. */
+export async function followQueue(db: Database): Promise<void> {
+  if (listRuns(db, undefined, 500).some((r) => r.state === "queued")) await refreshRuns(db);
 }
 
 /**

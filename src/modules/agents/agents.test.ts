@@ -13,7 +13,7 @@ import { openDatabase } from "../../core/db/index.ts";
 import { startGateway } from "../../core/gateway/index.ts";
 import { appNoteRoutes } from "../inbox/index.ts";
 import { closeNote, createNote, ensureNotesFolder, setStatus } from "../notes/index.ts";
-import { getSetting } from "../settings/index.ts";
+import { getSetting, setSetting } from "../settings/index.ts";
 import {
   addAgent,
   AgentError,
@@ -22,6 +22,7 @@ import {
   chooseNotes,
   defaultAgent,
   getRun,
+  listRuns,
   newestTranscript,
   parseSessions,
   promptFor,
@@ -74,6 +75,8 @@ let ot: ReturnType<typeof project>;
 let fbId: number;
 
 before(() => {
+  // Sessions the tests leave working would otherwise fill the default limit of 5; the limit has its own test.
+  setSetting(db, "agents.maxRunning", 0);
   fb = project("FB");
   ot = project("OT");
   const insert = db.prepare("INSERT INTO apps (name, abbreviation, project_dir, framework, dev_command, connected_at) VALUES (?, ?, ?, 'other', 'node x', ?)");
@@ -136,7 +139,8 @@ test("notes sent together come from one app, are open and can be read", () => {
 
 test("a note sent to Claude Code runs in the background in its own worktree, and comes back Ready to check", async () => {
   const n = fb.add("Send me");
-  const run = await sendNotes(db, [n.id]);
+  const [run] = await sendNotes(db, [n.id]);
+  assert.ok(run);
   assert.equal(run.agentName, "Claude");
   assert.equal(run.state, "working");
   const call = fakeState().calls.find((c) => c.args[0] === "--bg");
@@ -179,8 +183,9 @@ test("Send refuses when Claude Code isn't signed in or doesn't trust the project
 
 test("a custom agent runs its command in a worktree, with the prompt on its input", async () => {
   const n = fb.add("Custom");
-  const run = await sendNotes(db, [n.id], { agent: "Echo" });
-  assert.ok(run.worktree && fs.existsSync(run.worktree), "the worktree exists");
+  const [run] = await sendNotes(db, [n.id], { agent: "Echo" });
+  assert.ok(run);
+  assert.ok(run.worktree && fs.existsSync(run.worktree), `the worktree exists: ${JSON.stringify(run)}`);
   assert.match(git(run.worktree, "branch", "--show-current"), /^reviewist\/reviewist-fb-\d+/);
   // The process's end is heard as it exits, or seen on the next look once it's gone.
   const log = path.join(run.runDir, "log.txt");
@@ -194,7 +199,8 @@ test("a custom agent runs its command in a worktree, with the prompt on its inpu
 });
 
 test("a session can be stopped", async () => {
-  const run = await sendNotes(db, [fb.add("Stop me").id]);
+  const [run] = await sendNotes(db, [fb.add("Stop me").id]);
+  assert.ok(run);
   const stopped = await stopRun(db, run.id);
   assert.equal(stopped.state, "stopped");
   assert.equal(fakeState().sessions[run.session as string]?.state, "stopped");
@@ -274,5 +280,29 @@ test("the app's address can send this app's notes but never set up agents (decis
     assert.equal((await agentsData(db)).agents.length, before, "no agent was added or removed");
   } finally {
     await gw.close();
+  }
+});
+
+test("several notes start one session each, and past agents.maxRunning the rest wait as Queued", async () => {
+  const busy = listRuns(db).filter((r) => r.state === "working" || r.state === "waiting").length;
+  setSetting(db, "agents.maxRunning", busy + 2);
+  try {
+    const ids = [fb.add("One").id, fb.add("Two").id, fb.add("Three").id];
+    const runs = await sendNotes(db, ids, { agent: "Claude" });
+    assert.deepEqual(runs.map((r) => r.notes), ids.map((id) => [id]), "one session per note");
+    assert.deepEqual(runs.map((r) => r.state), ["working", "working", "queued"]);
+    const info = (await agentsData(db)).runs.find((r) => r.id === runs[2]?.id);
+    assert.equal(info?.state, "queued");
+    assert.equal(info?.canStop, true, "a queued session can be cancelled");
+    // One ends: the queued one starts.
+    await stopRun(db, runs[0]!.id);
+    assert.equal(getRun(db, runs[2]!.id)?.state, "working");
+    // 0 is no limit.
+    setSetting(db, "agents.maxRunning", 0);
+    const more = await sendNotes(db, [fb.add("Four").id, fb.add("Five").id, fb.add("Six").id], { agent: "Claude" });
+    assert.ok(more.every((r) => r.state === "working"));
+    for (const r of [...runs, ...more]) await stopRun(db, r.id);
+  } finally {
+    setSetting(db, "agents.maxRunning", 0);
   }
 });

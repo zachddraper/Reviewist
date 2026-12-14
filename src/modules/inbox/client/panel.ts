@@ -65,8 +65,16 @@ export function makePanel(options: PanelOptions): Panel {
   let tab: "open" | "archived" | "sessions" = "open";
   let search = "";
   let statusFilter = "";
-  /** Notes chosen with their checkboxes, for Send or Copy prompt. */
+  /**
+   * Select mode (the owner, 2026-12-14): Select turns it on; click selects one note, Ctrl or Cmd
+   * click toggles one, Shift click selects a range, Ctrl or Cmd+A selects all, a drag in the list
+   * draws a box, and on a phone a tap toggles. The selected notes go to Send or Copy prompt.
+   */
+  let selecting = false;
   const chosen = new Set<string>();
+  /** Where a Shift click's range starts. */
+  let anchorId: string | undefined;
+  const coarse = matchMedia("(pointer: coarse)").matches;
   let agents: AgentsData | undefined;
   // The list column: tabs, then (on Open) search, status chips and the chosen notes' buttons, then the rows.
   const tabsBox = el("div");
@@ -114,6 +122,8 @@ export function makePanel(options: PanelOptions): Panel {
       const b = button("", id === tab ? "tab on" : "tab", () => {
         if (tab === id) return;
         tab = id;
+        selecting = false;
+        chosen.clear();
         pinned = false;
         void load({ pickFirst: true });
       });
@@ -175,39 +185,128 @@ export function makePanel(options: PanelOptions): Panel {
     if (tab === "open") renderChips();
     const notes = shownNotes();
     for (const id of [...chosen]) if (!open.some((n) => n.id === id && !n.problem)) chosen.delete(id);
-    if (tab === "open") renderChoose(notes);
     if (notes.length === 0) {
       const none = search || statusFilter ? "No notes match." : tab === "open" ? "No open notes for this app." : "No closed notes for this app.";
       listBox.append(el("div", "empty", none));
     }
+    listBox.classList.toggle("selecting", selecting);
     for (const n of notes) {
-      const row = button("", "row", () => void showNote(n.id));
+      const row = button("", "row", () => undefined);
+      row.addEventListener("click", (e) => (selecting ? pickRow(n.id, e) : void showNote(n.id)));
       row.dataset.id = n.id;
       row.append(el("span", "id", n.id), el("span", statusClass(n.status), n.problem ? "Can't be read" : n.status));
       row.append(el("span", "title", n.problem ? n.problem : n.title));
       const meta = [n.tags.join(", "), n.page, n.replies ? `${n.replies} repl${n.replies === 1 ? "y" : "ies"}` : ""].filter(Boolean).join(" · ");
       if (meta) row.append(el("span", "meta", meta));
       if (n.problem) row.disabled = true;
-      if (tab !== "open") {
-        listBox.append(row);
-        continue;
-      }
-      const item = el("div", "item");
-      const box = el("input", "pick");
-      box.type = "checkbox";
-      box.checked = chosen.has(n.id);
-      box.disabled = !!n.problem;
-      box.setAttribute("aria-label", `Choose ${n.id}`);
-      box.addEventListener("change", () => {
-        if (box.checked) chosen.add(n.id);
-        else chosen.delete(n.id);
-        renderChoose(shownNotes());
-      });
-      item.append(box, row);
-      listBox.append(item);
+      listBox.append(row);
     }
     mark();
+    showSelection();
   }
+
+  const pickable = () => (tab === "open" ? shownNotes().filter((n) => !n.problem) : []);
+
+  /** A click or tap on a row in select mode. */
+  function pickRow(id: string, e: MouseEvent) {
+    if (dragged) return;
+    const ids = pickable().map((n) => n.id);
+    if (e.shiftKey && anchorId && ids.includes(anchorId)) {
+      const i = ids.indexOf(anchorId), j = ids.indexOf(id);
+      if (!(e.ctrlKey || e.metaKey)) chosen.clear();
+      for (const r of ids.slice(Math.min(i, j), Math.max(i, j) + 1)) chosen.add(r);
+    } else if (e.ctrlKey || e.metaKey || coarse) {
+      if (chosen.has(id)) chosen.delete(id);
+      else chosen.add(id);
+      anchorId = id;
+    } else {
+      chosen.clear();
+      chosen.add(id);
+      anchorId = id;
+    }
+    showSelection();
+  }
+
+  /** Marks the selected rows and redraws the select bar, without rebuilding the list. */
+  function showSelection() {
+    for (const r of listBox.querySelectorAll<HTMLElement>(".row")) {
+      const on = selecting && chosen.has(r.dataset.id ?? "");
+      r.classList.toggle("selected", on);
+      if (selecting) r.setAttribute("aria-selected", String(on));
+      else r.removeAttribute("aria-selected");
+    }
+    if (tab === "open") renderChoose();
+  }
+
+  function setSelecting(on: boolean) {
+    selecting = on;
+    chosen.clear();
+    anchorId = undefined;
+    listBox.classList.toggle("selecting", on);
+    showSelection();
+  }
+
+  // Box select: a drag in the list, in select mode, selects the rows it touches.
+  let drag: { x: number; y: number; base: Set<string>; box?: HTMLElement } | undefined;
+  let dragged = false;
+  listBox.addEventListener("pointerdown", (e) => {
+    dragged = false;
+    if (!selecting || e.button !== 0 || e.pointerType === "touch") return;
+    drag = { x: e.clientX, y: e.clientY, base: e.ctrlKey || e.metaKey ? new Set(chosen) : new Set() };
+  });
+  listBox.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    if (!drag.box) {
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
+      drag.box = el("div", "select-box");
+      listBox.append(drag.box);
+      listBox.setPointerCapture(e.pointerId);
+    }
+    const area = listBox.getBoundingClientRect();
+    const x = Math.max(area.left, Math.min(drag.x, e.clientX));
+    const y = Math.max(area.top, Math.min(drag.y, e.clientY));
+    const w = Math.min(area.right, Math.max(drag.x, e.clientX)) - x;
+    const h = Math.min(area.bottom, Math.max(drag.y, e.clientY)) - y;
+    Object.assign(drag.box.style, { left: `${x - area.left + listBox.scrollLeft}px`, top: `${y - area.top + listBox.scrollTop}px`, width: `${w}px`, height: `${h}px` });
+    chosen.clear();
+    for (const id of drag.base) chosen.add(id);
+    for (const r of listBox.querySelectorAll<HTMLButtonElement>(".row:not(:disabled)")) {
+      const b = r.getBoundingClientRect();
+      if (b.bottom > y && b.top < y + h && b.right > x && b.left < x + w) chosen.add(r.dataset.id ?? "");
+    }
+    showSelection();
+  });
+  const endDrag = () => {
+    if (drag?.box) {
+      drag.box.remove();
+      dragged = true;
+      // The click that ends a drag isn't a click on a row.
+      setTimeout(() => (dragged = false), 0);
+    }
+    drag = undefined;
+  };
+  listBox.addEventListener("pointerup", endDrag);
+  listBox.addEventListener("pointercancel", endDrag);
+
+  // Esc leaves select mode and Ctrl or Cmd+A selects every note shown, unless something is being typed in.
+  // On the window, ahead of the overlay's own Esc, which would close the panel.
+  const onKey = (e: KeyboardEvent) => {
+    if (!selecting || !alive || panel.getRootNode() instanceof Document) return;
+    const t = e.composedPath()[0];
+    const typing = t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+    const root = panel.getRootNode() as ShadowRoot;
+    if (e.key === "Escape" && !root.querySelector?.(".rv-lightbox")) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      setSelecting(false);
+    } else if (!typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      for (const n of pickable()) chosen.add(n.id);
+      showSelection();
+    }
+  };
+  window.addEventListener("keydown", onKey, true);
 
   /** All, then each status with its count among the notes the search leaves. */
   function renderChips() {
@@ -228,23 +327,24 @@ export function makePanel(options: PanelOptions): Panel {
     }
   }
 
-  /** Choose every note shown, and with some chosen: Send to the agent, Copy prompt and Clear. */
-  function renderChoose(notes: NoteSummary[]) {
+  /** At rest: how many notes and Select. In select mode: the count, Select all, Deselect all, Cancel, and Send and Copy prompt. */
+  function renderChoose() {
     chooseBox.replaceChildren();
-    const pickable = notes.filter((n) => !n.problem);
-    if (pickable.length === 0) return;
-    const all = el("input", "pick");
-    all.type = "checkbox";
-    all.checked = pickable.every((n) => chosen.has(n.id));
-    all.setAttribute("aria-label", "Choose every note shown");
-    all.addEventListener("change", () => {
-      for (const n of pickable) {
-        if (all.checked) chosen.add(n.id);
-        else chosen.delete(n.id);
-      }
-      renderList();
-    });
-    chooseBox.append(all, el("span", "chosen-count", chosen.size ? `${chosen.size} chosen` : `${pickable.length} note${pickable.length === 1 ? "" : "s"}`));
+    const notes = pickable();
+    if (notes.length === 0 && !selecting) return;
+    const line = el("div", "select-line");
+    const links = el("div", "select-links");
+    line.append(el("span", "chosen-count", selecting ? `${chosen.size} selected` : `${notes.length} note${notes.length === 1 ? "" : "s"}`), links);
+    chooseBox.append(line);
+    if (!selecting) return void links.append(button("Select", "link", () => setSelecting(true)));
+    links.append(
+      button("Select all", "link", () => {
+        for (const n of notes) chosen.add(n.id);
+        showSelection();
+      }),
+      button("Deselect all", "link", () => (chosen.clear(), showSelection())),
+      button("Cancel", "link", () => setSelecting(false)),
+    );
     if (!chosen.size) return;
     const ids = [...chosen];
     const fail = (err: unknown) => (listError.textContent = (err as Error).message);
@@ -260,8 +360,8 @@ export function makePanel(options: PanelOptions): Panel {
         try {
           const r = await api.send(ids, def);
           agents = r.data;
-          chosen.clear();
-          options.toast(`Sent ${ids.length} note${ids.length === 1 ? "" : "s"} to ${def}.`);
+          options.toast(ids.length === 1 ? `Sent ${ids[0]} to ${def}.` : `Started ${ids.length} ${def} sessions, one per note.`);
+          setSelecting(false);
           renderList();
         } catch (err) {
           fail(err);
@@ -280,7 +380,6 @@ export function makePanel(options: PanelOptions): Panel {
           fail(err);
         }
       }),
-      button("Clear", "plain", () => (chosen.clear(), renderList())),
     );
     chooseBox.append(row);
   }
@@ -509,6 +608,7 @@ export function makePanel(options: PanelOptions): Panel {
     stop() {
       alive = false;
       clearInterval(timer);
+      window.removeEventListener("keydown", onKey, true);
     },
   };
 }

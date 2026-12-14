@@ -8,7 +8,7 @@ export { agentGuide } from "./guide.ts";
 export { buildPrompt, reviewistCommand } from "./prompt.ts";
 export { getRun, listRuns } from "./runs.ts";
 export type { Run } from "./runs.ts";
-export { agentsData, checksFor, chooseNotes, maxNotesPerSend, openRun, promptFor, refreshRuns, runInfo, runLog, sendNotes, stopRun } from "./service.ts";
+export { agentsData, checksFor, chooseNotes, maxNotesPerSend, followQueue, openRun, promptFor, refreshRuns, startQueued, runInfo, runLog, sendNotes, stopRun } from "./service.ts";
 export { addAgent, AgentError, defaultAgent, findAgent, listAgents, removeAgent, setDefaultAgent } from "./store.ts";
 export type { Agent } from "./store.ts";
 export { agentTypeLabels, runStateLabels } from "./types.ts";

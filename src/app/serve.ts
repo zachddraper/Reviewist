@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import type { Database } from "../core/db/index.ts";
 import { devUpdater } from "../core/dev-update/index.ts";
 import { type GatewayOptions, startGateway } from "../core/gateway/index.ts";
+import { followQueue } from "../modules/agents/index.ts";
 import { appNoteRoutes, lastNoteNumber } from "../modules/inbox/index.ts";
 import { bundleVersion, noteRoutes, overlayScript, type UpdateNotice } from "../modules/overlay/index.ts";
 import { getSetting } from "../modules/settings/index.ts";
@@ -120,6 +121,9 @@ export async function serve(db: Database, options: ServeOptions, restart: (why: 
   started.gateway = gateway;
   recordPort(db, app.id, gateway.port);
   releases.start();
+  // Queued agent sessions (agents.maxRunning) start as others finish, even with no panel open.
+  const queue = setInterval(() => void followQueue(db).catch(() => {}), 10_000);
+  queue.unref();
   say(`${app.name} (${app.abbreviation}, ${profile.label}) on http://localhost:${appPort}. Notes go to ${app.projectDir}/reviewist`);
   if (autoUpdate()) say("Dev auto-update is on: page loads pull and build new commits on the Reviewist folder's branch.");
 
@@ -131,6 +135,7 @@ export async function serve(db: Database, options: ServeOptions, restart: (why: 
     sessionAfter: () => sessionAfter,
     async close() {
       releases.stop();
+      clearInterval(queue);
       await gateway.close();
     },
   };
