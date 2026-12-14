@@ -34,7 +34,6 @@ import {
   stopClaude,
   stopRun,
   trustsFolder,
-  waitForExit,
 } from "./index.ts";
 
 const tmp = (prefix: string) => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -163,7 +162,7 @@ test("a note sent to Claude Code runs in the background in its own worktree, and
   await refreshRuns(db, [getRun(db, run.id)!], { now: true });
   assert.equal(getRun(db, run.id)?.state, "finished");
   const info = (await agentsData(db)).runs.find((r) => r.id === run.id);
-  assert.equal(info?.canOpen, true, "a stopped Claude session can move to the desktop app");
+  assert.equal(info?.canOpen, true, "a Claude session can be opened to watch it");
   assert.equal(info?.canStop, false);
 });
 
@@ -225,11 +224,10 @@ test("Open in Claude resumes by the full session id, from Claude Code's list or 
   setSession("reviewist-rs-1", { state: "idle" });
   const listed = await resumeTarget("reviewist-rs-1", project);
   assert.match(listed?.sessionId ?? "", /^[0-9a-f]{8}-[0-9a-f]{4}-/);
-  assert.equal(listed?.running, true, "a finished session's process can still be alive, and then --resume refuses it");
+  assert.equal(listed?.running, true, "a finished session's process can still be alive; then it's opened with claude attach");
   assert.ok(listed?.id);
   await stopClaude("reviewist-rs-1", project);
   assert.equal(fakeState().calls.at(-1)?.args.join(" "), `stop ${listed?.id}`, "claude stop gets the short id");
-  assert.equal(await waitForExit("reviewist-rs-1", project, 1000), true);
   assert.equal((await resumeTarget("reviewist-rs-1", project))?.running, false);
   const worktree = path.join(project, ".claude", "worktrees", "reviewist-rs-9");
   fs.mkdirSync(worktree, { recursive: true });

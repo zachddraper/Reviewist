@@ -37,7 +37,7 @@ export type RunInfo = {
   startedAt: string;
   endedAt?: string;
   canStop: boolean;
-  /** Claude Code sessions move to the Claude desktop app once they stop or wait for an answer. */
+  /** Claude Code sessions can be opened: `claude attach` while alive, the Claude app once ended. */
   canOpen: boolean;
 };
 
