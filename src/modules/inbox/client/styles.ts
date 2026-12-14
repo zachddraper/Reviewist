@@ -64,7 +64,7 @@ ${menuTheme}
 .select-links button.link { font-size: 13px; }
 .choose .buttons button { height: 28px; font-size: 13px; padding: 0 10px; }
 .selecting { position: relative; user-select: none; -webkit-user-select: none; }
-.row.selected, .row.selected:hover { background: rgba(47, 111, 219, .18); }
+.row.selected, .row.selected:hover { background: none; box-shadow: inset 0 0 0 1px #2f6fdb; }
 .select-box { position: absolute; z-index: 2; pointer-events: none; border: 1px solid #2f6fdb; background: rgba(47, 111, 219, .12); border-radius: 2px; }
 .side > .error { color: var(--rv-danger); font-size: 13px; padding: 0 6px; }
 .side > .error:empty { display: none; }
