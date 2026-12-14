@@ -41,7 +41,7 @@ import { releaseUpdates, requestSupport, type SupportRequest, versionAt } from "
 import { dev } from "./dev.ts";
 import { reviewistRoot } from "./serve.ts";
 
-const usage = `Usage: reviewist <command>
+export const usage = `Usage: reviewist <command>
 
   connect [folder] [--abbreviation FB] [--yes]   Connect a project (default: this folder)
   dev [--port N] -- <dev command>                 Run the dev server behind Reviewist

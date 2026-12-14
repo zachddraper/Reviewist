@@ -97,7 +97,23 @@ If your app's framework isn't supported yet, `reviewist connect` (or `reviewist 
 a link to ask for it on GitHub: an existing request, or a new one filled in with the framework,
 its version and what notes miss. Nothing is posted until you submit it.
 
-`reviewist help` lists everything. Reviewist keeps its database in `~/.reviewist`; set
+### Commands
+| Command | What it does |
+|---|---|
+| `reviewist connect` | Connect the project in this folder (once) |
+| `reviewist dev -- <command>` | Run the dev server behind Reviewist; `reviewist connect` makes `npm run dev` do this |
+| `reviewist apps` | List connected apps |
+| `reviewist note add`, `reviewist note list`, `reviewist note show`, `reviewist note reply`, `reviewist note status` | Notes by command, for people and agents |
+| `reviewist archive clear` | Delete an app's closed notes for good, after typing their count |
+| `reviewist agents add`, `reviewist agents remove`, `reviewist agents default`, `reviewist agents check` | Set up the agents Send uses |
+| `reviewist send`, `reviewist runs`, `reviewist prompt` | Send notes to an agent, follow its sessions, or get the prompt for a session already open |
+| `reviewist guide` | The short guide for agents |
+| `reviewist update`, `reviewist update --install`, `reviewist update --skip` | Check for, install or skip a release |
+| `reviewist support` | Ask for a framework to be supported |
+| `reviewist settings`, `reviewist settings get`, `reviewist settings set`, `reviewist settings reset` | See and change settings |
+| `reviewist --version` | The version installed |
+
+`reviewist help` lists every option. Reviewist keeps its database in `~/.reviewist`; set
 `REVIEWIST_HOME` to use another folder.
 
 ## Developing
@@ -121,7 +137,9 @@ forward: uncommitted changes or a rewritten branch stop it, and nothing is disca
 Fork the repo and open a pull request against `dev`. [MIT license](LICENSE).
 
 ## Releasing (maintainers)
-`dev` is merged into `main` once the full release check passes on Ubuntu and Windows. Then set the
-version in `package.json`, add `docs/releases/vX.Y.Z.md`, and push the tag `vX.Y.Z` on `main`: the
-Release workflow builds the package and publishes the GitHub release, which running copies then
-offer as an update ([decision 0013](docs/decisions/0013-updates-and-releases.md)).
+On `dev`, set the new version in `package.json` and add `docs/releases/vX.Y.Z.md`. Then open a pull
+request from `dev` into `main`; once the full release check passes on Ubuntu and Windows and the
+owner says go, merge it (a regular merge). The Release workflow then tags the merge, builds the
+package and publishes the GitHub release, which running copies offer as an update. Nobody tags or
+edits a release page by hand: to fix a release's notes, change its file, and the page follows
+([decision 0019](docs/decisions/0019-releases-publish-themselves.md)).

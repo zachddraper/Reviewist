@@ -1,35 +1,63 @@
 name: Release
 
-# Pushing a version tag (v1.0.0) on main publishes that release on GitHub, with the built
-# package that `npm install --global` and Reviewist's Update install (decision 0013). The notes
-# come from docs/releases/<tag>.md. Tag only with the owner's OK, after the release check passed.
+# Releases publish themselves (decision 0019). When a merge reaches main with a version in
+# package.json that has no release yet, this tags it, builds the package and publishes the
+# GitHub release with the notes in docs/releases/v<version>.md. On main and dev, every
+# published release's page is kept the same as its notes file, so fixing a notes file fixes
+# the page. Nobody tags or edits a release page by hand.
 on:
   push:
-    tags: ["v*.*.*"]
+    branches: [main, dev]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: The tag is on main and matches package.json
+      - name: Is this version released yet?
+        id: version
         run: |
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
-          test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
-          test -f "docs/releases/$GITHUB_REF_NAME.md"
+          version="v$(node -p "require('./package.json').version")"
+          echo "tag=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "$version" > /dev/null 2>&1; then echo "released=true" >> "$GITHUB_OUTPUT"; else echo "released=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Notes for the new version
+        if: github.ref == 'refs/heads/main' && steps.version.outputs.released == 'false'
+        run: |
+          test -f "docs/releases/${{ steps.version.outputs.tag }}.md" || { echo "::error::Add docs/releases/${{ steps.version.outputs.tag }}.md before releasing."; exit 1; }
       - uses: actions/setup-node@v4
+        if: github.ref == 'refs/heads/main' && steps.version.outputs.released == 'false'
         with:
           node-version: 26
           cache: npm
-      - run: npm ci
-      - run: npm run build
-      - run: npm pack
-      - name: Publish the release
+      - name: Build and publish
+        if: github.ref == 'refs/heads/main' && steps.version.outputs.released == 'false'
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "reviewist-${GITHUB_REF_NAME#v}.tgz" --title "Reviewist $GITHUB_REF_NAME" --notes-file "docs/releases/$GITHUB_REF_NAME.md" --verify-tag
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          npm ci
+          npm run build
+          npm pack
+          gh release create "$TAG" "reviewist-${TAG#v}.tgz" --target "$GITHUB_SHA" --title "Reviewist $TAG" --notes-file "docs/releases/$TAG.md"
+      - name: Release pages match their notes files
+        run: |
+          for file in docs/releases/v*.md; do
+            [ -e "$file" ] || continue
+            tag="$(basename "$file" .md)"
+            current="$(gh release view "$tag" --json body --jq .body 2>/dev/null)" || continue
+            if [ "$current" != "$(cat "$file")" ]; then
+              gh release edit "$tag" --notes-file "$file"
+              echo "Updated the notes of $tag."
+            fi
+          done
