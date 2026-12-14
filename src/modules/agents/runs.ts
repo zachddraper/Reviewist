@@ -53,10 +53,10 @@ const toRun = (r: Row): Run => ({
   endedAt: r.ended_at ?? undefined,
 });
 
-export function createRun(db: Database, run: Pick<Run, "appId" | "agentId" | "agentName" | "agentType" | "notes" | "runDir">): Run {
+export function createRun(db: Database, run: Pick<Run, "appId" | "agentId" | "agentName" | "agentType" | "notes" | "runDir"> & { state?: RunState }): Run {
   const result = db
-    .prepare("INSERT INTO agent_runs (app_id, agent_id, agent_name, agent_type, notes, run_dir, state, started_at) VALUES (?, ?, ?, ?, ?, ?, 'working', ?)")
-    .run(run.appId, run.agentId ?? null, run.agentName, run.agentType, JSON.stringify(run.notes), run.runDir, new Date().toISOString());
+    .prepare("INSERT INTO agent_runs (app_id, agent_id, agent_name, agent_type, notes, run_dir, state, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(run.appId, run.agentId ?? null, run.agentName, run.agentType, JSON.stringify(run.notes), run.runDir, run.state ?? "working", new Date().toISOString());
   return getRun(db, Number(result.lastInsertRowid)) as Run;
 }
 

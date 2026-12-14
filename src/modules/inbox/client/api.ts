@@ -37,7 +37,7 @@ export const api = {
   status: (id: string, status: string) => call<NoteView>(`${at(id)}/status`, { method: "POST", body: { status } }),
   // The full inbox's other actions, for this app's notes (decision 0017).
   agents: () => call<AgentsData>("agents"),
-  send: (notes: string[], agent?: string) => call<{ run: number; data: AgentsData }>("agents/send", { method: "POST", body: { notes, agent } }),
+  send: (notes: string[], agent?: string) => call<{ runs: number[]; data: AgentsData }>("agents/send", { method: "POST", body: { notes, agent } }),
   prompt: (notes: string[], agent?: string) => call<{ prompt: string }>("agents/prompt", { method: "POST", body: { notes, agent } }),
   stopRun: (run: number) => call<AgentsData>(`agents/runs/${run}/stop`, { method: "POST" }),
   openRun: (run: number) => call<{ opened: boolean; command: string; data: AgentsData }>(`agents/runs/${run}/open`, { method: "POST" }),

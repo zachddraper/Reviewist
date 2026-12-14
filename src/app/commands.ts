@@ -324,8 +324,11 @@ async function checksCommand(db: Database, app: string | undefined, json = false
 
 async function sendCommand(db: Database, args: string[]): Promise<void> {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { app: { type: "string" }, agent: { type: "string" }, json: { type: "boolean" } } });
-  const run = await sendNotes(db, positionals, { agent: values.agent, app: values.app ?? appFor(db, process.cwd())?.abbreviation });
-  out(values.json === true, run, () => console.log(`Sent ${run.notes.join(", ")} to ${run.agentName}. Follow it under Sessions in the notes panel, or: reviewist runs`));
+  const runs = await sendNotes(db, positionals, { agent: values.agent, app: values.app ?? appFor(db, process.cwd())?.abbreviation });
+  out(values.json === true, runs, () => {
+    for (const r of runs) console.log(`${r.notes.join(", ")}: ${runStateLabels[r.state]}${r.state === "failed" && r.detail ? `: ${r.detail}` : ""}`);
+    console.log(`One ${runs[0]?.agentName ?? "agent"} session per note. Follow them under Sessions in the notes panel, or: reviewist runs`);
+  });
 }
 
 async function runsCommand(db: Database, args: string[]): Promise<void> {

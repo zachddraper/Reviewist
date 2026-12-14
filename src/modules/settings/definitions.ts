@@ -71,6 +71,15 @@ export const definitions: readonly SettingDefinition[] = [
     perApp: false,
   },
   {
+    key: "agents.maxRunning",
+    description: "How many agent sessions may work at once; more wait as Queued. 0: no limit",
+    type: "number",
+    default: 5,
+    min: 0,
+    max: 100,
+    perApp: false,
+  },
+  {
     key: "agents.default",
     description: "Name of the agent Send uses first. Empty: the first agent added",
     type: "text",

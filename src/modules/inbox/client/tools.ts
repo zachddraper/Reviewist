@@ -9,7 +9,7 @@ import { api } from "./api.ts";
 import { button, el } from "./dom.ts";
 
 const settable = ["New", "In progress", "Ready to check", "Won't do"] as const;
-export const runLabels: Record<RunInfo["state"], string> = { working: "Working", waiting: "Waiting for you", finished: "Finished", failed: "Failed", stopped: "Stopped" };
+export const runLabels: Record<RunInfo["state"], string> = { queued: "Queued", working: "Working", waiting: "Waiting for you", finished: "Finished", failed: "Failed", stopped: "Stopped" };
 
 export type ToolsOptions = {
   toast(text: string): void;

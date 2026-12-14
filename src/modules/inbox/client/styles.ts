@@ -57,14 +57,15 @@ ${menuTheme}
 .filter-chip:hover { background: var(--rv-hover); }
 .filter-chip.on { background: var(--rv-primary); color: var(--rv-on-primary); border-color: var(--rv-primary); }
 .filter-chip.on .n { color: inherit; opacity: .7; }
-.choose { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 0 6px 6px; }
-.choose .chosen-count { color: var(--rv-muted); font-size: 13px; }
-.choose .buttons { flex-basis: 100%; }
+.choose { display: flex; flex-direction: column; gap: 6px; padding: 0 6px 6px; }
+.select-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 20px; }
+.select-line .chosen-count { color: var(--rv-muted); font-size: 13px; }
+.select-links { display: flex; gap: 12px; }
+.select-links button.link { font-size: 13px; }
 .choose .buttons button { height: 28px; font-size: 13px; padding: 0 10px; }
-.pick { width: 14px; height: 14px; margin: 0; accent-color: #2f6fdb; flex: none; }
-.item { display: flex; align-items: flex-start; gap: 2px; }
-.item .pick { margin: 11px 0 0 6px; }
-.item .row { flex: 1; min-width: 0; }
+.selecting { position: relative; user-select: none; -webkit-user-select: none; }
+.row.selected, .row.selected:hover { background: rgba(47, 111, 219, .18); }
+.select-box { position: absolute; z-index: 2; pointer-events: none; border: 1px solid #2f6fdb; background: rgba(47, 111, 219, .12); border-radius: 2px; }
 .side > .error { color: var(--rv-danger); font-size: 13px; padding: 0 6px; }
 .side > .error:empty { display: none; }
 .session-row { padding: 8px 6px; border-radius: 6px; display: grid; gap: 4px; }
@@ -135,6 +136,7 @@ button.link { background: none; border: 0; padding: 0; height: auto; color: var(
 .run-state { font-weight: 500; }
 .r-working { color: #2f6fdb; }
 .r-waiting { color: #b26a00; }
+.r-queued { color: var(--rv-muted); }
 .r-finished { color: #1f8a3e; }
 .r-failed { color: var(--rv-danger); }
 .issue a.link { color: var(--rv-text); font-size: 13px; }

@@ -14,9 +14,11 @@ export type AgentInfo = {
   command?: string;
 };
 
-export type RunState = "working" | "waiting" | "finished" | "failed" | "stopped";
+/** Queued: waiting for a free session (setting `agents.maxRunning`). */
+export type RunState = "queued" | "working" | "waiting" | "finished" | "failed" | "stopped";
 
 export const runStateLabels: Record<RunState, string> = {
+  queued: "Queued",
   working: "Working",
   waiting: "Waiting for you",
   finished: "Finished",
