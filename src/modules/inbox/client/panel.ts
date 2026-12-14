@@ -25,6 +25,8 @@ export type Panel = {
   openNote(id: string): void;
   /** The note shown, or undefined while the list is. */
   noteId(): string | undefined;
+  /** Something typed and not yet sent: a reply, or a GitHub issue form that's open. */
+  hasDraft(): boolean;
   stop(): void;
 };
 
@@ -503,6 +505,7 @@ export function makePanel(options: PanelOptions): Panel {
       void showNote(id);
     },
     noteId: () => shownId,
+    hasDraft: () => !!note.querySelector(".issue-form") || [...note.querySelectorAll("textarea")].some((t) => t.value.trim() !== ""),
     stop() {
       alive = false;
       clearInterval(timer);

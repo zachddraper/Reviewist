@@ -448,6 +448,13 @@ document.addEventListener("keydown", (e) => {
     assert.match(after, /^tags: \[Bug, Idea, Wording\]$/m);
     assert.match(after, /#### Added mark\n\n```yaml\npage: \//);
     assert.match(after, /!\[Screenshot\]\(screenshot-2\.jpg\)/);
+
+    // The badge pressed with a note open does the same as Space: a new mark for that note.
+    await page.waitForTimeout(400);
+    await o.locator("button.button").click();
+    await waitFor(async () => assert.equal(await page.evaluate("window.__reviewist?.state()"), "marking"), 3000);
+    assert.match((await o.locator(".hint").textContent()) ?? "", new RegExp(`Adding to ${id}`));
+    await page.keyboard.press("Escape");
     assert.deepEqual(errors, []);
   } finally {
     await page.close();

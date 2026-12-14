@@ -1,6 +1,6 @@
 /**
- * The inbox's browser code inside the overlay: the notes list for this app, and Show me.
- * Bundled into the overlay script; the full inbox page on the PC is in client/page/.
+ * The inbox's browser code inside the overlay: the notes panel for this app, and Show me.
+ * Bundled into the overlay script. Since decision 0018 the panel is the only inbox.
  */
 import { type Anchor, dropClosing, grow, placePopover, shrink } from "../../core/client/popover.ts";
 import { api } from "./client/api.ts";
@@ -18,6 +18,8 @@ export type NotesUi = {
   open(anchor: Anchor, id?: string): void;
   close(): void;
   isOpen(): boolean;
+  /** The list is open with something typed in it and not yet sent. */
+  hasDraft(): boolean;
   /** The note open in the list, if one is. */
   openNoteId(): string | undefined;
   /** Shows a note's mark if Show me opened this page. Call once the overlay has started. */
@@ -102,6 +104,7 @@ export function notesUi(root: ShadowRoot, options: { app: string; appName: strin
     open: (from, id) => open(from, id),
     close,
     isOpen: () => panel !== undefined,
+    hasDraft: () => panel?.hasDraft() ?? false,
     openNoteId: () => panel?.noteId(),
     badge: () => badge(),
     showPending() {

@@ -188,6 +188,20 @@ test("the panel searches, filters by status and chooses several notes (decision 
   assert.match((await o.locator(".choose").textContent()) ?? "", /reviewist agents add/);
   await o.locator(".choose button", { hasText: "Clear" }).click();
   assert.match((await o.locator(".choose .chosen-count").textContent()) ?? "", /notes$/);
+
+  // A click on the app closes the list, unless a reply is typed and not sent.
+  const box = await o.locator(".panel").boundingBox();
+  assert.ok(box);
+  const outside = { x: box.x > 100 ? 40 : box.x + box.width + 40, y: 300 };
+  await pc.mouse.click(outside.x, outside.y);
+  await o.locator(".panel").waitFor({ state: "detached" });
+  await o.locator("button.button").click();
+  await o.locator(".notes-pill").click();
+  await o.locator(".row", { hasText: a }).click();
+  await o.locator(".detail textarea").first().fill("Half a reply");
+  await pc.mouse.click(outside.x, outside.y);
+  await pc.waitForTimeout(400);
+  assert.equal(await o.locator(".panel").count(), 1, "kept open with a reply typed");
   await pc.close();
 });
 

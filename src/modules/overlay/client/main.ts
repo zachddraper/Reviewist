@@ -203,7 +203,8 @@ function boot(): void {
       return openNotes();
     }
     lastPress = now;
-    if (state === "idle") startMarking();
+    // With a note open in the list, the mark is added to that note, as Space does (the owner, 2026-12-14).
+    if (state === "idle") startMarking(notes.isOpen() ? notes.openNoteId() : undefined);
     else stopAll();
   });
 
@@ -1318,6 +1319,15 @@ function boot(): void {
   }, { capture: true, signal });
   window.addEventListener("blur", closeMenu, { signal });
   document.addEventListener("scroll", closeMenu, { capture: true, passive: true, signal });
+
+  // A click or tap on the app, outside Reviewist, closes the notes list like a popover, unless
+  // something typed there isn't sent yet (the owner, 2026-12-14). Marking never runs while the
+  // list is open. Presses on Reviewist's own parts (button, pill, menu, screenshot popup) don't count.
+  document.addEventListener("pointerdown", (e) => {
+    if (!notes.isOpen() || state !== "idle" || e.composedPath().includes(host) || notes.hasDraft()) return;
+    notes.close();
+    renderButton();
+  }, { capture: true, signal });
 
   // Space with the notes list open takes a new note, or adds a new mark to the note open in it,
   // unless something is being typed in.
