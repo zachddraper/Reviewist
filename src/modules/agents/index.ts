@@ -1,0 +1,15 @@
+/**
+ * Public API of the agents module: agents set up on the PC, sending notes to one, following
+ * its session, Copy prompt, and the guide for agents. Its inbox API answers on the PC only.
+ * Browser code reads its types from `client.ts`.
+ */
+export { claudeChecks, parseSessions, stateFrom, trustsFolder } from "./claude-code.ts";
+export { agentGuide } from "./guide.ts";
+export { buildPrompt, reviewistCommand } from "./prompt.ts";
+export { getRun, listRuns } from "./runs.ts";
+export type { Run } from "./runs.ts";
+export { agentsData, checksFor, chooseNotes, maxNotesPerSend, openRun, promptFor, refreshRuns, runInfo, runLog, sendNotes, stopRun } from "./service.ts";
+export { addAgent, AgentError, defaultAgent, findAgent, listAgents, removeAgent, setDefaultAgent } from "./store.ts";
+export type { Agent } from "./store.ts";
+export { agentTypeLabels, runStateLabels } from "./types.ts";
+export type { AgentInfo, AgentsData, AgentType, Check, RunInfo, RunState } from "./types.ts";

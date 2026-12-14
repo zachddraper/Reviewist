@@ -1,0 +1,479 @@
+/** The `reviewist` commands. Each one checks its input, then calls a module. */
+import fs from "node:fs";
+import readline from "node:readline/promises";
+import { parseArgs } from "node:util";
+import { type Database, openDatabase } from "../core/db/index.ts";
+import {
+  addAgent,
+  AgentError,
+  agentGuide,
+  agentsData,
+  agentTypeLabels,
+  checksFor,
+  promptFor,
+  removeAgent,
+  reviewistCommand,
+  runStateLabels,
+  sendNotes,
+  setDefaultAgent,
+} from "../modules/agents/index.ts";
+import {
+  addReply,
+  archiveCount,
+  clearArchive,
+  createNote,
+  ensureNotesFolder,
+  findNote,
+  isUnreadable,
+  listNotes,
+  matchStatus,
+  matchTag,
+  NoteError,
+  type Note,
+  type NoteTag,
+  setStatus,
+  shownStatus,
+  type UnreadableNote,
+} from "../modules/notes/index.ts";
+import { getSetting, listSettings, parseValue, resetSetting, setSetting } from "../modules/settings/index.ts";
+import { type App, appFor, connect, detectFramework, findAppByAbbreviation, listApps, planConnect, profiles } from "../modules/setup/index.ts";
+import { releaseUpdates, requestSupport, type SupportRequest, versionAt } from "../modules/updates/index.ts";
+import { dev } from "./dev.ts";
+import { reviewistRoot } from "./serve.ts";
+
+const usage = `Usage: reviewist <command>
+
+  connect [folder] [--abbreviation FB] [--yes]   Connect a project (default: this folder)
+  dev [--port N] -- <dev command>                 Run the dev server behind Reviewist
+  apps                                            List connected apps
+
+  note add --title TEXT [--text TEXT|-] [--tag Bug] [--page PATH]
+  note list [--all]
+  note show <id>
+  note reply <id> --by NAME --text TEXT|-
+  note status <id> <New|In progress|Ready to check>
+  archive clear [--app FB]                        Delete the app's closed notes for good (asks first)
+
+  agents [list]                                   Agents set up, and the default
+  agents add NAME --type claude-code|custom [--command CMD] [--default]
+  agents remove NAME
+  agents default NAME [--app FB]                  The agent Send uses first
+  agents check [--app FB]                         Is Claude Code ready to work on an app?
+  send <id>... [--agent NAME]                     Start a session for notes, in its own worktree
+  runs [--app FB]                                 Sessions started by Send, and their state
+  prompt <id>... [--agent NAME]                   The prompt, for a session already open
+  guide                                           The short guide for agents
+
+  update                                          Check for a new release now
+  update --install                                Install the release on offer, or go back if it fails
+  update --skip                                   Don't offer this release again
+  support [--app FB]                              Ask for a framework to be supported, on GitHub
+  --version                                       The version of Reviewist
+
+  settings [list]
+  settings get <key>
+  settings set <key> <value>
+  settings reset <key>
+
+Note and setting commands use the app of the current folder, or --app FB.
+Add --json for output a program can read. Note IDs can be short: FB-42, or 42.`;
+
+class UsageError extends Error {}
+
+/** Statuses a command may set. Closing, reopening and Won't do are the owner's, in the notes panel. */
+const commandStatuses = ["New", "In progress", "Ready to check"] as const;
+
+function readText(value: string | undefined): string | undefined {
+  if (value === "-") return fs.readFileSync(0, "utf8");
+  return value;
+}
+
+function appFrom(db: Database, abbreviation: string | undefined): App {
+  if (abbreviation) {
+    const app = findAppByAbbreviation(db, abbreviation);
+    if (!app) throw new UsageError(`No connected app uses ${abbreviation.toUpperCase()}. See: reviewist apps`);
+    return app;
+  }
+  const app = appFor(db, process.cwd());
+  if (!app) throw new UsageError("This folder isn't a connected app. Run reviewist connect, or pass --app FB.");
+  return app;
+}
+
+function printNoteLine(n: Note | UnreadableNote): void {
+  if (isUnreadable(n)) console.log(`${n.id}  [can't be read] ${n.problem}`);
+  else console.log(`${n.id}  ${shownStatus(n).padEnd(14)} ${n.tags.join(", ").padEnd(10)} ${n.title}`);
+}
+
+function printNote(n: Note): void {
+  console.log(`${n.id}: ${n.title}`);
+  console.log(`Status: ${shownStatus(n)}${n.archived ? " (archived)" : ""}`);
+  if (n.tags.length) console.log(`Tags: ${n.tags.join(", ")}`);
+  if (n.page) console.log(`Page: ${n.page}`);
+  if (n.appVersion) console.log(`App version: ${n.appVersion}`);
+  if (n.commit) console.log(`Commit: ${n.commit}`);
+  console.log(`Folder: ${n.folder}\n\n${n.text}`);
+  for (const r of n.replies) console.log(`\n-- ${r.by}, ${r.at}\n${r.text}`);
+}
+
+const out = (json: boolean, value: unknown, human: () => void) => (json ? console.log(JSON.stringify(value, null, 2)) : human());
+
+async function ask(question: string): Promise<string> {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return (await rl.question(question)).trim();
+  } finally {
+    rl.close();
+  }
+}
+
+async function connectCommand(db: Database, args: string[]): Promise<void> {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: { abbreviation: { type: "string" }, yes: { type: "boolean", short: "y" } },
+  });
+  const plan = planConnect(db, positionals[0] ?? process.cwd());
+  const interactive = process.stdin.isTTY === true && !values.yes;
+  const d = plan.detected;
+  const profile = profiles[d.profile];
+
+  console.log(`${plan.name}: ${d.framework}${d.version ? ` ${d.version}` : ""}`);
+  if (!d.supported) {
+    console.log(`Reviewist doesn't support ${d.framework} yet. Notes will include:`);
+    for (const c of profile.captures) console.log(`  - ${c}`);
+    await printSupport({ framework: d.framework, version: d.version, missing: profile.missing ?? [] });
+    if (interactive && !/^y/i.test(await ask("Connect it anyway? [y/N] "))) throw new UsageError("Not connected.");
+    if (!interactive && !values.yes) throw new UsageError("Not connected. Pass --yes to connect it anyway.");
+  }
+
+  let abbreviation = values.abbreviation ?? plan.suggestedAbbreviation;
+  if (interactive && !values.abbreviation && !plan.abbreviationFixed) {
+    abbreviation = (await ask(`Abbreviation for note IDs [${plan.suggestedAbbreviation}]: `)) || plan.suggestedAbbreviation;
+  }
+  const app = connect(db, plan, abbreviation);
+  console.log(`Connected ${app.name} as ${app.abbreviation}. Notes go in ${app.projectDir}/reviewist (ignored by git).`);
+  console.log(`The "dev" script now starts through Reviewist: ${"reviewist dev -- " + app.devCommand}`);
+}
+
+async function noteCommand(db: Database, args: string[]): Promise<void> {
+  const [sub, ...rest] = args;
+  const { values, positionals } = parseArgs({
+    args: rest,
+    allowPositionals: true,
+    options: {
+      app: { type: "string" },
+      json: { type: "boolean" },
+      title: { type: "string" },
+      text: { type: "string" },
+      tag: { type: "string", multiple: true },
+      page: { type: "string" },
+      by: { type: "string" },
+      all: { type: "boolean" },
+    },
+  });
+  const app = appFrom(db, values.app);
+  const json = values.json === true;
+  const dir = app.projectDir;
+  const abbr = app.abbreviation;
+  const id = () => {
+    const ref = positionals[0];
+    if (!ref) throw new UsageError("Which note? Give its ID, such as FB-42.");
+    return ref;
+  };
+
+  switch (sub) {
+    case "add": {
+      if (!values.title) throw new UsageError("A note needs --title.");
+      const noteTags: NoteTag[] = (values.tag ?? []).map((t) => {
+        const tag = matchTag(t);
+        if (!tag) throw new UsageError(`"${t}" isn't a tag. Use Bug, Idea, Confusing or Wording.`);
+        return tag;
+      });
+      const note = createNote(dir, abbr, { title: values.title, text: readText(values.text) ?? "", tags: noteTags, page: values.page });
+      return out(json, note, () => console.log(`Saved ${note.id} in ${note.folder}`));
+    }
+    case "list": {
+      const notes = listNotes(dir, { includeArchived: values.all });
+      return out(json, notes, () => (notes.length ? notes.forEach(printNoteLine) : console.log("No notes.")));
+    }
+    case "show": {
+      const note = findNote(dir, id(), abbr);
+      if (isUnreadable(note)) return out(json, note, () => printNoteLine(note));
+      return out(json, note, () => printNote(note));
+    }
+    case "reply": {
+      const text = readText(values.text);
+      if (!values.by) throw new UsageError("Say who is replying with --by, such as --by Claude.");
+      if (!text) throw new UsageError("A reply needs --text.");
+      const note = addReply(dir, id(), { by: values.by, text }, abbr);
+      return out(json, note, () => console.log(`Replied on ${note.id}.`));
+    }
+    case "status": {
+      const wanted = positionals.slice(1).join(" ");
+      const status = matchStatus(wanted);
+      if (!status || !(commandStatuses as readonly string[]).includes(status))
+        throw new UsageError(`A command can set ${commandStatuses.join(", ")}. Closing and reopening are done in the notes panel.`);
+      const note = setStatus(dir, id(), status, abbr);
+      return out(json, note, () => console.log(`${note.id} is now ${note.status}.`));
+    }
+    default:
+      throw new UsageError(usage);
+  }
+}
+
+function settingsCommand(db: Database, args: string[]): void {
+  const [sub = "list", ...rest] = args;
+  const { values, positionals } = parseArgs({
+    args: rest,
+    allowPositionals: true,
+    options: { app: { type: "string" }, json: { type: "boolean" } },
+  });
+  const app = values.app ? appFrom(db, values.app) : undefined;
+  const appId = app?.id;
+  const key = positionals[0];
+  const need = () => {
+    if (!key) throw new UsageError("Which setting? See: reviewist settings");
+    return key;
+  };
+  const after = (k: string) => {
+    // The notes folder's .gitignore follows notes.trackInGit.
+    if (k !== "notes.trackInGit") return;
+    for (const a of app ? [app] : listApps(db)) ensureNotesFolder(a.projectDir, { trackInGit: getSetting(db, k, a.id) === true });
+  };
+
+  switch (sub) {
+    case "list": {
+      const list = listSettings(db, appId);
+      return out(values.json === true, list, () => {
+        for (const s of list) console.log(`${s.key} = ${String(s.value)}${s.changed ? ` (default ${String(s.default)})` : ""}\n    ${s.description}`);
+      });
+    }
+    case "get": {
+      const value = getSetting(db, need(), appId);
+      return out(values.json === true, value, () => console.log(String(value)));
+    }
+    case "set": {
+      const k = need();
+      const text = positionals.slice(1).join(" ");
+      const value = setSetting(db, k, parseValue(k, text), { appId });
+      after(k);
+      return console.log(`${k} = ${String(value)}${app ? ` for ${app.abbreviation}` : ""}`);
+    }
+    case "reset": {
+      const k = need();
+      resetSetting(db, k, { appId });
+      after(k);
+      return console.log(`${k} = ${String(getSetting(db, k, appId))}`);
+    }
+    default:
+      throw new UsageError(usage);
+  }
+}
+
+async function agentsCommand(db: Database, args: string[]): Promise<void> {
+  const [sub = "list", ...rest] = args;
+  const { values, positionals } = parseArgs({
+    args: rest,
+    allowPositionals: true,
+    options: { app: { type: "string" }, json: { type: "boolean" }, type: { type: "string" }, command: { type: "string" }, default: { type: "boolean" } },
+  });
+  const json = values.json === true;
+  const name = () => {
+    const n = positionals.join(" ").trim();
+    if (!n) throw new UsageError("Which agent? Give its name, such as Claude.");
+    return n;
+  };
+  switch (sub) {
+    case "list": {
+      const data = await agentsData(db);
+      return out(json, { agents: data.agents, defaults: data.defaults }, () => {
+        if (!data.agents.length) return console.log("No agents yet. Add one: reviewist agents add Claude --type claude-code");
+        for (const a of data.agents)
+          console.log(`${a.name.padEnd(16)} ${agentTypeLabels[a.type].padEnd(12)} ${a.command ?? ""}${a.name === data.defaults[""] ? "  (default)" : ""}`);
+        for (const [app, d] of Object.entries(data.defaults)) if (app && d && d !== data.defaults[""]) console.log(`${app} uses ${d}`);
+      });
+    }
+    case "add": {
+      const a = addAgent(db, { name: name(), type: values.type ?? "claude-code", command: values.command });
+      if (values.default) setDefaultAgent(db, a.name);
+      console.log(`Added ${a.name} (${agentTypeLabels[a.type]}).`);
+      if (a.type === "claude-code") await checksCommand(db, undefined);
+      return;
+    }
+    case "remove":
+      removeAgent(db, name());
+      return console.log("Removed.");
+    case "default": {
+      const app = values.app ? appFrom(db, values.app) : undefined;
+      const a = setDefaultAgent(db, name(), app?.id);
+      return console.log(`Send uses ${a.name} first${app ? ` for ${app.abbreviation}` : ""}.`);
+    }
+    case "check":
+      return checksCommand(db, values.app, json);
+    default:
+      throw new UsageError(usage);
+  }
+}
+
+async function checksCommand(db: Database, app: string | undefined, json = false): Promise<void> {
+  const checks = await checksFor(db, app);
+  out(json, checks, () => {
+    for (const c of checks) console.log(`${c.ok === true ? "ok " : c.ok === false ? "!! " : "?  "} ${c.text}${c.ok !== true && c.fix ? `\n    ${c.fix}` : ""}`);
+  });
+}
+
+async function sendCommand(db: Database, args: string[]): Promise<void> {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { app: { type: "string" }, agent: { type: "string" }, json: { type: "boolean" } } });
+  const run = await sendNotes(db, positionals, { agent: values.agent, app: values.app ?? appFor(db, process.cwd())?.abbreviation });
+  out(values.json === true, run, () => console.log(`Sent ${run.notes.join(", ")} to ${run.agentName}. Follow it under Sessions in the notes panel, or: reviewist runs`));
+}
+
+async function runsCommand(db: Database, args: string[]): Promise<void> {
+  const { values } = parseArgs({ args, options: { app: { type: "string" }, json: { type: "boolean" } } });
+  const app = values.app ? appFrom(db, values.app) : undefined;
+  const runs = (await agentsData(db)).runs.filter((r) => !app || r.app === app.abbreviation);
+  out(values.json === true, runs, () => {
+    if (!runs.length) return console.log("No sessions yet.");
+    for (const r of runs) console.log(`${String(r.id).padStart(4)}  ${runStateLabels[r.state].padEnd(16)} ${r.agent.padEnd(12)} ${r.notes.join(", ")}${r.detail ? `\n      ${r.detail}` : ""}`);
+  });
+}
+
+/** Where to ask for a framework's support: the existing request, or a filled-in new one. */
+async function printSupport(request: SupportRequest): Promise<void> {
+  const answer = await requestSupport(request);
+  if ("existing" in answer) return console.log(`Support for ${request.framework} is already requested. Add to it: ${answer.existing}`);
+  if (answer.problem) console.log(answer.problem);
+  console.log(`Request support (opens GitHub's new issue page, filled in; nothing is posted until you submit it):\n${answer.newIssue}`);
+}
+
+async function supportCommand(db: Database, args: string[]): Promise<void> {
+  const { values } = parseArgs({ args, options: { app: { type: "string" } } });
+  const app = values.app ? appFrom(db, values.app) : undefined;
+  const d = detectFramework(app?.projectDir ?? process.cwd());
+  if (d.supported) return console.log(`${d.framework} is supported already.`);
+  await printSupport({ framework: d.framework, version: d.version, missing: profiles[d.profile].missing ?? [] });
+}
+
+async function updateCommand(db: Database, args: string[]): Promise<void> {
+  const { values } = parseArgs({ args, options: { install: { type: "boolean" }, skip: { type: "boolean" }, json: { type: "boolean" } } });
+  const updates = releaseUpdates({ db, root: reviewistRoot, log: (t) => console.log(t) });
+  let state = await updates.api.check().catch((err: Error) => {
+    throw new UsageError(err.message);
+  });
+  if (state.install === "checkout") return console.log(`Reviewist ${state.current} runs from a git checkout: update it with git.`);
+  const offer = state.available;
+  if (!offer) return out(values.json === true, state, () => console.log(`Reviewist ${state.current} is the newest release.`));
+  if (values.skip) {
+    await updates.api.skip(offer.version);
+    return console.log(`Skipped ${offer.version}. A newer release will be offered.`);
+  }
+  if (!values.install) {
+    return out(values.json === true, state, () => {
+      console.log(`Reviewist ${offer.version} is out (this is ${state.current}). What changed:\n\n${offer.notes.trim() || "(no notes)"}\n`);
+      console.log("Install it: reviewist update --install    Skip it: reviewist update --skip");
+    });
+  }
+  state = await updates.api.install(offer.version, { wait: true });
+  if (state.result && !state.result.ok) throw new Error(state.result.text);
+}
+
+/**
+ * Clearing an app's archive, on the PC only (decision 0018). It asks the person at the terminal
+ * to type the count, so it can't run unattended.
+ */
+async function archiveCommand(db: Database, args: string[]): Promise<void> {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { app: { type: "string" } } });
+  if (positionals[0] !== "clear" || positionals.length !== 1) throw new UsageError("Use: reviewist archive clear [--app FB]");
+  const app = appFrom(db, values.app);
+  const count = archiveCount(app.projectDir);
+  if (count === 0) return console.log(`${app.name} has no closed notes.`);
+  if (!process.stdin.isTTY) throw new UsageError("Clearing the archive asks you to confirm, so run it in a terminal.");
+  const answer = await ask(`Delete ${count} closed note${count === 1 ? "" : "s"} of ${app.name} for good? This can't be undone. Type ${count} to confirm: `);
+  if (answer !== String(count)) return console.log("Nothing was deleted.");
+  try {
+    console.log(`Deleted ${clearArchive(app.projectDir, count)} closed notes.`);
+  } catch (err) {
+    if (err instanceof NoteError) throw new UsageError(err.message);
+    throw err;
+  }
+}
+
+function appsCommand(db: Database, json: boolean): void {
+  const apps = listApps(db);
+  out(json, apps, () => {
+    if (!apps.length) return console.log("No apps connected yet. Run reviewist connect in a project.");
+    for (const a of apps) console.log(`${a.abbreviation.padEnd(6)} ${a.name.padEnd(24)} ${profiles[a.framework].label.padEnd(14)} ${a.projectDir}`);
+  });
+}
+
+export async function main(argv: string[]): Promise<number> {
+  const [command, ...rest] = argv;
+  if (command === "--version" || command === "-v") {
+    console.log(versionAt(reviewistRoot));
+    return 0;
+  }
+  if (!command || command === "help" || command === "--help" || command === "-h") {
+    console.log(usage);
+    return command ? 0 : 1;
+  }
+  let db: Database | undefined;
+  try {
+    db = openDatabase();
+    switch (command) {
+      case "connect":
+        await connectCommand(db, rest);
+        return 0;
+      case "dev": {
+        const split = rest.indexOf("--");
+        const own = split === -1 ? [] : rest.slice(0, split);
+        const devArgs = split === -1 ? rest : rest.slice(split + 1);
+        const { values } = parseArgs({ args: own, options: { port: { type: "string" } } });
+        const port = values.port === undefined ? undefined : Number(values.port);
+        if (port !== undefined && !(Number.isInteger(port) && port > 0 && port < 65536)) throw new UsageError("--port needs a port number.");
+        return await dev(db, devArgs, port);
+      }
+      case "apps":
+        appsCommand(db, rest.includes("--json"));
+        return 0;
+      case "archive":
+        await archiveCommand(db, rest);
+        return 0;
+      case "note":
+        await noteCommand(db, rest);
+        return 0;
+      case "settings":
+        settingsCommand(db, rest);
+        return 0;
+      case "agents":
+        await agentsCommand(db, rest);
+        return 0;
+      case "send":
+        await sendCommand(db, rest);
+        return 0;
+      case "runs":
+        await runsCommand(db, rest);
+        return 0;
+      case "prompt": {
+        const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { app: { type: "string" }, agent: { type: "string" } } });
+        console.log(promptFor(db, positionals, { agent: values.agent, app: values.app ?? appFor(db, process.cwd())?.abbreviation }));
+        return 0;
+      }
+      case "update":
+        await updateCommand(db, rest);
+        return 0;
+      case "support":
+        await supportCommand(db, rest);
+        return 0;
+      case "guide":
+        console.log(agentGuide(reviewistCommand()));
+        return 0;
+      default:
+        throw new UsageError(`Unknown command "${command}".\n\n${usage}`);
+    }
+  } catch (err) {
+    console.error((err as Error).message);
+    return err instanceof UsageError || err instanceof AgentError ? 2 : 1;
+  } finally {
+    db?.close();
+  }
+}

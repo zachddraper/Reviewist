@@ -1,0 +1,25 @@
+name: Check
+
+# Pull requests to dev, and dev itself: a light check, so step merges stay quick (decision 0012).
+# Releases into main get the full check in release-check.yml.
+on:
+  pull_request:
+    branches: [dev]
+  push:
+    branches: [dev]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      # Type-check, lint and unit tests. The full-flow browser tests run for releases.
+      - run: npm run check

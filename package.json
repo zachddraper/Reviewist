@@ -1,0 +1,42 @@
+{
+  "name": "reviewist",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mark problems in a web app while it's being built, keep them as notes in the project, and hand them to an agent or developer to fix.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "reviewist": "dist/app/cli.js"
+  },
+  "files": [
+    "dist",
+    "db/migrations"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node scripts/build-overlay.ts",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.client.json",
+    "lint": "eslint .",
+    "test": "node --test --test-concurrency=1 \"src/**/*.test.ts\"",
+    "test:e2e": "npm run build && node --test \"e2e/**/*.test.ts\"",
+    "check": "npm run typecheck && npm run lint && npm test",
+    "follow": "node scripts/follow.ts"
+  },
+  "dependencies": {
+    "@jridgewell/trace-mapping": "^0.3.31",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "modern-screenshot": "^4.7.0",
+    "playwright": "1.63.0",
+    "typescript": "~6.0",
+    "typescript-eslint": "^8.75.0"
+  }
+}

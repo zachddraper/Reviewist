@@ -1,0 +1,32 @@
+#!/usr/bin/env node
+// A stand-in for Claude Code's `claude` command in the agents tests. It keeps what it was
+// asked in FAKE_CLAUDE_DIR/state.json; tests set the session's state there.
+import fs from "node:fs";
+import path from "node:path";
+
+const dir = process.env.FAKE_CLAUDE_DIR;
+const file = path.join(dir, "state.json");
+const load = () => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : { sessions: {}, calls: [] });
+const state = load();
+const args = process.argv.slice(2);
+state.calls.push({ args, cwd: process.cwd() });
+const save = () => fs.writeFileSync(file, JSON.stringify(state));
+const out = (s) => process.stdout.write(s + "\n");
+
+if (args[0] === "--version") out("2.1.346 (Claude Code)");
+else if (args[0] === "auth") out(JSON.stringify({ loggedIn: process.env.FAKE_CLAUDE_LOGGED_OUT !== "1" }));
+else if (args[0] === "--bg") {
+  const name = args[args.indexOf("--name") + 1];
+  state.sessions[name] = { state: "running", log: "Reading the note" };
+  out(`Started ${name} in the background (id 7f3k2a)`);
+} else if (args[0] === "agents") {
+  out(JSON.stringify(Object.entries(state.sessions).map(([name, s]) => ({ id: "7f3k2a", name, status: s.state, cwd: process.cwd() }))));
+} else if (args[0] === "logs") out(`\u001b[2m╭──╮\u001b[0m\n> ${state.sessions[args[1]]?.log ?? ""}\n`);
+else if (args[0] === "stop") {
+  if (state.sessions[args[1]]) state.sessions[args[1]].state = "stopped";
+} else {
+  process.stderr.write("fake claude: unknown command\n");
+  save();
+  process.exit(2);
+}
+save();

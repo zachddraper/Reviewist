@@ -1,0 +1,46 @@
+/**
+ * GitHub's command-line tool on this PC, which posts issues as the person signed in to it.
+ * Reviewist never stores a GitHub key.
+ */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { findExecutable, runProgram } from "../../core/process.ts";
+
+export type GhState = "ready" | "missing" | "signed-out";
+
+/** The tool, or the program named by REVIEWIST_GH (for tests; a .mjs file runs with Node). */
+function gh(): { file: string; pre: string[] } | undefined {
+  const own = process.env.REVIEWIST_GH;
+  if (own) return /\.m?js$/.test(own) ? { file: process.execPath, pre: [own] } : { file: own, pre: [] };
+  const found = findExecutable("gh");
+  return found ? { file: found, pre: [] } : undefined;
+}
+
+/** Whether `gh` is installed and signed in to github.com. */
+export async function ghState(): Promise<GhState> {
+  const g = gh();
+  if (!g) return "missing";
+  const r = await runProgram(g.file, [...g.pre, "auth", "status", "--hostname", "github.com"], { timeoutMs: 15_000 });
+  if (r.code === -1 && /ENOENT/.test(r.stderr)) return "missing";
+  return r.code === 0 ? "ready" : "signed-out";
+}
+
+export class GhError extends Error {}
+
+/** Creates the issue and returns its address. The body goes through a file, never a command line. */
+export async function createWithGh(repo: string, title: string, body: string, cwd: string): Promise<string> {
+  const g = gh();
+  if (!g) throw new GhError("GitHub's command-line tool isn't installed.");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "reviewist-issue-"));
+  const file = path.join(dir, "body.md");
+  try {
+    fs.writeFileSync(file, body, "utf8");
+    const r = await runProgram(g.file, [...g.pre, "issue", "create", "--repo", repo, "--title", title, "--body-file", file], { cwd, timeoutMs: 60_000 });
+    const url = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+/.exec(r.stdout)?.[0];
+    if (r.code !== 0 || !url) throw new GhError(`GitHub didn't create the issue: ${(r.stderr || r.stdout).trim().split("\n").slice(-3).join(" ") || `exit code ${r.code}`}`);
+    return url;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
