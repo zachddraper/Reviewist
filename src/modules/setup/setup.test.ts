@@ -35,7 +35,7 @@ test("connecting wraps the dev command, makes the notes folder and remembers the
   const dir = app(next(), 4);
   const plan = planConnect(db, dir);
   assert.equal(plan.suggestedAbbreviation, "PB");
-  const saved = connect(db, plan, "fb");
+  const saved = connect(db, plan, "pb");
   assert.equal(saved.abbreviation, "PB");
   const pkg = fs.readFileSync(path.join(dir, "package.json"), "utf8");
   assert.match(pkg, /"dev": "reviewist dev -- next dev -p 4000"/);
@@ -52,7 +52,7 @@ test("connecting wraps the dev command, makes the notes folder and remembers the
 test("abbreviations are unique among apps and fixed once notes exist", () => {
   const db = openDatabase(":memory:");
   const a = app(next("paper-boat"));
-  const b = app(next("food-bank"));
+  const b = app(next("pine-bark"));
   connect(db, planConnect(db, a), "PB");
   const planB = planConnect(db, b);
   assert.equal(planB.suggestedAbbreviation, "PB2");
