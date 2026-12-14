@@ -72,7 +72,7 @@ async function phoneNote(context: BrowserContext, id: string): Promise<Page> {
 
 async function inboxRow(page: Page, id: string) {
   await page.goto(inboxUrl);
-  await page.locator("tr", { hasText: id }).click();
+  await page.locator(".note-row", { hasText: id }).click();
   await page.locator(".detail h2").waitFor();
 }
 
@@ -136,9 +136,9 @@ test("a note goes from New to Closed: replied to and sent back on the phone, che
   assert.match(raw, /^status: Closed$/m);
   assert.match(raw, /### Owner · .*\n\nSeen on the phone too\./);
   assert.match(raw, /### Owner · .*\n\nStill says Home\./);
-  await waitFor(async () => assert.equal(await pc.locator("tr", { hasText: id }).count(), 0));
+  await waitFor(async () => assert.equal(await pc.locator(".note-row", { hasText: id }).count(), 0));
   await pc.locator(".tab", { hasText: "Archived" }).click();
-  await waitFor(async () => assert.match((await pc.locator("tr", { hasText: id }).textContent()) ?? "", /Closed/));
+  await waitFor(async () => assert.match((await pc.locator(".note-row", { hasText: id }).textContent()) ?? "", /Closed/));
 
   // Phone: the closed note is under Archived, and can be reopened from there.
   page = await phone.newPage();

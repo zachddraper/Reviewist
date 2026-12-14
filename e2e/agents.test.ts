@@ -76,7 +76,7 @@ test("a note sent to Claude Code from the inbox comes back Ready to check", asyn
 
   await card.getByText("Finished").waitFor({ timeout: 20_000 });
   await card.getByRole("button", { name: "Open in Claude" }).waitFor();
-  await detail.locator(".chips").getByText("Ready to check").waitFor();
+  await detail.locator(".detail-head .pill").getByText("Ready to check").waitFor();
   assert.match(app.reviewist("note", "show", id), /Made the heading smaller/);
   await page.getByRole("tab", { name: /Agents/ }).click();
   await page.locator("table.runs").getByText(id).waitFor();

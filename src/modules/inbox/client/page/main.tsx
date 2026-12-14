@@ -42,7 +42,8 @@ function matchesSearch(n: NoteSummary, search: string): boolean {
   return n.title.toLowerCase().includes(q) || n.id.toLowerCase().includes(q);
 }
 
-const chipClass = (status: string) => `chip s-${status.toLowerCase().replace(/[^a-z]+/g, "-")}`;
+/** A status as a soft coloured pill, like the rows of the list. */
+const pillClass = (status: string) => `pill s-${status.toLowerCase().replace(/[^a-z]+/g, "-")}`;
 const when = (iso: string) => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -109,14 +110,20 @@ function Inbox() {
   const working = agents.runs.filter((r) => r.state === "working" || r.state === "waiting").length;
 
   const set = (k: keyof Filters) => (e: { target: { value: string } }) => setFilters({ ...filters, [k]: e.target.value });
-  const header = (key: SortKey, label: string, className?: string) => (
-    <th className={className} aria-sort={sort.key === key ? (sort.desc ? "descending" : "ascending") : "none"}>
-      <button type="button" onClick={() => setSort({ key, desc: sort.key === key ? !sort.desc : false })}>
-        {label}
-        {sort.key === key ? (sort.desc ? " ↓" : " ↑") : ""}
-      </button>
-    </th>
-  );
+  /** Newest first by default; the other orders the table's columns used to give. */
+  const sortValue = `${sort.key}:${sort.desc ? "desc" : "asc"}`;
+  const sorts: [string, string][] = [["id:desc", "Newest first"], ["id:asc", "Oldest first"], ["title:asc", "Title"], ["app:asc", "App"], ["version:asc", "Version"], ["tags:asc", "Tags"]];
+  // Status chips count what the other filters leave, so each chip says what it would show.
+  const beforeStatus = useMemo(() => {
+    const f = { ...filters, status: "" };
+    return data.notes.filter(
+      (n) => n.archived === closed && (!f.app || n.app === f.app) && (!f.version || n.appVersion === f.version) && (!f.tag || n.tags.includes(f.tag)) && matchesSearch(n, f.search),
+    );
+  }, [data, filters, closed]);
+  const chips = statuses.map((s) => [s, beforeStatus.filter((n) => n.status === s).length] as const).filter(([s, count]) => count > 0 || s === filters.status);
+  // The list is grouped by status, in the statuses' order, each group in the order chosen.
+  const groups = statuses.map((s) => [s, shown.filter((n) => n.status === s)] as const).filter(([, notes]) => notes.length > 0);
+  const unreadable = shown.filter((n) => !statuses.includes(n.status as (typeof statuses)[number]));
   const appByAbbr = new Map(data.apps.map((a) => [a.abbreviation, a]));
   const clearable = filters.app ? appByAbbr.get(filters.app) : undefined;
 
@@ -134,7 +141,6 @@ function Inbox() {
     <div className="inbox">
       <header>
         <h1>Inbox</h1>
-        <input type="search" placeholder="Search, or a note ID such as FB-42" value={filters.search} onChange={set("search")} aria-label="Search" />
         <div className="tabs" role="tablist" aria-label="Notes">
           {([["open", "Open"], ["archived", "Archived"], ["agents", "Agents"]] as const).map(([value, label]) => (
             <button key={label} type="button" role="tab" aria-selected={tab === value} className={tab === value ? "tab on" : "tab"} onClick={() => (setTab(value), setSelected(undefined))}>
@@ -149,122 +155,127 @@ function Inbox() {
         </div>
       </header>
       <UpdateNotice actions={updateActions} />
-      {tab !== "agents" && (
-      <div className="filters">
-        <select value={filters.app} onChange={set("app")} aria-label="App">
-          <option value="">All apps</option>
-          {data.apps.map((a) => (
-            <option key={a.abbreviation} value={a.abbreviation}>
-              {a.name} ({a.abbreviation})
-            </option>
-          ))}
-        </select>
-        <select value={filters.version} onChange={set("version")} aria-label="Version">
-          <option value="">All versions</option>
-          {versions.map((v) => (
-            <option key={v}>{v}</option>
-          ))}
-        </select>
-        <select value={filters.status} onChange={set("status")} aria-label="Status">
-          <option value="">All statuses</option>
-          {statuses.filter((s) => (closed ? s === "Closed" : s !== "Closed")).map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
-        <select value={filters.tag} onChange={set("tag")} aria-label="Tag">
-          <option value="">All tags</option>
-          {tagNames.map((t) => (
-            <option key={t}>{t}</option>
-          ))}
-        </select>
-        <span className="count">
-          {shown.length} note{shown.length === 1 ? "" : "s"}
-        </span>
-        {closed && clearable && clearable.archived > 0 && (
-          <button type="button" className="danger" onClick={() => void clearArchive(clearable)}>
-            Clear {clearable.abbreviation} archive ({clearable.archived})
-          </button>
-        )}
-        {!closed && chosenShown.length > 0 && (
-          <div className="chosen">
-            <strong>{chosenShown.length} chosen</strong>
-            <SendButton
-              {...shared}
-              notes={chosenShown}
-              app={chosenApps.size === 1 ? [...chosenApps][0] : undefined}
-              disabled={chosenApps.size !== 1}
-              onSetUp={() => setSetUp({ app: chosenApps.size === 1 ? [...chosenApps][0] : undefined })}
-            />
-            <CopyPromptButton actions={agentActions} onError={setError} notes={chosenShown} disabled={chosenApps.size !== 1} />
-            <button type="button" className="plain" onClick={() => setChosen([])}>
-              Clear
-            </button>
-            {chosenApps.size > 1 && <span className="muted">Choose notes from one app.</span>}
-          </div>
-        )}
-      </div>
-      )}
       {error && <div className="error banner">{error}</div>}
-      <main className={selected ? "with-detail" : ""}>
-        <div className="table-wrap">
-          {tab === "agents" ? (
+      {tab === "agents" ? (
+        <main>
+          <div className="table-wrap">
             <RunsTable {...shared} runs={agents.runs} onOpenNote={(id) => (setTab("open"), setSelected(id))} />
-          ) : loaded && data.apps.length === 0 ? (
-            <p className="empty">No apps are connected yet. Run reviewist connect in a project.</p>
-          ) : loaded && shown.length === 0 ? (
-            <p className="empty">No notes match.</p>
-          ) : (
-            <table>
-              <thead>
-                <tr>
-                  {!closed && (
-                    <th className="pick">
-                      <input type="checkbox" aria-label="Choose every note shown" checked={allChosen} onChange={() => setChosen(allChosen ? [] : shown.map((n) => n.id))} />
-                    </th>
-                  )}
-                  {header("id", "ID")}
-                  {header("title", "Note")}
-                  {header("app", "App", "wide-only")}
-                  {header("version", "Version", "wide-only")}
-                  {header("status", "Status")}
-                  {header("tags", "Tags", "wide-only")}
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((n) => (
-                  <tr
-                    key={n.id}
-                    className={`${n.id === selected ? "selected" : ""} ${n.problem ? "unreadable" : ""}`}
-                    onClick={() => setSelected(n.id)}
-                    tabIndex={0}
-                    onKeyDown={(e) => e.key === "Enter" && setSelected(n.id)}
-                  >
-                    {!closed && (
-                      <td className="pick" onClick={(e) => e.stopPropagation()}>
-                        <input type="checkbox" aria-label={`Choose ${n.id}`} checked={chosenShown.includes(n.id)} disabled={!!n.problem} onChange={() => toggle(n.id)} />
-                      </td>
-                    )}
-                    <td className="id">{n.id}</td>
-                    <td className="title">
-                      {n.problem ? (
-                        <>
-                          <span className="chip bad">Can't be read</span> {n.problem}
-                        </>
-                      ) : (
-                        n.title
-                      )}
-                      {n.outdated && <span className="chip outdated">May be outdated</span>}
-                    </td>
-                    <td className="wide-only">{n.app}</td>
-                    <td className="wide-only">{n.appVersion ?? ""}</td>
-                    <td>{!n.problem && <span className={chipClass(n.status)}>{n.status}</span>}</td>
-                    <td className="wide-only">{n.tags.join(", ")}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          </div>
+        </main>
+      ) : (
+      <main className="with-detail">
+        <section className="list-card" aria-label="Notes">
+          <input type="search" placeholder="Search notes, or an ID such as FB-42…" value={filters.search} onChange={set("search")} aria-label="Search" />
+          <div className="chips-row" role="group" aria-label="Status">
+            <button type="button" className={filters.status ? "filter-chip" : "filter-chip on"} aria-pressed={!filters.status} onClick={() => setFilters({ ...filters, status: "" })}>
+              All <span className="n">{beforeStatus.length}</span>
+            </button>
+            {chips.map(([s, count]) => (
+              <button key={s} type="button" className={filters.status === s ? "filter-chip on" : "filter-chip"} aria-pressed={filters.status === s} onClick={() => setFilters({ ...filters, status: filters.status === s ? "" : s })}>
+                {s} <span className="n">{count}</span>
+              </button>
+            ))}
+          </div>
+          <div className="filters">
+            <select value={filters.app} onChange={set("app")} aria-label="App">
+              <option value="">All apps</option>
+              {data.apps.map((a) => (
+                <option key={a.abbreviation} value={a.abbreviation}>
+                  {a.name} ({a.abbreviation})
+                </option>
+              ))}
+            </select>
+            <select value={filters.version} onChange={set("version")} aria-label="Version">
+              <option value="">All versions</option>
+              {versions.map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </select>
+            <select value={filters.tag} onChange={set("tag")} aria-label="Tag">
+              <option value="">All tags</option>
+              {tagNames.map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </select>
+            <select
+              value={sortValue}
+              aria-label="Order"
+              onChange={(e) => {
+                const [key, dir] = e.target.value.split(":");
+                setSort({ key: key as SortKey, desc: dir === "desc" });
+              }}
+            >
+              {sorts.map(([v, label]) => (
+                <option key={v} value={v}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+          {closed && clearable && clearable.archived > 0 && (
+            <button type="button" className="danger" onClick={() => void clearArchive(clearable)}>
+              Clear {clearable.abbreviation} archive ({clearable.archived})
+            </button>
           )}
-        </div>
+          {!closed && shown.length > 0 && (
+            <div className="chosen">
+              <label className="check-row">
+                <input type="checkbox" aria-label="Choose every note shown" checked={allChosen} onChange={() => setChosen(allChosen ? [] : shown.map((n) => n.id))} />
+                <span className="muted">{chosenShown.length > 0 ? `${chosenShown.length} chosen` : `${shown.length} note${shown.length === 1 ? "" : "s"}`}</span>
+              </label>
+              {chosenShown.length > 0 && (
+                <>
+                  <SendButton
+                    {...shared}
+                    notes={chosenShown}
+                    app={chosenApps.size === 1 ? [...chosenApps][0] : undefined}
+                    disabled={chosenApps.size !== 1}
+                    onSetUp={() => setSetUp({ app: chosenApps.size === 1 ? [...chosenApps][0] : undefined })}
+                  />
+                  <CopyPromptButton actions={agentActions} onError={setError} notes={chosenShown} disabled={chosenApps.size !== 1} />
+                  <button type="button" className="plain" onClick={() => setChosen([])}>
+                    Clear
+                  </button>
+                  {chosenApps.size > 1 && <span className="muted">Choose notes from one app.</span>}
+                </>
+              )}
+            </div>
+          )}
+          <div className="note-list">
+            {loaded && data.apps.length === 0 ? (
+              <p className="empty">No apps are connected yet. Run reviewist connect in a project.</p>
+            ) : loaded && shown.length === 0 ? (
+              <p className="empty">No notes match.</p>
+            ) : (
+              [...groups, ...(unreadable.length ? [["Can't be read", unreadable] as const] : [])].map(([status, notes]) => (
+                <div key={status} className="group">
+                  <h3>{status}</h3>
+                  {notes.map((n) => (
+                    <div
+                      key={n.id}
+                      className={`note-row${n.id === selected ? " selected" : ""}${n.problem ? " unreadable" : ""}`}
+                      role="button"
+                      tabIndex={0}
+                      aria-current={n.id === selected}
+                      onClick={() => setSelected(n.id)}
+                      onKeyDown={(e) => e.key === "Enter" && setSelected(n.id)}
+                    >
+                      {!closed && (
+                        <input type="checkbox" aria-label={`Choose ${n.id}`} checked={chosenShown.includes(n.id)} disabled={!!n.problem} onClick={(e) => e.stopPropagation()} onChange={() => toggle(n.id)} />
+                      )}
+                      <span className="what">
+                        <span className="title">{n.problem ? n.problem : n.title}</span>
+                        <span className="sub">{[n.id, filters.app ? "" : n.app, n.tags.join(", "), n.page, n.appVersion && `v${n.appVersion}`].filter(Boolean).join(" · ")}</span>
+                      </span>
+                      {n.outdated && <span className="pill outdated" title="The marked file changed since this note's commit.">May be outdated</span>}
+                      {n.problem ? <span className="pill bad">Can't be read</span> : <span className={pillClass(n.status)}>{n.status}</span>}
+                    </div>
+                  ))}
+                </div>
+              ))
+            )}
+          </div>
+        </section>
         {selected && (
           <Detail
             key={selected}
@@ -277,7 +288,9 @@ function Inbox() {
             onSetUp={(app) => setSetUp({ app })}
           />
         )}
+        {!selected && <aside className="detail empty-detail">{shown.length ? "Choose a note." : ""}</aside>}
       </main>
+      )}
       {setUp && <SetupDialog actions={agentActions} onData={setAgents} app={setUp.app} first={agents.agents.length === 0} onClose={() => setSetUp(undefined)} />}
     </div>
   );
@@ -328,34 +341,31 @@ function Detail(props: { id: string; app?: InboxApp; tick: number; onChange(): v
 
   return (
     <aside className="detail" aria-label={`Note ${id}`}>
-      <div className="detail-head">
-        <strong>{id}</strong>
-        <button type="button" className="icon" aria-label="Close" onClick={props.onClose}>
-          ×
-        </button>
-      </div>
       {error && <div className="error">{error}</div>}
+      {!note && !error && <div className="muted">Loading…</div>}
       {note && (
         <div className="detail-body">
-          <h2>{note.title}</h2>
-          <div className="chips">
-            <span className={chipClass(note.status)}>{note.status}</span>
-            {note.archived && <span className="chip">Archived</span>}
-            {note.outdated && <span className="chip outdated" title="The marked file changed since this note's commit.">May be outdated</span>}
-            {note.tags.map((t) => (
-              <span key={t} className="chip">
-                {t}
-              </span>
-            ))}
+          <div className="detail-head">
+            <div className="what">
+              <h2>{note.title}</h2>
+              <div className="sub">{[id, app && `${app.name} (${app.abbreviation})`, note.appVersion && `version ${note.appVersion}`, note.commit && `commit ${note.commit}`].filter(Boolean).join(" · ")}</div>
+            </div>
+            <span className={pillClass(note.status)}>{note.status}</span>
+            <button type="button" className="icon" aria-label="Close" onClick={props.onClose}>
+              ×
+            </button>
           </div>
-          <dl>
-            {app && (<><dt>App</dt><dd>{app.name} ({app.abbreviation})</dd></>)}
-            {note.page && (<><dt>Page</dt><dd>{note.page}</dd></>)}
-            {note.device && (<><dt>Device</dt><dd>{note.device}</dd></>)}
-            {note.appVersion && (<><dt>Version</dt><dd>{note.appVersion}</dd></>)}
-            {note.commit && (<><dt>Commit</dt><dd>{note.commit}</dd></>)}
-          </dl>
-          <p className="text">{note.text}</p>
+          {(note.archived || note.outdated) && (
+            <div className="chips">
+              {note.archived && <span className="chip">Archived</span>}
+              {note.outdated && <span className="chip outdated" title="The marked file changed since this note's commit.">May be outdated</span>}
+            </div>
+          )}
+          <div className="callout">
+            <div className="callout-head">{[note.tags.join(", "), note.page && `Page ${note.page}`, note.device].filter(Boolean).join(" · ")}</div>
+            <p className="text">{note.text}</p>
+          </div>
+          <div className="action-bar">
           <div className="actions">
             {!note.archived && (
               <select
@@ -389,6 +399,7 @@ function Detail(props: { id: string; app?: InboxApp; tick: number; onChange(): v
               <IssueButton issue={note.issue} disabled={busy} onCreate={() => setIssueOpen(true)} />
             </div>
           )}
+          </div>
           {issueOpen && (
             <IssueDialog
               note={id}
