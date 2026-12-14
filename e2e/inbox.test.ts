@@ -203,12 +203,21 @@ test("the panel searches, filters by status and selects several notes (decisions
   assert.equal(await count(), `${total} selected`);
   // No agent is set up: the panel says how, on the PC, and Copy prompt still works.
   assert.match((await o.locator(".choose").textContent()) ?? "", /reviewist agents add/);
-  await o.locator(".select-links button", { hasText: "Deselect all" }).click();
+  // Select all and Deselect all are one link in one spot: Deselect all once every note is selected.
+  const toggle = o.locator(".select-links button").first();
+  assert.equal(await toggle.textContent(), "Deselect all");
+  assert.equal(await o.locator(".select-links button", { hasText: /^Select all$/ }).count(), 0);
+  const spot = await toggle.boundingBox();
+  await toggle.click();
   assert.equal(await count(), "0 selected");
+  assert.equal(await toggle.textContent(), "Select all");
+  assert.equal(await o.locator(".select-links button", { hasText: "Deselect all" }).count(), 0);
+  const spot2 = await toggle.boundingBox();
+  assert.ok(spot && spot2 && Math.abs(spot.x + spot.width - (spot2.x + spot2.width)) < 1, "same spot");
   await pc.keyboard.press("Control+a");
   assert.equal(await selected().count(), total);
-  await o.locator(".select-links button", { hasText: "Deselect all" }).click();
-  await o.locator(".select-links button", { hasText: /^Select all$/ }).click();
+  await toggle.click();
+  await toggle.click();
   assert.equal(await count(), `${total} selected`);
   // A box drag over the first two rows selects just those.
   const r0 = await rows.nth(0).boundingBox();
