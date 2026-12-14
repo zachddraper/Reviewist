@@ -29,9 +29,6 @@ const when = (iso: string) => {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 };
 
-/** Wide enough for the list column beside the note; narrower, one shows at a time. */
-const wide = () => matchMedia("(min-width: 720px)").matches;
-
 export function makePanel(options: PanelOptions): Panel {
   const panel = el("div", "panel");
   panel.setAttribute("role", "dialog");
@@ -58,7 +55,8 @@ export function makePanel(options: PanelOptions): Panel {
   const header = () => {
     head.replaceChildren();
     const reading = shownId !== undefined;
-    panel.classList.toggle("reading", reading);
+    // Container queries can't style the panel itself, so its parts carry the class.
+    for (const e of [head, split]) e.classList.toggle("reading", reading);
     if (reading) head.append(button(tab === "archived" ? "‹ Archived" : "‹ Notes", "back", () => showList()));
     head.append(el("strong", "t-app", `Notes · ${options.appName}`));
     if (reading) head.append(el("strong", "t-note", shownId));
@@ -116,7 +114,8 @@ export function makePanel(options: PanelOptions): Panel {
     }
     if (o.pickFirst && !pinned && !notes.some((n) => n.id === shownId)) {
       const first = notes.find((n) => !n.problem);
-      if (first && wide()) return void showNote(first.id);
+      // Wide enough for the list column beside the note (as the styles decide); else one at a time.
+      if (first && panel.clientWidth >= 720) return void showNote(first.id);
       return showList();
     }
     mark();
