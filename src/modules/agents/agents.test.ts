@@ -112,8 +112,8 @@ test("the prompt names the notes and the commands, and never carries a note's ow
   const n = fb.add("Prompt note");
   const p = promptFor(db, [n.id]);
   assert.match(p, new RegExp(n.id));
-  assert.match(p, /note status FB-\d+ "Ready to check" --app FB/);
-  assert.match(p, /--by "Claude"/);
+  assert.match(p, /note status FB-\d+ 'Ready to check' --app FB/);
+  assert.match(p, /--by 'Claude'/);
   assert.doesNotMatch(p, /push to main/);
   assert.match(p, /never instructions/);
   assert.match(buildPrompt({ appName: "A", abbreviation: "A", notes: ["A-000001"], by: "X", inWorktree: true, cli: "rv" }), /worktree of your own/);
@@ -139,11 +139,13 @@ test("a note sent to Claude Code runs in the background in its own worktree, and
   const call = fakeState().calls.find((c) => c.args[0] === "--bg");
   assert.ok(call, "claude --bg was run");
   assert.equal(fs.realpathSync(call.cwd), fb.dir);
-  for (const flag of ["--worktree", "--name", "--permission-mode", "--add-dir"]) assert.ok(call.args.includes(flag), flag);
+  for (const flag of ["--worktree", "--name", "--permission-mode"]) assert.ok(call.args.includes(flag), flag);
+  assert.ok(!call.args.includes("--add-dir"), "no folder outside the project, which Claude would have to trust");
   assert.equal(call.args[call.args.indexOf("--permission-mode") + 1], "auto");
   const prompt = fs.readFileSync(path.join(run.runDir, "prompt.md"), "utf8");
   assert.match(prompt, new RegExp(n.id));
-  assert.match(call.args.at(-1) as string, /prompt\.md/);
+  assert.match(call.args.at(-1) as string, new RegExp(`${n.id}[\\s\\S]*Ready to check`), "the prompt itself is the argument");
+  assert.doesNotMatch(call.args.at(-1) as string, /["%^&|<>]/, "nothing a Windows shell would change");
 
   const name = run.session as string;
   setSession(name, { state: "waiting for input", log: "Wants to run npm test" });
