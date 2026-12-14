@@ -337,12 +337,15 @@ export function makePanel(options: PanelOptions): Panel {
     line.append(el("span", "chosen-count", selecting ? `${chosen.size} selected` : `${notes.length} note${notes.length === 1 ? "" : "s"}`), links);
     chooseBox.append(line);
     if (!selecting) return void links.append(button("Select", "link", () => setSelecting(true)));
+    // One link in one spot, so the pointer needn't move: Select all, then Deselect all once all are selected.
+    const all = notes.length > 0 && notes.every((n) => chosen.has(n.id));
     links.append(
-      button("Select all", "link", () => {
-        for (const n of notes) chosen.add(n.id);
-        showSelection();
-      }),
-      button("Deselect all", "link", () => (chosen.clear(), showSelection())),
+      all
+        ? button("Deselect all", "link", () => (chosen.clear(), showSelection()))
+        : button("Select all", "link", () => {
+            for (const n of notes) chosen.add(n.id);
+            showSelection();
+          }),
       button("Cancel", "link", () => setSelecting(false)),
     );
     if (!chosen.size) return;

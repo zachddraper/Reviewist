@@ -56,7 +56,7 @@ popups look like the Next.js dev tools menu, light or dark as the device is.
 Inside the app, on any device: tap the badge, then **Notes** (or double-click the badge). This lists the app's open notes,
 with search (also by note ID, `FB-42`), status chips, and **Select** to choose several and send them to an agent. In select mode a click
 selects a note, Ctrl or Cmd+click adds one, Shift+click a range, Ctrl or Cmd+A all, and a drag in the
-list draws a box; **Select all**, **Deselect all**, **Cancel** or Esc. On a phone, a tap adds or removes a note.
+list draws a box. **Select all** turns into **Deselect all** in the same spot once all are selected; **Cancel** or Esc leaves. On a phone, a tap adds or removes a note.
 A note has its status, Reply, Show me, Close note, Reopen for a note that is Ready to check or
 Won't do, Send to an agent, Copy prompt and Create GitHub issue. "May be outdated" marks a note
 whose file changed since its commit. Closed notes are under **Archived**, where they can be
