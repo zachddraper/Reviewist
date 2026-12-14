@@ -15,6 +15,8 @@ export type Profile = {
   label: string;
   /** What a note includes with this profile. */
   captures: readonly string[];
+  /** What a note misses with this profile, for a support request. */
+  missing?: readonly string[];
   /**
    * Paths of the framework's own dev requests that must carry the dev server's address as
    * their Origin, or phones get a page that loads but doesn't respond.
@@ -91,6 +93,7 @@ export const profiles: Record<ProfileId, Profile> = {
     id: "other",
     label: "Anything else",
     captures: ["Screenshot, page and device", "The marked item's HTML and position in the page", "Commit, if the project uses git"],
+    missing: ["The component, file and line of the marked item", "The source around it", "The app's version", "The framework's own errors"],
     ...generic,
   },
 };

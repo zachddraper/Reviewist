@@ -1,7 +1,7 @@
 # Reviewist
 
 Mark a problem in any web app you're building, on phone or desktop, and hand it to an
-agent or a developer to fix. Runs on dev and review builds only. Being built: see
+agent or a developer to fix. Runs on dev and review builds only. See
 [the v1 plan](docs/plans/v1/plan.md). So far it connects a project, runs its dev server behind
 Reviewist, saves notes marked on the page or written by command, has an inbox for taking
 each note from New to Closed, and sends notes to Claude Code or another agent.
@@ -16,12 +16,11 @@ each note from New to Closed, and sends notes to Claude Code or another agent.
 - `docs/decisions/`: what was decided and why
 
 ## Running it
-Needs Node 22.18 or later, and git if the project uses it. The package isn't published yet, so
-install it from this repo:
+Needs Node 22.18 or later, and git if the project uses it. Install a release from GitHub:
 
-    npm install
-    npm run build
-    npm link
+    npm install --global https://github.com/zachddraper/Reviewist/releases/download/v1.0.0/reviewist-1.0.0.tgz
+
+Or, to work on Reviewist itself, from this repo: `npm install`, `npm run build`, `npm link`.
 
 Then, in the project you're building:
 
@@ -84,6 +83,17 @@ Notes by command (agents use the same commands):
     reviewist note status FB-42 "Ready to check"
     reviewist settings
 
+### Updates
+Once a day Reviewist looks for a new release. The inbox then says so, with what changed:
+**Update** installs it, and goes back to the version you had if that fails; **Skip** hides that
+version. After an update Reviewist restarts its own server by itself while your app's dev server
+keeps running. `reviewist update` does the same from the command line; the `updates.check`
+setting turns the daily check off.
+
+If your app's framework isn't supported yet, `reviewist connect` (or `reviewist support`) gives
+a link to ask for it on GitHub: an existing request, or a new one filled in with the framework,
+its version and what notes miss. Nothing is posted until you submit it.
+
 `reviewist help` lists everything. Reviewist keeps its database in `~/.reviewist`; set
 `REVIEWIST_HOME` to use another folder.
 
@@ -99,7 +109,9 @@ Trying Reviewist inside a linked app while working on it: turn on dev auto-updat
 `reviewist settings set dev.autoUpdate true` and restart `npm run dev`. Each page load then
 checks the Reviewist folder's branch in the background, pulls and builds new commits, and the
 overlay reloads itself, then shows a "Reviewist updated" pill for a few seconds. Changes to the
-server-side parts show a "Restart reviewist dev" pill instead. `npm run follow -- <branch>` switches the folder to another branch. It only moves
+server-side parts restart Reviewist's own server by itself, with the app's dev server still
+running; only a change to `src/app/dev.ts` or `src/core/dev-server.ts` shows a "Restart
+reviewist dev" pill. `npm run follow -- <branch>` switches the folder to another branch. It only moves
 forward: uncommitted changes or a rewritten branch stop it, and nothing is discarded.
 
 ## Contributing

@@ -65,17 +65,19 @@ test("does nothing when the branch has no new commits", async () => {
   assert.deepEqual(t.ran, []);
 });
 
-test("pulls new commits and builds; an overlay-only change needs no restart, a server change does", async () => {
+test("pulls new commits and builds; an overlay-only change needs no restart, a server change restarts Reviewist's own server", async () => {
   const t = setup();
   t.push("app.txt", "one\noverlay only\n");
   await t.updater.check();
   assert.equal(fs.readFileSync(path.join(t.root, "app.txt"), "utf8"), "one\noverlay only\n");
   assert.deepEqual(t.ran, ["npm run build"], "no install when the dependencies didn't change");
   assert.deepEqual(t.updater.status(), { state: "idle", restart: false });
+  assert.equal(t.updater.serverChanged(), false);
 
   t.push("app.txt", "two\n");
   await t.updater.check();
-  assert.deepEqual(t.updater.status(), { state: "idle", restart: true });
+  assert.deepEqual(t.updater.status(), { state: "idle", restart: false }, "the supervisor's own files didn't change");
+  assert.equal(t.updater.serverChanged(), true);
   assert.ok(t.logs.some((l) => /Pulled 1 new commit on dev/.test(l)), t.logs.join("\n"));
 });
 
@@ -196,4 +198,15 @@ test("follow refuses bad names and uncommitted changes", async () => {
   await assert.rejects(followBranch(t.root, "a..b", { run }), /isn't a branch name/);
   fs.writeFileSync(path.join(t.root, "app.txt"), "mine\n");
   await assert.rejects(followBranch(t.root, "dev", { run }), /uncommitted changes/);
+});
+
+test("a change to the supervisor's own files still needs reviewist dev restarted by hand", async () => {
+  const t = setup();
+  fs.mkdirSync(path.join(t.root, "dist", "app"), { recursive: true });
+  fs.writeFileSync(path.join(t.root, "dist", "app", "dev.js"), "one\n");
+  const updater = devUpdater({ root: t.root, run: async () => ({ ok: true, output: "" }) });
+  fs.writeFileSync(path.join(t.root, "dist", "app", "dev.js"), "two\n");
+  await updater.check();
+  assert.equal(updater.status().restart, true);
+  assert.equal(updater.serverChanged(), false, "the supervisor's files aren't part of the server stamp");
 });

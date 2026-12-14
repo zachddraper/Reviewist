@@ -7,7 +7,7 @@ import { type Profile, type ProfileId, profiles } from "./profiles.ts";
 export { checkAbbreviation, suggestAbbreviation } from "./abbreviation.ts";
 export { findAppByAbbreviation, findAppByDir, listApps, recordPort } from "./apps.ts";
 export type { App } from "./apps.ts";
-export { appFor, connect, isWrapped, planConnect, SetupError, unwrap } from "./connect.ts";
+export { appFor, connect, isWrapped, planConnect, refreshFrameworks, SetupError, unwrap } from "./connect.ts";
 export type { ConnectPlan } from "./connect.ts";
 export { detectFramework } from "./detect.ts";
 export type { Detected } from "./detect.ts";
