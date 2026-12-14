@@ -191,7 +191,9 @@ test("phone: tap, hold then drag, scroll in mark mode, and long-press", async ()
   assert.equal(await state(), "marking");
 
   // Hold, then drag, boxes an area. The page holds still while the box is drawn, even when it
-  // was still gliding from the swipe above or the finger drifted a little during the hold.
+  // was still gliding from the swipe above or the finger drifted a little during the hold: the
+  // browser never takes a drag on the shield for its own scrolling, so each move can be stopped.
+  await page.evaluate("window.__free = 0; addEventListener('touchmove', (e) => { if (!e.cancelable) __free++; }, { capture: true })");
   const cards = page.locator("section.card");
   const a = await cards.nth(2).boundingBox();
   const b = await cards.nth(3).boundingBox();
@@ -203,6 +205,7 @@ test("phone: tap, hold then drag, scroll in mark mode, and long-press", async ()
   for (let i = 1; i <= 5; i++) await touch("touchMove", a.x + 10 + i * 30, a.y + 10 + (i * (b.y + 20 - a.y)) / 5);
   await hold(300);
   assert.equal(await page.evaluate<number>("scrollY"), held, "the page didn't move while drawing");
+  assert.equal(await page.evaluate<number>("__free"), 0, "every move on the shield could be stopped");
   await touch("touchEnd");
   assert.equal(await state(), "composing");
   const id = await save(page, "These two cards are too close", "Idea");

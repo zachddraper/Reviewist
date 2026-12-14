@@ -5,7 +5,7 @@
  */
 import { type Box, describeDevice, htmlOf, inspect, inspectArea, type PageCapture, screenshot, selectorOf } from "../../capture/client.ts";
 import { dropClosing, gap, grow, placePopover, shrink } from "../../../core/client/popover.ts";
-import { holdPagePosition, keepScrollInside } from "../../../core/client/scroll-lock.ts";
+import { keepScrollInside } from "../../../core/client/scroll-lock.ts";
 import { type BadgeState, notesUi } from "../../inbox/client.ts";
 import { errorAt, errorPopup, issuesPill, collectErrors, watchNewErrors } from "../../nextjs-errors/client.ts";
 import type { PageError } from "../../capture/client.ts";
@@ -935,45 +935,72 @@ function boot(): void {
     }, { passive: false });
 
     // Touch: tap picks an item; hold, then drag, boxes an area; a plain drag scrolls.
-    // While a box is drawn the page is held still, so the box stays over what it was drawn on.
-    let touch: { x: number; y: number; page: { x: number; y: number }; timer: number; held: boolean; moved: boolean; last?: { x: number; y: number }; release?: () => void } | undefined;
-    const forget = () => {
-      if (!touch) return;
-      clearTimeout(touch.timer);
-      touch.release?.();
-      touch = undefined;
+    // The shield takes every touch (touch-action: none), so the phone browser never scrolls on its
+    // own: once it has started, iPhone Safari won't stop for a box, and the app would move under
+    // it. A plain drag scrolls the page from here instead, and glides on after a flick.
+    let touch: { x: number; y: number; timer: number; held: boolean; moved: boolean; last?: { x: number; y: number }; at: { x: number; y: number; t: number }; v: { x: number; y: number } } | undefined;
+    let glide = 0;
+    const stopGlide = () => {
+      cancelAnimationFrame(glide);
+      glide = 0;
+    };
+    const scrollPage = (x: number, y: number, dx: number, dy: number) => {
+      if (!scrollUnder(x, y, dx, dy)) window.scrollBy(dx, dy);
+    };
+    const glideFrom = (x: number, y: number, v: { x: number; y: number }) => {
+      let last = performance.now();
+      const step = (now: number) => {
+        const dt = Math.min(now - last, 50);
+        last = now;
+        const k = Math.pow(0.95, dt / 16);
+        v = { x: v.x * k, y: v.y * k };
+        if (Math.hypot(v.x, v.y) < 0.05) return void (glide = 0);
+        scrollPage(x, y, v.x * dt, v.y * dt);
+        glide = requestAnimationFrame(step);
+      };
+      glide = requestAnimationFrame(step);
     };
     s.addEventListener("touchstart", (e) => {
-      if (e.touches.length !== 1) {
-        forget();
-        return;
-      }
-      forget();
+      stopGlide();
+      if (touch) clearTimeout(touch.timer);
+      touch = undefined;
+      if (e.touches.length !== 1) return;
       const t = e.touches[0] as Touch;
-      const current: NonNullable<typeof touch> = { x: t.clientX, y: t.clientY, page: { x: window.scrollX, y: window.scrollY }, timer: 0, held: false, moved: false };
+      const current: NonNullable<typeof touch> = { x: t.clientX, y: t.clientY, timer: 0, held: false, moved: false, at: { x: t.clientX, y: t.clientY, t: e.timeStamp }, v: { x: 0, y: 0 } };
       current.timer = window.setTimeout(() => {
         current.held = true;
-        current.release = holdPagePosition(current.page);
         navigator.vibrate?.(10);
       }, holdMs);
       touch = current;
     }, { passive: true });
     s.addEventListener("touchmove", (e) => {
+      if (e.cancelable) e.preventDefault();
       if (!touch) return;
       const t = e.touches[0] as Touch;
       if (touch.held) {
-        if (e.cancelable) e.preventDefault();
         touch.last = { x: t.clientX, y: t.clientY };
         drawMark(boxFrom(touch, t.clientX, t.clientY), true);
-      } else if (Math.hypot(t.clientX - touch.x, t.clientY - touch.y) > slop) {
+        return;
+      }
+      if (!touch.moved && Math.hypot(t.clientX - touch.x, t.clientY - touch.y) > slop) {
         clearTimeout(touch.timer);
         touch.moved = true;
       }
+      if (!touch.moved) return;
+      const dx = touch.at.x - t.clientX;
+      const dy = touch.at.y - t.clientY;
+      const dt = Math.max(e.timeStamp - touch.at.t, 1);
+      // How fast the finger moves, in pixels a millisecond, smoothed, for the glide after a flick.
+      touch.v = { x: touch.v.x * 0.2 + (dx / dt) * 0.8, y: touch.v.y * 0.2 + (dy / dt) * 0.8 };
+      touch.at = { x: t.clientX, y: t.clientY, t: e.timeStamp };
+      scrollPage(touch.x, touch.y, dx, dy);
     }, { passive: false });
     const endTouch = (e: TouchEvent, cancelled: boolean) => {
       if (!touch) return;
       const t = touch;
-      forget();
+      clearTimeout(t.timer);
+      touch = undefined;
+      if (t.moved && !cancelled && e.timeStamp - t.at.t < 100) glideFrom(t.x, t.y, t.v);
       if (cancelled || t.moved) return;
       if (e.cancelable) e.preventDefault(); // no click after the tap
       const box = t.last ? boxFrom(t, t.last.x, t.last.y) : undefined;

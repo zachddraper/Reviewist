@@ -34,24 +34,3 @@ export function keepScrollInside(host: HTMLElement, pass: (e: Element) => boolea
   }, { passive: false, capture: true, signal });
 }
 
-/**
- * Browser only: holds the page at `at` (where it was when the finger went down) until the returned
- * function is called. Used while a box is drawn on a phone (the owner, 2026-12-14). A finger that
- * drifts a little during the hold can start the phone browser scrolling, and after that a drag can
- * no longer be stopped; so the page goes back to where the box was started and is put back each
- * time it moves, and the box stays over what it was drawn on.
- */
-export function holdPagePosition(at: { x: number; y: number }): () => void {
-  const html = document.documentElement;
-  const overflow = html.style.overflow;
-  html.style.overflow = "hidden";
-  const back = () => {
-    if (window.scrollX !== at.x || window.scrollY !== at.y) window.scrollTo(at.x, at.y);
-  };
-  back();
-  window.addEventListener("scroll", back, { passive: true });
-  return () => {
-    window.removeEventListener("scroll", back);
-    html.style.overflow = overflow;
-  };
-}
