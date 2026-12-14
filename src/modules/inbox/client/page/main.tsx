@@ -9,6 +9,7 @@ import { type AgentActions, type AgentsData, CopyPromptButton, RunCard, RunsTabl
 import { IssueButton, type IssueActions, IssueDialog } from "../../../github-issues/client.ts";
 import { type UpdateActions, UpdateNotice } from "../../../updates/client.ts";
 import type { InboxApp, InboxData, NoteSummary, NoteView } from "../../types.ts";
+import { showPicture } from "../../../../core/client/lightbox.ts";
 import { api } from "./api.ts";
 
 const statuses = ["New", "In progress", "Ready to check", "Won't do", "Closed"] as const;
@@ -47,6 +48,13 @@ const pillClass = (status: string) => `pill s-${status.toLowerCase().replace(/[^
 const when = (iso: string) => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+};
+
+/** A screenshot's link opens it in a popup over the page; "Open in new tab" is in the popup. */
+const zoom = (e: { preventDefault(): void; currentTarget: HTMLAnchorElement }) => {
+  e.preventDefault();
+  const img = e.currentTarget.querySelector("img");
+  showPicture(document.body, e.currentTarget.href, img?.alt ?? "Screenshot");
 };
 
 const agentActions: AgentActions = api;
@@ -422,7 +430,7 @@ function Detail(props: { id: string; app?: InboxApp; tick: number; onChange(): v
             </section>
           )}
           {note.screenshot && (
-            <a href={api.screenshot(id)} target="_blank" rel="noreferrer">
+            <a href={api.screenshot(id)} target="_blank" rel="noreferrer" onClick={zoom}>
               <img src={api.screenshot(id)} alt={`Screenshot of ${id}`} />
             </a>
           )}
@@ -463,7 +471,7 @@ function Detail(props: { id: string; app?: InboxApp; tick: number; onChange(): v
                   <div className="added">
                     <div className="by">Added mark{r.addition.page ? ` · ${r.addition.page}` : ""}{r.addition.device ? ` · ${r.addition.device}` : ""}</div>
                     {r.addition.screenshot && (
-                      <a href={api.screenshot(id, r.addition.screenshot)} target="_blank" rel="noreferrer">
+                      <a href={api.screenshot(id, r.addition.screenshot)} target="_blank" rel="noreferrer" onClick={zoom}>
                         <img src={api.screenshot(id, r.addition.screenshot)} alt={`Screenshot added to ${id}`} />
                       </a>
                     )}
