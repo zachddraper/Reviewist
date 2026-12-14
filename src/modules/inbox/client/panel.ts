@@ -29,21 +29,39 @@ const when = (iso: string) => {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 };
 
+/** Wide enough for the list column beside the note; narrower, one shows at a time. */
+const wide = () => matchMedia("(min-width: 720px)").matches;
+
 export function makePanel(options: PanelOptions): Panel {
   const panel = el("div", "panel");
   panel.setAttribute("role", "dialog");
   panel.setAttribute("aria-label", "Notes");
   const head = el("div", "panel-head");
   const body = el("div", "panel-body");
+  // The list in a column on the left and the open note filling the rest (the owner, 2026-12-14).
+  const side = el("div", "side");
+  side.setAttribute("aria-label", "Notes");
+  const note = el("div", "note");
+  const split = el("div", "split");
+  split.append(side, note);
+  body.append(split);
   panel.append(head, body);
   let alive = true;
   let tab: "open" | "archived" = "open";
   let shownId: string | undefined;
+  /** Set when a note was asked for by ID, so loading the list doesn't swap it for the first. */
+  let pinned = false;
+  /** Bumped each time the list or note changes, so a slow load can't show an old one. */
+  let turn = 0;
 
-  const header = (title: string, back?: () => void, backLabel = "‹ Notes") => {
+  /** The app's name, or on a narrow screen with a note open, Back and the note's ID. */
+  const header = () => {
     head.replaceChildren();
-    if (back) head.append(button(backLabel, "back", back));
-    head.append(el("strong", undefined, title));
+    const reading = shownId !== undefined;
+    panel.classList.toggle("reading", reading);
+    if (reading) head.append(button(tab === "archived" ? "‹ Archived" : "‹ Notes", "back", () => showList()));
+    head.append(el("strong", "t-app", `Notes · ${options.appName}`));
+    if (reading) head.append(el("strong", "t-note", shownId));
     const close = button("", "icon", () => options.onClose());
     close.innerHTML = closeIcon;
     close.setAttribute("aria-label", "Close notes");
@@ -58,7 +76,8 @@ export function makePanel(options: PanelOptions): Panel {
       const b = button("", id === tab ? "tab on" : "tab", () => {
         if (tab === id) return;
         tab = id;
-        void showList();
+        pinned = false;
+        void load({ pickFirst: true });
       });
       b.setAttribute("role", "tab");
       b.setAttribute("aria-selected", String(id === tab));
@@ -68,45 +87,70 @@ export function makePanel(options: PanelOptions): Panel {
     return bar;
   };
 
-  async function showList() {
-    shownId = undefined;
-    header(`Notes · ${options.appName}`);
-    body.replaceChildren(el("div", "loading", "Loading…"));
+  /**
+   * Fills the list column with this app's notes on the chosen tab. With `pickFirst`, when the note
+   * shown isn't in the list, opens the first one on a wide screen, or shows the list on a narrow one.
+   */
+  async function load(o: { pickFirst?: boolean } = {}) {
     let open: NoteSummary[];
     let archived: NoteSummary[];
     try {
       [open, archived] = await Promise.all([api.list(), api.archived()]);
     } catch (err) {
-      if (alive) body.replaceChildren(el("div", "failed", (err as Error).message));
+      if (alive) side.replaceChildren(el("div", "failed", (err as Error).message));
       return;
     }
     if (!alive) return;
     const notes = tab === "open" ? open : archived;
-    body.replaceChildren(tabs({ open: open.length, archived: archived.length }));
-    if (notes.length === 0) return void body.append(el("div", "empty", tab === "open" ? "No open notes for this app." : "No closed notes for this app."));
+    side.replaceChildren(tabs({ open: open.length, archived: archived.length }));
+    if (notes.length === 0) side.append(el("div", "empty", tab === "open" ? "No open notes for this app." : "No closed notes for this app."));
     for (const n of notes) {
       const row = button("", "row", () => void showNote(n.id));
+      row.dataset.id = n.id;
       row.append(el("span", "id", n.id), el("span", statusClass(n.status), n.problem ? "Can't be read" : n.status));
       row.append(el("span", "title", n.problem ? n.problem : n.title));
       const meta = [n.tags.join(", "), n.page, n.replies ? `${n.replies} repl${n.replies === 1 ? "y" : "ies"}` : ""].filter(Boolean).join(" · ");
       if (meta) row.append(el("span", "meta", meta));
       if (n.problem) row.disabled = true;
-      body.append(row);
+      side.append(row);
     }
+    if (o.pickFirst && !pinned && !notes.some((n) => n.id === shownId)) {
+      const first = notes.find((n) => !n.problem);
+      if (first && wide()) return void showNote(first.id);
+      return showList();
+    }
+    mark();
+  }
+
+  /** Highlights the open note's row. */
+  const mark = () => {
+    for (const r of side.querySelectorAll<HTMLElement>(".row")) r.classList.toggle("on", r.dataset.id === shownId);
+  };
+
+  /** No note open: the list alone, with "Choose a note" beside it on a wide screen. */
+  function showList() {
+    turn++;
+    shownId = undefined;
+    header();
+    mark();
+    note.replaceChildren(el("div", "empty", "Choose a note."));
   }
 
   async function showNote(id: string) {
+    const t = ++turn;
     shownId = id;
-    header(id, () => void showList(), tab === "archived" ? "‹ Archived" : "‹ Notes");
-    body.replaceChildren(el("div", "loading", "Loading…"));
+    header();
+    mark();
+    note.replaceChildren(el("div", "loading", "Loading…"));
+    note.scrollTop = 0;
     let n: NoteView;
     try {
       n = await api.get(id);
     } catch (err) {
-      if (alive) body.replaceChildren(el("div", "failed", (err as Error).message));
+      if (alive && t === turn) note.replaceChildren(el("div", "failed", (err as Error).message));
       return;
     }
-    if (!alive) return;
+    if (!alive || t !== turn) return;
     render(n);
   }
 
@@ -181,6 +225,7 @@ export function makePanel(options: PanelOptions): Panel {
       void run(async () => {
         render(await api.reply(n.id, text.value));
         options.toast("Reply saved.");
+        void load();
       }),
     );
     reply.dataset.needsText = "1";
@@ -194,6 +239,7 @@ export function makePanel(options: PanelOptions): Panel {
           if (n.archived) tab = "open";
           render(back);
           options.toast(`${n.id} is New again.`);
+          void load();
         }),
       );
       reopen.dataset.needsText = "1";
@@ -206,7 +252,8 @@ export function makePanel(options: PanelOptions): Panel {
         void run(async () => {
           await api.close(n.id);
           options.toast(`Closed ${n.id}.`);
-          await showList();
+          pinned = false;
+          await load({ pickFirst: true });
         }),
       ),
     );
@@ -214,14 +261,20 @@ export function makePanel(options: PanelOptions): Panel {
     d.append(text, buttons, error);
     if (!n.archived && !matchMedia("(pointer: coarse)").matches) d.append(el("div", "keys", "Space adds a new mark to this note"));
     if (canReopen) d.append(el("div", "line", n.archived ? "Write why, then Reopen. It goes back to New." : "To reopen, write why in the reply box."));
-    body.replaceChildren(d);
+    note.replaceChildren(d);
     busy(false);
   }
 
-  void showList();
+  note.append(el("div", "loading", "Loading…"));
+  side.append(el("div", "loading", "Loading…"));
+  header();
+  void load({ pickFirst: true });
   return {
     element: panel,
-    openNote: (id) => void showNote(id),
+    openNote: (id) => {
+      pinned = true;
+      void showNote(id);
+    },
     noteId: () => shownId,
     stop() {
       alive = false;

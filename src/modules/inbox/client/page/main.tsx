@@ -109,8 +109,8 @@ function Inbox() {
   const working = agents.runs.filter((r) => r.state === "working" || r.state === "waiting").length;
 
   const set = (k: keyof Filters) => (e: { target: { value: string } }) => setFilters({ ...filters, [k]: e.target.value });
-  const header = (key: SortKey, label: string) => (
-    <th aria-sort={sort.key === key ? (sort.desc ? "descending" : "ascending") : "none"}>
+  const header = (key: SortKey, label: string, className?: string) => (
+    <th className={className} aria-sort={sort.key === key ? (sort.desc ? "descending" : "ascending") : "none"}>
       <button type="button" onClick={() => setSort({ key, desc: sort.key === key ? !sort.desc : false })}>
         {label}
         {sort.key === key ? (sort.desc ? " ↓" : " ↑") : ""}
@@ -224,10 +224,10 @@ function Inbox() {
                   )}
                   {header("id", "ID")}
                   {header("title", "Note")}
-                  {header("app", "App")}
-                  {header("version", "Version")}
+                  {header("app", "App", "wide-only")}
+                  {header("version", "Version", "wide-only")}
                   {header("status", "Status")}
-                  {header("tags", "Tags")}
+                  {header("tags", "Tags", "wide-only")}
                 </tr>
               </thead>
               <tbody>
@@ -255,10 +255,10 @@ function Inbox() {
                       )}
                       {n.outdated && <span className="chip outdated">May be outdated</span>}
                     </td>
-                    <td>{n.app}</td>
-                    <td>{n.appVersion ?? ""}</td>
+                    <td className="wide-only">{n.app}</td>
+                    <td className="wide-only">{n.appVersion ?? ""}</td>
                     <td>{!n.problem && <span className={chipClass(n.status)}>{n.status}</span>}</td>
-                    <td>{n.tags.join(", ")}</td>
+                    <td className="wide-only">{n.tags.join(", ")}</td>
                   </tr>
                 ))}
               </tbody>

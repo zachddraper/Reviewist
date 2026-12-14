@@ -33,7 +33,10 @@ button:disabled { opacity: .45; cursor: default; }
 button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
 button.danger { color: var(--bad); margin-left: auto; }
 main { display: grid; grid-template-columns: 1fr; gap: 16px; padding: 0 20px 20px; align-items: start; }
-main.with-detail { grid-template-columns: minmax(0, 1fr) minmax(360px, 480px); }
+/* With a note open, the list narrows to ID, Note and Status and the note fills the rest of the window (the owner, 2026-12-14). */
+main.with-detail { grid-template-columns: minmax(320px, 440px) minmax(0, 1fr); }
+main.with-detail .wide-only { display: none; }
+main.with-detail td.title { min-width: 0; max-width: 0; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .table-wrap { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: auto; }
 table { width: 100%; border-collapse: collapse; }
 th { text-align: left; font-weight: 600; border-bottom: 1px solid var(--line); padding: 0; white-space: nowrap; }
@@ -72,7 +75,7 @@ tr.unreadable td { color: var(--bad); }
 .update .error { flex: 1 1 100%; padding: 0; }
 .muted { color: var(--muted); }
 .detail { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; position: sticky; top: 12px;
-  max-height: calc(100vh - 24px); overflow: auto; }
+  height: calc(100vh - 24px); overflow: auto; }
 .detail-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); }
 .detail-head .icon { border: 0; font-size: 20px; line-height: 1; padding: 2px 8px; }
 .detail-body { padding: 12px 14px 16px; display: grid; gap: 12px; }
@@ -82,7 +85,7 @@ tr.unreadable td { color: var(--bad); }
 .detail dt { color: var(--muted); }
 .detail dd { margin: 0; overflow-wrap: anywhere; }
 .detail .text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
-.detail img { max-width: 100%; max-height: 420px; border-radius: 8px; border: 1px solid var(--line); display: block; }
+.detail img { max-width: 100%; max-height: 60vh; border-radius: 8px; border: 1px solid var(--line); display: block; }
 .detail pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace;
   background: var(--bg); border-radius: 8px; padding: 8px 10px; }
 .detail details summary { cursor: pointer; color: var(--muted); margin-bottom: 6px; }
@@ -153,7 +156,7 @@ input.mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
 .checks li.unknown { color: var(--warn); }
 .check-row { display: flex; align-items: center; gap: 8px; }
 .check-row input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
-@media (max-width: 900px) { main.with-detail { grid-template-columns: 1fr; } .detail { position: static; max-height: none; } }
+@media (max-width: 900px) { main.with-detail { grid-template-columns: 1fr; } .detail { position: static; height: auto; } }
 </style>
 </head>
 <body>

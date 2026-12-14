@@ -3,7 +3,7 @@ import { menuTheme } from "../../../core/client/theme.ts";
 /** Styles for the notes list and Show me, inside the overlay's shadow root: the Next.js dev tools menu's look (core/client/theme.ts). */
 export const notesStyles = `
 ${menuTheme}
-.panel { position: fixed; top: 16px; right: 16px; bottom: 16px; width: 320px; max-width: calc(100vw - 16px);
+.panel { position: fixed; top: 9px; left: 9px; right: 9px; bottom: 9px;
   background: var(--rv-bg); color: var(--rv-text); border-radius: 12px; border: 1px solid var(--rv-border); box-shadow: var(--rv-shadow);
   display: flex; flex-direction: column; overflow: hidden; font: 14px/20px var(--rv-font); }
 .panel * { font-family: var(--rv-font); }
@@ -13,7 +13,30 @@ ${menuTheme}
 .icon:hover, .back:hover { background: var(--rv-hover); }
 .icon svg { width: 100%; height: 100%; display: block; }
 .back { border: 0; background: none; color: var(--rv-text); cursor: pointer; padding: 8px 6px; border-radius: 6px; font: 500 14px/20px var(--rv-font); }
-.panel-body { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; padding: 0 6px max(6px, env(safe-area-inset-bottom)); }
+.panel-head .t-note { display: none; }
+.panel-body { flex: 1; min-height: 0; display: flex; padding: 0 6px max(6px, env(safe-area-inset-bottom)); }
+/* The panel fills the screen above (or below) the button: the list in a 300 px column, the note filling the rest. Each scrolls on its own. */
+.split { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 12px; }
+.side, .note { min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch; }
+.note { border: 1px solid var(--rv-border); border-radius: 8px; padding: 0 8px; }
+.note .detail { padding: 12px 6px; }
+.note .detail h3 { font-size: 16px; line-height: 24px; }
+.note .detail img { max-height: 60vh; }
+.note .empty, .note .loading { padding: 14px 6px; }
+.row.on { background: var(--rv-hover); }
+.panel:not(.reading) .back { display: none; }
+@media (min-width: 720px) {
+  .panel .back { display: none; }
+}
+/* Narrow: one at a time. The list, or the note with Back and its ID in the header. */
+@media (max-width: 719px) {
+  .split { grid-template-columns: minmax(0, 1fr); }
+  .panel.reading .side, .panel:not(.reading) .note { display: none; }
+  .panel.reading .t-app { display: none; }
+  .panel.reading .t-note { display: block; }
+  .note { border: 0; padding: 0; }
+  .note .detail img { max-height: 40vh; }
+}
 /* The browser's own scrollbar, dark when the device is (color-scheme in the theme), like the app's. */
 .tabs { display: flex; gap: 4px; padding: 6px 0; margin-bottom: 6px; border-bottom: 1px solid var(--rv-border); }
 .tab { display: flex; align-items: baseline; gap: 6px; border: 0; border-radius: 6px; padding: 6px 10px; background: none;
