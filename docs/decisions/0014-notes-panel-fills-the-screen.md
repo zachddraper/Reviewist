@@ -1,4 +1,4 @@
-# 0013: The notes panel fills the screen
+# 0014: The notes panel fills the screen
 - **Status:** accepted
 - **Date:** 2026-12-14
 - **Decided by:** the owner

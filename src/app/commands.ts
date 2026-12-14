@@ -33,8 +33,10 @@ import {
   type UnreadableNote,
 } from "../modules/notes/index.ts";
 import { getSetting, listSettings, parseValue, resetSetting, setSetting } from "../modules/settings/index.ts";
-import { type App, appFor, connect, findAppByAbbreviation, listApps, planConnect, profiles } from "../modules/setup/index.ts";
+import { type App, appFor, connect, detectFramework, findAppByAbbreviation, listApps, planConnect, profiles } from "../modules/setup/index.ts";
+import { releaseUpdates, requestSupport, type SupportRequest, versionAt } from "../modules/updates/index.ts";
 import { dev, openInbox } from "./dev.ts";
+import { reviewistRoot } from "./serve.ts";
 
 const usage = `Usage: reviewist <command>
 
@@ -58,6 +60,12 @@ const usage = `Usage: reviewist <command>
   runs [--app FB]                                 Sessions started by Send, and their state
   prompt <id>... [--agent NAME]                   The prompt, for a session already open
   guide                                           The short guide for agents
+
+  update                                          Check for a new release now
+  update --install                                Install the release on offer, or go back if it fails
+  update --skip                                   Don't offer this release again
+  support [--app FB]                              Ask for a framework to be supported, on GitHub
+  --version                                       The version of Reviewist
 
   settings [list]
   settings get <key>
@@ -130,6 +138,7 @@ async function connectCommand(db: Database, args: string[]): Promise<void> {
   if (!d.supported) {
     console.log(`Reviewist doesn't support ${d.framework} yet. Notes will include:`);
     for (const c of profile.captures) console.log(`  - ${c}`);
+    await printSupport({ framework: d.framework, version: d.version, missing: profile.missing ?? [] });
     if (interactive && !/^y/i.test(await ask("Connect it anyway? [y/N] "))) throw new UsageError("Not connected.");
     if (!interactive && !values.yes) throw new UsageError("Not connected. Pass --yes to connect it anyway.");
   }
@@ -326,6 +335,45 @@ async function runsCommand(db: Database, args: string[]): Promise<void> {
   });
 }
 
+/** Where to ask for a framework's support: the existing request, or a filled-in new one. */
+async function printSupport(request: SupportRequest): Promise<void> {
+  const answer = await requestSupport(request);
+  if ("existing" in answer) return console.log(`Support for ${request.framework} is already requested. Add to it: ${answer.existing}`);
+  if (answer.problem) console.log(answer.problem);
+  console.log(`Request support (opens GitHub's new issue page, filled in; nothing is posted until you submit it):\n${answer.newIssue}`);
+}
+
+async function supportCommand(db: Database, args: string[]): Promise<void> {
+  const { values } = parseArgs({ args, options: { app: { type: "string" } } });
+  const app = values.app ? appFrom(db, values.app) : undefined;
+  const d = detectFramework(app?.projectDir ?? process.cwd());
+  if (d.supported) return console.log(`${d.framework} is supported already.`);
+  await printSupport({ framework: d.framework, version: d.version, missing: profiles[d.profile].missing ?? [] });
+}
+
+async function updateCommand(db: Database, args: string[]): Promise<void> {
+  const { values } = parseArgs({ args, options: { install: { type: "boolean" }, skip: { type: "boolean" }, json: { type: "boolean" } } });
+  const updates = releaseUpdates({ db, root: reviewistRoot, log: (t) => console.log(t) });
+  let state = await updates.api.check().catch((err: Error) => {
+    throw new UsageError(err.message);
+  });
+  if (state.install === "checkout") return console.log(`Reviewist ${state.current} runs from a git checkout: update it with git.`);
+  const offer = state.available;
+  if (!offer) return out(values.json === true, state, () => console.log(`Reviewist ${state.current} is the newest release.`));
+  if (values.skip) {
+    await updates.api.skip(offer.version);
+    return console.log(`Skipped ${offer.version}. A newer release will be offered.`);
+  }
+  if (!values.install) {
+    return out(values.json === true, state, () => {
+      console.log(`Reviewist ${offer.version} is out (this is ${state.current}). What changed:\n\n${offer.notes.trim() || "(no notes)"}\n`);
+      console.log("Install it: reviewist update --install    Skip it: reviewist update --skip");
+    });
+  }
+  state = await updates.api.install(offer.version, { wait: true });
+  if (state.result && !state.result.ok) throw new Error(state.result.text);
+}
+
 function appsCommand(db: Database, json: boolean): void {
   const apps = listApps(db);
   out(json, apps, () => {
@@ -336,6 +384,10 @@ function appsCommand(db: Database, json: boolean): void {
 
 export async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
+  if (command === "--version" || command === "-v") {
+    console.log(versionAt(reviewistRoot));
+    return 0;
+  }
   if (!command || command === "help" || command === "--help" || command === "-h") {
     console.log(usage);
     return command ? 0 : 1;
@@ -389,6 +441,12 @@ export async function main(argv: string[]): Promise<number> {
         console.log(promptFor(db, positionals, { agent: values.agent, app: values.app ?? appFor(db, process.cwd())?.abbreviation }));
         return 0;
       }
+      case "update":
+        await updateCommand(db, rest);
+        return 0;
+      case "support":
+        await supportCommand(db, rest);
+        return 0;
       case "guide":
         console.log(agentGuide(reviewistCommand()));
         return 0;

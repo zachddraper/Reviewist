@@ -12,6 +12,7 @@ import { getSetting } from "../settings/index.ts";
 import { checkAbbreviation, suggestAbbreviation } from "./abbreviation.ts";
 import { type App, findAppByAbbreviation, findAppByDir, listApps, saveApp } from "./apps.ts";
 import { type Detected, detectFramework, readPackageJson } from "./detect.ts";
+import { profiles } from "./profiles.ts";
 
 export class SetupError extends Error {}
 
@@ -98,6 +99,28 @@ export function connect(db: Database, plan: ConnectPlan, abbreviation: string): 
   ensureNotesFolder(plan.projectDir, { trackInGit: getSetting(db, "notes.trackInGit", app.id) === true });
   writeDevScript(plan.packageDir, wrapPrefix + plan.devCommand);
   return app;
+}
+
+/**
+ * After an update: apps connected with a framework Reviewist had no profile for switch to the
+ * profile it has now. Apps whose `setup.profile` was chosen by hand keep it. Returns the apps
+ * that changed, with their new profile's label.
+ */
+export function refreshFrameworks(db: Database): { name: string; label: string }[] {
+  const changed: { name: string; label: string }[] = [];
+  for (const app of listApps(db)) {
+    if (app.framework !== "other" || getSetting(db, "setup.profile", app.id) !== "auto") continue;
+    let detected: Detected;
+    try {
+      detected = detectFramework(app.projectDir);
+    } catch {
+      continue;
+    }
+    if (!detected.supported || detected.profile === "other") continue;
+    saveApp(db, { ...app, framework: detected.profile, frameworkVersion: detected.version });
+    changed.push({ name: app.name, label: profiles[detected.profile].label });
+  }
+  return changed;
 }
 
 /** The connected app for a folder, its worktrees and subfolders included. */

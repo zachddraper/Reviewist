@@ -64,6 +64,13 @@ export const definitions: readonly SettingDefinition[] = [
     perApp: false,
   },
   {
+    key: "updates.check",
+    description: "Check once a day for a new Reviewist release and offer it in the inbox",
+    type: "boolean",
+    default: true,
+    perApp: false,
+  },
+  {
     key: "inbox.port",
     description: "Port of the full inbox. It answers only on this PC; don't share this port",
     type: "number",

@@ -15,8 +15,9 @@ export type UpdateStatus = {
   /** Why it stopped, in words for the owner. */
   message?: string;
   /**
-   * Server-side parts changed since `reviewist dev` started, so reloading the overlay isn't
-   * enough: it needs a restart.
+   * The parts `reviewist dev` itself keeps running changed since it started (see
+   * `supervisorFiles`), so it needs a restart by hand. Other server-side changes restart
+   * Reviewist's own server by themselves (decision 0013).
    */
   restart: boolean;
 };
@@ -30,12 +31,16 @@ export type DevUpdaterOptions = {
   log?: (text: string) => void;
   /** Runs `npm install` and `npm run build`. Tests replace it. */
   run?: Runner;
+  /** `supervisorStamp` when `reviewist dev` started; by default, when the updater was made. */
+  supervisorStarted?: string;
 };
 
 export type DevUpdater = {
   /** Starts a check unless one is running; resolves when it's done. Never throws. */
   check(): Promise<void>;
   status(): UpdateStatus;
+  /** Server-side parts other than the supervisor's changed since the updater was made. */
+  serverChanged(): boolean;
 };
 
 /** How long a lock left by a check that never finished is respected. */
@@ -105,10 +110,28 @@ function samePath(a: string, b: string): boolean {
 }
 
 /**
- * A fingerprint of everything `reviewist dev` loaded when it started: the built server code
- * (not the overlay or inbox page bundles, which reload by themselves), database migrations and dependencies.
+ * The built files `reviewist dev`'s outer process runs for as long as it runs: it keeps the
+ * app's dev server going while Reviewist's own server restarts after an update (decision 0013).
+ */
+export const supervisorFiles = ["app/dev.js", "core/dev-server.js"];
+
+/** A fingerprint of the supervisor's own files. */
+export function supervisorStamp(root: string): string {
+  const hash = crypto.createHash("sha256");
+  for (const rel of supervisorFiles) {
+    const full = path.join(root, "dist", rel);
+    hash.update(`${rel}\0`).update(fs.existsSync(full) ? fs.readFileSync(full) : "").update("\0");
+  }
+  return hash.digest("hex");
+}
+
+/**
+ * A fingerprint of everything Reviewist's own server loaded when it started: the built server
+ * code (not the overlay or inbox page bundles, which reload by themselves, nor the supervisor's
+ * files), database migrations and dependencies.
  */
 const browserBundles = new Set(["modules/overlay/overlay.client.js", "modules/inbox/inbox.page.js"]);
+const skipped = new Set([...browserBundles, ...supervisorFiles]);
 
 export function serverStamp(root: string): string {
   const hash = crypto.createHash("sha256");
@@ -126,7 +149,7 @@ export function serverStamp(root: string): string {
     }
   };
   // Browser bundles are read again on the next load, so they never need a restart.
-  add("dist", (f) => f.endsWith(".js") && !browserBundles.has(f));
+  add("dist", (f) => f.endsWith(".js") && !skipped.has(f));
   add("db/migrations", () => true);
   const lock = path.join(root, "package-lock.json");
   if (fs.existsSync(lock)) hash.update(fs.readFileSync(lock));
@@ -134,9 +157,13 @@ export function serverStamp(root: string): string {
 }
 
 /** Holds a lock file so two `reviewist dev` processes never update the same checkout at once. */
-async function withLock(root: string, fn: () => Promise<void>): Promise<boolean> {
+async function lockFile(root: string): Promise<string> {
   const dir = await git(root, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
-  const file = path.join(dir.ok ? dir.out : root, "reviewist-update.lock");
+  return path.join(dir.ok ? dir.out : root, "reviewist-update.lock");
+}
+
+async function withLock(root: string, fn: () => Promise<void>): Promise<boolean> {
+  const file = await lockFile(root);
   try {
     fs.writeFileSync(file, String(process.pid), { flag: "wx" });
   } catch {
@@ -186,7 +213,9 @@ export function devUpdater(options: DevUpdaterOptions): DevUpdater {
   const log = options.log ?? (() => {});
   const run = options.run ?? shellRunner;
   const started = serverStamp(root);
+  const supervisorStarted = options.supervisorStarted ?? supervisorStamp(root);
   let restart = false;
+  let changed = false;
   let state: UpdateStatus["state"] = "idle";
   let message: string | undefined;
   let lastLogged: string | undefined;
@@ -241,9 +270,13 @@ export function devUpdater(options: DevUpdaterOptions): DevUpdater {
         } catch (err) {
           stop(err instanceof Stop ? err.message : `Auto-update failed: ${(err as Error).message}`);
         } finally {
-          // Another process may have updated the checkout too, so look at what's there now.
+          // Another process may have updated the checkout too, so look at what's there now, but
+          // not while one is still building it.
           try {
-            restart = serverStamp(root) !== started;
+            if (!fs.existsSync(await lockFile(root))) {
+              changed = serverStamp(root) !== started;
+              restart = supervisorStamp(root) !== supervisorStarted;
+            }
           } catch {
             // Mid-build in another process; the next check looks again.
           }
@@ -254,6 +287,7 @@ export function devUpdater(options: DevUpdaterOptions): DevUpdater {
       return running;
     },
     status: () => ({ state, ...(message ? { message } : {}), restart }),
+    serverChanged: () => changed,
   };
 }
 
@@ -287,5 +321,5 @@ export async function followBranch(root: string, branch: string, options: { log?
   }
   const to = await gitOrStop(root, ["rev-parse", "HEAD"], "Git couldn't read the commit");
   await installAndBuild(root, from, to, run, log);
-  return `Following ${branch}. Restart reviewist dev if it's running.`;
+  return `Following ${branch}. With dev.autoUpdate on, a running reviewist dev picks it up on the next page load.`;
 }
