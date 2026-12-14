@@ -33,4 +33,3 @@ export function keepScrollInside(host: HTMLElement, pass: (e: Element) => boolea
     if (e.cancelable) e.preventDefault();
   }, { passive: false, capture: true, signal });
 }
-

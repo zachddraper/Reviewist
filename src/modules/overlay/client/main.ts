@@ -931,43 +931,19 @@ function boot(): void {
       dragging = false;
     });
     s.addEventListener("wheel", (e) => {
-      if (scrollUnder(e.clientX, e.clientY, e.deltaX, e.deltaY)) e.preventDefault();
+      if (state === "composing" || scrollUnder(e.clientX, e.clientY, e.deltaX, e.deltaY)) e.preventDefault();
     }, { passive: false });
 
     // Touch: tap picks an item; hold, then drag, boxes an area; a plain drag scrolls.
-    // The shield takes every touch (touch-action: none), so the phone browser never scrolls on its
-    // own: once it has started, iPhone Safari won't stop for a box, and the app would move under
-    // it. A plain drag scrolls the page from here instead, and glides on after a flick.
-    type Touching = { x: number; y: number; timer: number; held: boolean; moved: boolean; last?: { x: number; y: number }; at: { x: number; y: number; t: number }; v: { x: number; y: number } };
-    let touch: Touching | undefined;
-    let glide = 0;
-    const stopGlide = () => {
-      cancelAnimationFrame(glide);
-      glide = 0;
-    };
-    const scrollPage = (x: number, y: number, dx: number, dy: number) => {
-      if (!scrollUnder(x, y, dx, dy)) window.scrollBy(dx, dy);
-    };
-    const glideFrom = (x: number, y: number, v: { x: number; y: number }) => {
-      let last = performance.now();
-      const step = (now: number) => {
-        const dt = Math.min(now - last, 50);
-        last = now;
-        const k = Math.pow(0.95, dt / 16);
-        v = { x: v.x * k, y: v.y * k };
-        if (Math.hypot(v.x, v.y) < 0.05) return void (glide = 0);
-        scrollPage(x, y, v.x * dt, v.y * dt);
-        glide = requestAnimationFrame(step);
-      };
-      glide = requestAnimationFrame(step);
-    };
+    let touch: { x: number; y: number; timer: number; held: boolean; moved: boolean; last?: { x: number; y: number } } | undefined;
     s.addEventListener("touchstart", (e) => {
-      stopGlide();
-      if (touch) clearTimeout(touch.timer);
-      touch = undefined;
-      if (e.touches.length !== 1) return;
+      if (e.touches.length !== 1) {
+        if (touch) clearTimeout(touch.timer);
+        touch = undefined;
+        return;
+      }
       const t = e.touches[0] as Touch;
-      const current: Touching = { x: t.clientX, y: t.clientY, timer: 0, held: false, moved: false, at: { x: t.clientX, y: t.clientY, t: e.timeStamp }, v: { x: 0, y: 0 } };
+      const current = { x: t.clientX, y: t.clientY, timer: 0, held: false, moved: false };
       current.timer = window.setTimeout(() => {
         current.held = true;
         navigator.vibrate?.(10);
@@ -975,33 +951,24 @@ function boot(): void {
       touch = current;
     }, { passive: true });
     s.addEventListener("touchmove", (e) => {
-      if (e.cancelable) e.preventDefault();
+      // While a note is written the page doesn't scroll at all.
+      if (state === "composing" && e.cancelable) e.preventDefault();
       if (!touch) return;
       const t = e.touches[0] as Touch;
       if (touch.held) {
+        e.preventDefault();
         touch.last = { x: t.clientX, y: t.clientY };
         drawMark(boxFrom(touch, t.clientX, t.clientY), true);
-        return;
-      }
-      if (!touch.moved && Math.hypot(t.clientX - touch.x, t.clientY - touch.y) > slop) {
+      } else if (Math.hypot(t.clientX - touch.x, t.clientY - touch.y) > slop) {
         clearTimeout(touch.timer);
         touch.moved = true;
       }
-      if (!touch.moved) return;
-      const dx = touch.at.x - t.clientX;
-      const dy = touch.at.y - t.clientY;
-      const dt = Math.max(e.timeStamp - touch.at.t, 1);
-      // How fast the finger moves, in pixels a millisecond, smoothed, for the glide after a flick.
-      touch.v = { x: touch.v.x * 0.2 + (dx / dt) * 0.8, y: touch.v.y * 0.2 + (dy / dt) * 0.8 };
-      touch.at = { x: t.clientX, y: t.clientY, t: e.timeStamp };
-      scrollPage(touch.x, touch.y, dx, dy);
     }, { passive: false });
     const endTouch = (e: TouchEvent, cancelled: boolean) => {
       if (!touch) return;
       const t = touch;
-      clearTimeout(t.timer);
       touch = undefined;
-      if (t.moved && !cancelled && e.timeStamp - t.at.t < 100) glideFrom(t.x, t.y, t.v);
+      clearTimeout(t.timer);
       if (cancelled || t.moved) return;
       if (e.cancelable) e.preventDefault(); // no click after the tap
       const box = t.last ? boxFrom(t, t.last.x, t.last.y) : undefined;
@@ -1236,14 +1203,8 @@ function boot(): void {
     }
     if (target) sheet.show(target);
     renderButton();
-    // On a phone the sheet covers the bottom of the page: bring the mark into view above it.
-    const t = target;
-    requestAnimationFrame(() => {
-      if (!sheet || !t) return;
-      const top = sheet.form.getBoundingClientRect().top;
-      const box = markBox(t);
-      if (box.y + box.height > top - 8) window.scrollBy({ top: Math.min(box.y - 16, box.y + box.height - top + 24) });
-    });
+    // The page stays where it was until the note is closed, even if the sheet covers the mark
+    // (the owner, 2026-12-14): moving it made the mark look as if it had jumped.
   }
 
   // ---- Shortcuts: long-press on a phone, right-click on desktop -------------------------------

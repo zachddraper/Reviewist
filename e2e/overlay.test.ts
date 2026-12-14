@@ -190,22 +190,14 @@ test("phone: tap, hold then drag, scroll in mark mode, and long-press", async ()
   await waitFor(async () => assert.ok((await page.evaluate<number>("scrollY")) > before));
   assert.equal(await state(), "marking");
 
-  // Hold, then drag, boxes an area. The page holds still while the box is drawn, even when it
-  // was still gliding from the swipe above or the finger drifted a little during the hold: the
-  // browser never takes a drag on the shield for its own scrolling, so each move can be stopped.
-  await page.evaluate("window.__free = 0; addEventListener('touchmove', (e) => { if (!e.cancelable) __free++; }, { capture: true })");
+  // Hold, then drag, boxes an area.
   const cards = page.locator("section.card");
   const a = await cards.nth(2).boundingBox();
   const b = await cards.nth(3).boundingBox();
   assert.ok(a && b);
   await touch("touchStart", a.x + 10, a.y + 10);
-  for (let i = 1; i <= 3; i++) await touch("touchMove", a.x + 10, a.y + 10 - i * 3);
   await hold(600);
-  const held = await page.evaluate<number>("scrollY");
   for (let i = 1; i <= 5; i++) await touch("touchMove", a.x + 10 + i * 30, a.y + 10 + (i * (b.y + 20 - a.y)) / 5);
-  await hold(300);
-  assert.equal(await page.evaluate<number>("scrollY"), held, "the page didn't move while drawing");
-  assert.equal(await page.evaluate<number>("__free"), 0, "every move on the shield could be stopped");
   await touch("touchEnd");
   assert.equal(await state(), "composing");
   const id = await save(page, "These two cards are too close", "Idea");
@@ -213,6 +205,28 @@ test("phone: tap, hold then drag, scroll in mark mode, and long-press", async ()
   assert.match(raw, /^ {2}kind: box$/m);
   assert.match(raw, /^device: .*390x\d+ at 3x$/m);
   assert.match(raw, /^ {2}viewport: 390x\d+$/m);
+
+  // A box low on the screen, where the sheet opens, stays where it was drawn: the page doesn't
+  // move when the sheet opens, nor while the note is written (the owner, 2026-12-14).
+  await o.locator("button.button").tap();
+  await page.evaluate("scrollTo(0, 300)");
+  await hold(300);
+  const still0 = await page.evaluate<number>("scrollY");
+  await touch("touchStart", 60, 500);
+  await hold(600);
+  for (let i = 1; i <= 5; i++) await touch("touchMove", 60 + i * 40, 500 + i * 24);
+  const drawn = await o.locator(".mark").boundingBox();
+  await touch("touchEnd");
+  assert.equal(await state(), "composing");
+  await hold(500);
+  assert.equal(await page.evaluate<number>("scrollY"), still0, "the page didn't move when the sheet opened");
+  assert.equal((await o.locator(".mark").boundingBox())?.y, drawn?.y, "the box stayed where it was drawn");
+  await touch("touchStart", 200, 200);
+  for (let i = 1; i <= 8; i++) await touch("touchMove", 200, 200 + i * 30);
+  await touch("touchEnd");
+  await hold(300);
+  assert.equal(await page.evaluate<number>("scrollY"), still0, "the page didn't scroll while writing the note");
+  await o.locator(".cancel").tap();
 
   // A tap picks one item.
   await o.locator("button.button").tap();

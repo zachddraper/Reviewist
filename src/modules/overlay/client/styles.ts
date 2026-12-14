@@ -10,7 +10,7 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .mark { position: absolute; border: 3px solid #e5484d; border-radius: 10px; pointer-events: none;
   box-shadow: 0 0 0 9999px rgba(0,0,0,0); transition: opacity .3s; }
 .mark.drawing { border-style: dashed; }
-.shield { position: fixed; inset: 0; background: rgba(20,20,40,.06); cursor: crosshair; touch-action: none;
+.shield { position: fixed; inset: 0; background: rgba(20,20,40,.06); cursor: crosshair; touch-action: manipulation;
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 .hint { position: fixed; left: 50%; top: max(12px, env(safe-area-inset-top)); transform: translateX(-50%);
   max-width: calc(100vw - 24px); background: var(--rv-glass); color: #fff; padding: 9px 14px; border-radius: 9999px;
