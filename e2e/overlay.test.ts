@@ -375,6 +375,18 @@ test("note shortcuts: /tag sets a tag, Enter saves, Notes toggles the list, Spac
   page.on("pageerror", (e) => errors.push(e.message));
   try {
     await page.goto(url);
+    // Like many apps, this one takes "/" for its own search unless a text field has the focus.
+    await page.addScriptTag({
+      content: `const search = document.createElement("input");
+search.id = "app-search";
+document.body.append(search);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "/" && !/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) {
+    e.preventDefault();
+    search.focus();
+  }
+});`,
+    });
     const o = overlay(page);
     await o.locator("button.button").click();
     const go = await page.locator("#go").boundingBox();
@@ -382,6 +394,7 @@ test("note shortcuts: /tag sets a tag, Enter saves, Notes toggles the list, Spac
     await page.mouse.click(go.x + 5, go.y + 5);
     const text = o.locator("textarea");
     await text.pressSequentially("Wrong label /bu");
+    assert.equal(await page.evaluate("document.activeElement?.id ?? ''"), "", "the app's / shortcut didn't take the key");
     await o.locator(".suggest button", { hasText: "Bug" }).waitFor();
     await text.press("Enter");
     assert.equal(await o.locator(".tags button", { hasText: "Bug" }).getAttribute("aria-pressed"), "true");

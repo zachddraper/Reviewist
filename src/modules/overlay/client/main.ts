@@ -91,6 +91,10 @@ function boot(): void {
   const host = document.createElement("reviewist-overlay");
   host.setAttribute("style", "all: initial; position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 2147483647; display: block;");
   const root = host.attachShadow({ mode: "open" });
+  // Keys pressed in Reviewist stay in Reviewist. Outside the shadow root a key typed in our fields
+  // looks like it came from the host element, not a text field, so the app's own shortcuts (such
+  // as "/" for search) would take it. Our own document listeners use the capture phase and still run.
+  for (const type of ["keydown", "keyup", "keypress"]) host.addEventListener(type, (e) => e.stopPropagation());
   const style = document.createElement("style");
   style.textContent = styles;
   const marks = el("div", "marks");
