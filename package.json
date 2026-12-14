@@ -1,6 +1,6 @@
 {
   "name": "reviewist",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Mark problems in a web app while it's being built, keep them as notes in the project, and hand them to an agent or developer to fix.",
   "license": "MIT",

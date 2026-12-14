@@ -57,6 +57,19 @@ tr.unreadable td { color: var(--bad); }
 .empty { padding: 24px; color: var(--muted); margin: 0; }
 .error { color: var(--bad); padding: 6px 0; }
 .banner { margin: 0 20px 12px; }
+.update { margin: 0 20px 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 8px 8px 14px; }
+.update.warn { background: var(--warn-bg); color: var(--warn); }
+.update-row { display: flex; align-items: center; gap: 10px; flex: 1 1 100%; }
+.update .spacer { flex: 1; }
+.update .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--muted); }
+.update .dot.info { background: #0070f3; }
+.update .dot.ok { background: #16a34a; }
+.update .dot.warn { background: var(--warn); }
+.update .close { margin-left: auto; font-size: 16px; line-height: 1; padding: 4px 8px; }
+.update-notes { flex: 1 1 100%; border-top: 1px solid var(--line); padding: 8px 0 2px; }
+.update-notes pre { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 inherit; font-family: inherit; max-height: 220px; overflow: auto; }
+.update-notes a { color: inherit; font-size: 13px; }
+.update .error { flex: 1 1 100%; padding: 0; }
 .muted { color: var(--muted); }
 .detail { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; position: sticky; top: 12px;
   max-height: calc(100vh - 24px); overflow: auto; }

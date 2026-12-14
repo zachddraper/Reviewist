@@ -7,6 +7,7 @@ import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from "r
 import { createRoot } from "react-dom/client";
 import { type AgentActions, type AgentsData, CopyPromptButton, RunCard, RunsTable, SendButton, SetupDialog } from "../../../agents/client.ts";
 import { IssueButton, type IssueActions, IssueDialog } from "../../../github-issues/client.ts";
+import { type UpdateActions, UpdateNotice } from "../../../updates/client.ts";
 import type { InboxApp, InboxData, NoteSummary, NoteView } from "../../types.ts";
 import { api } from "./api.ts";
 
@@ -49,6 +50,7 @@ const when = (iso: string) => {
 
 const agentActions: AgentActions = api;
 const issueActions: IssueActions = { preview: api.issuePreview, create: api.createIssue, screenshot: (id) => api.screenshot(id) };
+const updateActions: UpdateActions = { state: api.updates, install: api.installUpdate, skip: api.skipUpdate, dismiss: api.dismissUpdate };
 const noAgents: AgentsData = { agents: [], defaults: {}, runs: [] };
 type Tab = "open" | "archived" | "agents";
 
@@ -146,6 +148,7 @@ function Inbox() {
           ))}
         </div>
       </header>
+      <UpdateNotice actions={updateActions} />
       {tab !== "agents" && (
       <div className="filters">
         <select value={filters.app} onChange={set("app")} aria-label="App">

@@ -1,5 +1,5 @@
 # 0009: Dev auto-update reloads Reviewist by itself and says so from the badge
-- **Status:** accepted
+- **Status:** accepted; a server-side change now restarts Reviewist's own server by itself, see [0013](0013-updates-and-releases.md)
 - **Date:** 2026-12-13
 - **Decided by:** the owner, during the step 4 review
 

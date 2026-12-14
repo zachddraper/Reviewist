@@ -5,6 +5,7 @@ Approved by the owner on 2026-12-12. Updated the same day with what
 Updated 2026-12-13 with step 3b; see [decision 0005](../../decisions/0005-overlay-reload.md).
 Updated 2026-12-13 with step 3c; see [decision 0006](../../decisions/0006-dev-auto-update.md).
 Updated 2026-12-13 with Next.js error capture in step 6; see [decision 0011](../../decisions/0011-github-issues-and-nextjs-errors.md).
+Updated 2026-12-14 with how people install Reviewist and how it updates; see [decision 0013](../../decisions/0013-updates-and-releases.md).
 
 ## Goal
 Mark a problem in any web app you're building, on phone or desktop, and get it fixed
@@ -190,6 +191,9 @@ behaves as usual.
 Reviewist checks once a day for a published release and shows what changed. Update installs
 it and returns to the old version if that fails. Skip hides that version. Apps whose
 framework became supported switch to the new profile.
+Releases are published on GitHub with their built package, which `npm install --global`
+installs. After an update, Reviewist's own server restarts by itself while the app's dev server
+keeps running ([0013](../../decisions/0013-updates-and-releases.md)).
 
 ### Settings
 Everything above is configurable. Safeguards start on, and only the owner can turn one off.
@@ -235,7 +239,12 @@ Each step gets its own thread, branch and pull request.
 5. **`agents`.** Done when a note sent to Claude Code comes back Ready to check.
 6. **`github-issues` and `nextjs-errors`,** including marking Next.js's Issues pill and error
    popup (the owner's choice, 2026-12-13). See [decision 0011](../../decisions/0011-github-issues-and-nextjs-errors.md).
-7. **`updates`,** then the first release, `v1.0.0`.
+   Done 2026-12-13: [PR #12](https://github.com/zachddraper/Reviewist/pull/12).
+7. **`updates`,** then the first release, `v1.0.0`. Also `reviewist dev` restarting its own
+   server after an update (the owner's choice, 2026-12-13). See
+   [decision 0013](../../decisions/0013-updates-and-releases.md). The release itself, with the
+   owner's OK: merge `dev` into `main` once the full release check is green, then tag `v1.0.0`,
+   which publishes it.
 
 Connecting the first real app is a small change in that app's own repo, in its own thread.
 
@@ -244,8 +253,8 @@ module branch -> `dev` -> `main` (first release, tagged `v1.0.0`).
 See [decision 0002](../../decisions/0002-version-control.md).
 
 ## Open
-- The package name people install
-- Version numbers after `v1.0.0`, and how a release is rolled back
+Nothing yet. The package and how it's installed, version numbers and rolling back are settled in
+[0013](../../decisions/0013-updates-and-releases.md).
 
 ## After v1
 Browser extension, more ready-made agent types, more framework profiles.

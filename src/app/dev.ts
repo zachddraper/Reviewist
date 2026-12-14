@@ -1,16 +1,24 @@
-/** `reviewist dev -- <command>`: the gateway on the app's address, the dev server behind it. */
+/**
+ * `reviewist dev -- <command>`: the app's dev server, with Reviewist's own server in front of it
+ * on the app's address. This process keeps the dev server running; Reviewist's server runs in
+ * a child process (`dev-worker.ts`), which restarts by itself after an update changes it, so the
+ * app's dev server never has to (decision 0013). Keep this file small: a change to it, or to
+ * `core/dev-server.ts`, still needs `reviewist dev` restarted by hand.
+ */
+import { type ChildProcess, fork } from "node:child_process";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 import type { Database } from "../core/db/index.ts";
 import { freePort, joinArgs, runDevServer, stopDevServer } from "../core/dev-server.ts";
-import { devUpdater } from "../core/dev-update/index.ts";
-import { type Gateway, type GatewayOptions, startGateway } from "../core/gateway/index.ts";
-import { appNoteRoutes, type Inbox, lastNoteNumber, startInbox } from "../modules/inbox/index.ts";
-import { bundleVersion, noteRoutes, overlayScript, type UpdateNotice } from "../modules/overlay/index.ts";
-import { getSetting } from "../modules/settings/index.ts";
-import { appFor, profileFor, recordPort } from "../modules/setup/index.ts";
+import { supervisorStamp } from "../core/dev-update/index.ts";
+import { appFor, profileFor } from "../modules/setup/index.ts";
+import { reviewistRoot, say, type ServeOptions } from "./serve.ts";
+import type { FromWorker, ToWorker } from "./dev-worker.ts";
 
-const say = (text: string) => console.log(`\x1b[36m[reviewist]\x1b[0m ${text}`);
+export { openInbox } from "./serve.ts";
+
+/** The worker's entry: the .ts file when run from source, the built .js otherwise. */
+const workerEntry = fileURLToPath(new URL(import.meta.url.endsWith(".ts") ? "./dev-worker.ts" : "./dev-worker.js", import.meta.url));
 
 export async function dev(db: Database, args: string[], portOption: number | undefined): Promise<number> {
   const command = joinArgs(args);
@@ -31,112 +39,107 @@ export async function dev(db: Database, args: string[], portOption: number | und
   const envPort = process.env.PORT ? Number(process.env.PORT) : undefined;
   const appPort = portOption ?? profile.portInCommand(command) ?? envPort ?? profile.defaultPort;
   if (!appPort) throw new Error("Reviewist can't tell which port the app uses. Add --port to the dev command, such as: reviewist dev --port 5173 -- vite");
-  const host = profile.hostInCommand(command);
-
   const devPort = await freePort();
-  // Notes go to the main checkout; code is looked up in the checkout that is running.
-  const started: { gateway?: Gateway } = {};
-  const receive = noteRoutes({
-    notesProjectDir: app.projectDir,
-    abbreviation: app.abbreviation,
-    locate: {
-      projectDir: cwd,
-      fetchDev: (p) => (started.gateway ? started.gateway.fetchDev(p) : Promise.reject(new Error("The gateway isn't running."))),
-    },
-  });
-  // The app's pages see and change this app's open notes only (the plan's access limits).
-  // The button counts notes made since the dev server last started, so a restart resets it.
-  let sessionAfter = lastNoteNumber(app.projectDir);
-  const appNotes = appNoteRoutes({ abbreviation: app.abbreviation, projectDir: app.projectDir }, { sessionAfter: () => sessionAfter });
-  const routes: GatewayOptions["routes"] = async (req, res, path) => (await receive(req, res, path)) || appNotes(req, res, path);
-  // Dev auto-update (decision 0006) keeps the Reviewist checkout this runs from up to date.
-  const updater = devUpdater({ root: fileURLToPath(new URL("../..", import.meta.url)), log: say });
-  const autoUpdate = () => getSetting(db, "dev.autoUpdate") === true;
-  const gateway = await startGateway({
-    listen: { port: appPort, host },
-    target: { port: devPort },
-    devRequestPaths: profile.devRequestPaths,
-    // Settings are read on each page load, so a change shows on the next reload.
-    overlayScript: () =>
-      overlayScript({
-        app: app.abbreviation,
-        appName: app.name,
-        profile: profile.id,
-        holdTime: getSetting(db, "marking.holdTime") as number,
-        longPress: getSetting(db, "marking.longPress") as boolean,
-        offerErrors: getSetting(db, "errors.offerSave", app.id) as boolean,
-        devUpdate: autoUpdate(),
-      }),
-    onPageLoad: () => {
-      if (autoUpdate()) void updater.check();
-    },
-    status: (): { update?: UpdateNotice } => (autoUpdate() ? { update: { ...updater.status(), bundle: bundleVersion() } } : {}),
-    routes,
-  }).catch((err: NodeJS.ErrnoException) => {
-    if (err.code === "EADDRINUSE") throw new Error(`Port ${appPort} is already in use. Is the app already running?`);
-    throw err;
-  });
-  started.gateway = gateway;
-  recordPort(db, app.id, gateway.port);
-  const inbox = await openInbox(db);
-  say(`${app.name} (${app.abbreviation}, ${profile.label}) on http://localhost:${appPort}. Notes go to ${app.projectDir}/reviewist`);
-  if (autoUpdate()) say("Dev auto-update is on: page loads pull and build new commits on the Reviewist folder's branch.");
-
+  const serveOptions: ServeOptions = { cwd, appPort, host: profile.hostInCommand(command), devPort, supervisorStarted: supervisorStamp(reviewistRoot) };
   const launch = profile.launchOn(command, devPort);
+
   return await new Promise<number>((resolve) => {
-    let child = runDevServer(launch.command, launch.env, cwd);
     let stopping = false;
+    let devServer: ChildProcess | undefined;
+    let worker: ChildProcess | undefined;
+    let restartWanted = false;
+    let finished = false;
     const interactive = process.stdin.isTTY === true;
     const rl = interactive ? readline.createInterface({ input: process.stdin }) : undefined;
-
-    const finish = async (code: number) => {
-      rl?.close();
-      await Promise.all([gateway.close(), inbox?.close()]);
-      resolve(code);
+    const devRunning = () => devServer !== undefined && devServer.exitCode === null && devServer.signalCode === null;
+    const send = (m: ToWorker) => {
+      if (worker?.connected) worker.send(m);
     };
-    const watch = () =>
+
+    const finish = (code: number) => {
+      if (finished) return;
+      finished = true;
+      rl?.close();
+      if (devRunning()) stopDevServer(devServer as ChildProcess);
+      const done = () => resolve(code);
+      if (worker && worker.exitCode === null && worker.signalCode === null) {
+        worker.once("exit", done);
+        send({ type: "stop" });
+        // If it doesn't stop by itself, end it.
+        setTimeout(() => worker?.kill(), 5000).unref();
+      } else done();
+    };
+
+    /** Starts Reviewist's server; resolves once it listens, or with the reason it couldn't. */
+    const startWorker = () =>
+      new Promise<string | undefined>((ready) => {
+        const w = fork(workerEntry, [], { cwd, env: { ...process.env, REVIEWIST_SERVE: JSON.stringify(serveOptions) }, stdio: "inherit" });
+        worker = w;
+        let up = false;
+        w.on("message", (m: FromWorker) => {
+          if (m.type === "ready") {
+            up = true;
+            ready(undefined);
+          } else if (m.type === "failed") ready(m.message);
+          else if (m.type === "sessionAfter") serveOptions.sessionAfter = m.value;
+          else if (m.type === "restart") {
+            restartWanted = true;
+            say(`${m.why}: restarting Reviewist's server. The app's dev server keeps running.`);
+          }
+        });
+        w.on("exit", (code) => {
+          if (!up) return ready(`Reviewist's server stopped (exit code ${code}).`);
+          if (stopping || finished) return;
+          if (restartWanted) {
+            restartWanted = false;
+            void startWorker().then((problem) => {
+              if (!problem) return say("Reviewist's server restarted.");
+              say(`Reviewist's server couldn't start after the update: ${problem}`);
+              say("Fix it, then run npm run dev again.");
+              finish(1);
+            });
+            return;
+          }
+          say(`Reviewist's server stopped (exit code ${code}).`);
+          finish(code || 1);
+        });
+      });
+
+    const startDevServer = () => {
+      const child = runDevServer(launch.command, launch.env, cwd);
+      devServer = child;
       child.on("exit", (code, signal) => {
-        if (stopping) return void finish(code ?? 0);
+        if (stopping) return finish(code ?? 0);
         if (!interactive) {
           say(`The dev server stopped (${signal ?? `exit code ${code}`}).`);
-          return void finish(code ?? 1);
+          return finish(code ?? 1);
         }
         say(`The dev server stopped (${signal ?? `exit code ${code}`}). Pages show Reviewist's own page meanwhile.`);
         say("Press Enter to start it again, or Ctrl+C to quit.");
       });
-    watch();
+    };
+
+    void startWorker().then((problem) => {
+      if (problem) {
+        say(problem);
+        return finish(1);
+      }
+      startDevServer();
+    });
 
     rl?.on("line", () => {
-      if (child.exitCode === null && child.signalCode === null) return;
+      if (!devServer || devRunning()) return;
       say("Starting the dev server again.");
-      sessionAfter = lastNoteNumber(app.projectDir);
-      child = runDevServer(launch.command, launch.env, cwd);
-      watch();
+      send({ type: "devRestarted" });
+      startDevServer();
     });
     const stop = () => {
       if (stopping) return;
       stopping = true;
-      if (child.exitCode !== null || child.signalCode !== null) void finish(0);
-      else stopDevServer(child);
+      if (!devRunning()) finish(0);
+      else stopDevServer(devServer as ChildProcess);
     };
     process.once("SIGINT", stop);
     process.once("SIGTERM", stop);
   });
-}
-
-/**
- * Starts the full inbox on its own port, unless another `reviewist dev` already has it. One
- * inbox covers every connected app.
- */
-export async function openInbox(db: Database): Promise<Inbox | undefined> {
-  const port = getSetting(db, "inbox.port") as number;
-  try {
-    const inbox = await startInbox({ db, port });
-    say(`Inbox for every app, on this PC only: ${inbox.url}`);
-    return inbox;
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== "EADDRINUSE") throw err;
-    say(`Inbox: http://localhost:${port}/ (its port is already in use, likely by another reviewist dev)`);
-    return undefined;
-  }
 }

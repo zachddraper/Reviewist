@@ -13,6 +13,7 @@ import { handleIssues } from "../github-issues/index.ts";
 import { archiveCount, clearArchive, NoteError } from "../notes/index.ts";
 import { bundleReader } from "../overlay/index.ts";
 import { type App, findAppByAbbreviation, listApps } from "../setup/index.ts";
+import { handleUpdates, type UpdatesApi } from "../updates/index.ts";
 import { type AppScope, handleNotes, imageFromOwnPage, summaries } from "./note-api.ts";
 import { inboxPage } from "./page.ts";
 import { showPath } from "./paths.ts";
@@ -53,7 +54,7 @@ export async function inboxData(db: Database, options: { includeArchived: boolea
 /** Hosts a page on this PC uses for the inbox. Anything else is refused, which also stops DNS rebinding. */
 const ownHosts = (port: number) => new Set([`localhost:${port}`, `127.0.0.1:${port}`, `[::1]:${port}`]);
 
-export function startInbox(options: { db: Database; port: number; host?: string }): Promise<Inbox> {
+export function startInbox(options: { db: Database; port: number; host?: string; updates?: UpdatesApi }): Promise<Inbox> {
   const { db } = options;
   const loadPage = bundleReader(pageBundleUrl);
   let hosts = ownHosts(options.port);
@@ -87,6 +88,7 @@ export function startInbox(options: { db: Database; port: number; host?: string 
     }
     if (await handleAgents(req, res, rest, db, url.searchParams)) return;
     if (await handleIssues(req, res, rest, db)) return;
+    if (await handleUpdates(req, res, rest, options.updates)) return;
     const clear = /^apps\/([A-Za-z0-9]+)\/clear-archive$/.exec(rest);
     if (clear) {
       if (req.method !== "POST") throw new HttpError(405, "Use POST.");

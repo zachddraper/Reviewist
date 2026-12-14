@@ -2,6 +2,7 @@
 import { requestHeader } from "../../paths.ts";
 import type { AgentsData, Check } from "../../../agents/client.ts";
 import type { IssuePreview } from "../../../github-issues/client.ts";
+import type { UpdateState } from "../../../updates/client.ts";
 import type { InboxData, NoteView } from "../../types.ts";
 
 async function call<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
@@ -43,5 +44,9 @@ export const api = {
   openRun: (run: number) => call<{ opened: boolean; command: string; data: AgentsData }>(`agents/runs/${run}/open`, { method: "POST" }),
   issuePreview: (id: string) => call<IssuePreview>(`issues/${encodeURIComponent(id)}`),
   createIssue: (id: string, title: string, body: string) => call<{ url?: string; open?: string }>(`issues/${encodeURIComponent(id)}`, { method: "POST", body: { title, body } }),
+  updates: () => call<UpdateState>("updates"),
+  installUpdate: (version: string) => call<UpdateState>("updates/install", { method: "POST", body: { version } }),
+  skipUpdate: (version: string) => call<UpdateState>("updates/skip", { method: "POST", body: { version } }),
+  dismissUpdate: () => call<UpdateState>("updates/dismiss", { method: "POST" }),
   screenshot: (id: string, file?: string) => `/api/${at(id)}/screenshot${file ? `/${encodeURIComponent(file)}` : ""}`,
 };

@@ -542,18 +542,21 @@ function boot(): void {
   };
   /**
    * Dev auto-update (decision 0009): a newer overlay is swapped in by itself, once nothing is
-   * being written or read, and then says so from the badge. Server changes need a restart.
+   * being written or read, and then says so from the badge. A change to `reviewist dev`'s own
+   * part needs a restart by hand; the rest of its server restarts by itself (decision 0013).
    */
   const showUpdate = (u: UpdateNotice | undefined) => {
+    // After a release is installed too (decision 0013), if `reviewist dev`'s own part changed.
+    if (u?.restart) {
+      if (dismissed() !== restartText) setPillStatus({ text: restartText, tone: "warn" });
+      if (!config.devUpdate) return;
+    }
     if (!config.devUpdate || !u) {
       if (pillStatus?.tone === "warn") setPillStatus(undefined);
       return showNotice(undefined);
     }
     showNotice(u.state === "stopped" ? `Reviewist couldn't update: ${u.message ?? "unknown reason"}` : undefined);
-    if (u.restart) {
-      if (dismissed() !== restartText) setPillStatus({ text: restartText, tone: "warn" });
-      return;
-    }
+    if (u.restart) return;
     if (pillStatus?.tone === "warn") setPillStatus(undefined);
     const busy = state === "composing" || notesOpen() || pressing;
     if (!u.bundle || !config.bundle || u.bundle === config.bundle || busy) return;

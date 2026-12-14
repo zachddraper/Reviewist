@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { openDatabase } from "../../core/db/index.ts";
 import { createNote } from "../notes/index.ts";
 import { setSetting } from "../settings/index.ts";
-import { appFor, connect, detectFramework, planConnect, profileFor, profiles, SetupError, suggestAbbreviation } from "./index.ts";
+import { appFor, connect, detectFramework, planConnect, profileFor, profiles, refreshFrameworks, SetupError, suggestAbbreviation } from "./index.ts";
 
 function app(pkg: object, indent = 2): string {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "rv-setup-")));
@@ -94,4 +94,19 @@ test("profiles read the host a command listens on", () => {
   assert.equal(profiles.nextjs.hostInCommand("next dev -H 0.0.0.0"), "0.0.0.0");
   assert.equal(profiles.other.hostInCommand("vite --host=192.168.1.5"), "192.168.1.5");
   assert.equal(profiles.other.hostInCommand("vite"), undefined);
+});
+
+test("after an update, an app whose framework is now supported switches profile, unless one was chosen", () => {
+  const db = openDatabase(":memory:");
+  const dir = app({ name: "later", scripts: { dev: "vite" }, dependencies: { vue: "3" } });
+  const chosen = app({ name: "kept", scripts: { dev: "vite" }, dependencies: { vue: "3" } });
+  const a = connect(db, planConnect(db, dir), "LA");
+  const b = connect(db, planConnect(db, chosen), "KE");
+  setSetting(db, "setup.profile", "other", { appId: b.id });
+  assert.deepEqual(refreshFrameworks(db), [], "nothing new is supported yet");
+  // A newer Reviewist would detect it; here the app moves to React, which it detects today.
+  for (const d of [dir, chosen]) fs.writeFileSync(path.join(d, "package.json"), JSON.stringify({ scripts: { dev: "vite" }, dependencies: { react: "19" } }));
+  assert.deepEqual(refreshFrameworks(db), [{ name: "later", label: "React" }]);
+  assert.equal(profileFor(db, appFor(db, dir) ?? a).id, "react");
+  assert.equal(profileFor(db, appFor(db, chosen) ?? b).id, "other");
 });

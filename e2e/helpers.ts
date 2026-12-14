@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 
 export const root = path.resolve(fileURLToPath(import.meta.url), "../..");
 export const cli = path.join(root, "dist", "app", "cli.js");
+const builtCli = cli;
 
 export function freePort(): Promise<number> {
   return new Promise((resolve) => {
@@ -52,11 +53,15 @@ export type SampleApp = {
   start(): Promise<ChildProcess>;
 };
 
-/** A fresh copy of the plain sample app in a git repository, with its own Reviewist home. */
-export async function sampleApp(): Promise<SampleApp> {
+/**
+ * A fresh copy of the plain sample app in a git repository, with its own Reviewist home.
+ * `options.cli` runs another copy of Reviewist; `options.env` adds to its environment.
+ */
+export async function sampleApp(options: { cli?: string; env?: NodeJS.ProcessEnv; stdio?: "ignore" | "pipe" } = {}): Promise<SampleApp> {
+  const cli = options.cli ?? builtCli;
   if (!fs.existsSync(cli)) throw new Error("Build first: npm run build");
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "rv-e2e-home-"));
-  const env = { ...process.env, REVIEWIST_HOME: home };
+  const env = { ...process.env, ...options.env, REVIEWIST_HOME: home };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rv-e2e-app-"));
   fs.cpSync(path.join(root, "e2e", "fixtures", "plain-app"), dir, { recursive: true });
   const port = await freePort();
@@ -70,7 +75,7 @@ export async function sampleApp(): Promise<SampleApp> {
     env,
     reviewist,
     async start() {
-      const child = spawn(process.execPath, [cli, "dev", "--", "node", "server.mjs", "--port", String(port)], { cwd: dir, env, stdio: "ignore" });
+      const child = spawn(process.execPath, [cli, "dev", "--", "node", "server.mjs", "--port", String(port)], { cwd: dir, env, stdio: options.stdio ?? "ignore" });
       await waitFor(async () => {
         if (!(await getPage(port)).includes("<title>Plain")) throw new Error("dev server not up yet");
       });
