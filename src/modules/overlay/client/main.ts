@@ -938,7 +938,8 @@ function boot(): void {
     // The shield takes every touch (touch-action: none), so the phone browser never scrolls on its
     // own: once it has started, iPhone Safari won't stop for a box, and the app would move under
     // it. A plain drag scrolls the page from here instead, and glides on after a flick.
-    let touch: { x: number; y: number; timer: number; held: boolean; moved: boolean; last?: { x: number; y: number }; at: { x: number; y: number; t: number }; v: { x: number; y: number } } | undefined;
+    type Touching = { x: number; y: number; timer: number; held: boolean; moved: boolean; last?: { x: number; y: number }; at: { x: number; y: number; t: number }; v: { x: number; y: number } };
+    let touch: Touching | undefined;
     let glide = 0;
     const stopGlide = () => {
       cancelAnimationFrame(glide);
@@ -966,7 +967,7 @@ function boot(): void {
       touch = undefined;
       if (e.touches.length !== 1) return;
       const t = e.touches[0] as Touch;
-      const current: NonNullable<typeof touch> = { x: t.clientX, y: t.clientY, timer: 0, held: false, moved: false, at: { x: t.clientX, y: t.clientY, t: e.timeStamp }, v: { x: 0, y: 0 } };
+      const current: Touching = { x: t.clientX, y: t.clientY, timer: 0, held: false, moved: false, at: { x: t.clientX, y: t.clientY, t: e.timeStamp }, v: { x: 0, y: 0 } };
       current.timer = window.setTimeout(() => {
         current.held = true;
         navigator.vibrate?.(10);
