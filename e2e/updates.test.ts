@@ -82,6 +82,10 @@ fs.appendFileSync(dir + "/dist/modules/notes/index.js", "\\n// " + m[1] + "\\n")
 after(async () => {
   await browser?.close();
   dev?.kill("SIGTERM");
+  // On Windows a kill doesn't reach what it started, which would keep these pipes, and the
+  // test, open.
+  dev?.stdout?.destroy();
+  dev?.stderr?.destroy();
   releases?.close();
 });
 
