@@ -6,8 +6,9 @@
 - Module rules come from the `modular-design` skill (agent-toolkit); follow it for any feature,
   UI or architecture work. This app's catalog is `docs/module-catalog.md`: check it first and
   update it in the same change as any module change.
-- Skills live only in the agent-toolkit repo. Don't add skill files here or save skills on
-  claude.ai; to add or change a skill or rules file, use the `agent-toolkit-change` skill.
+- Skills and global rules live only in the agent-toolkit repo. Don't add skill files here or
+  save skills on claude.ai; to add or change a skill or rule, use the `agent-toolkit-change`
+  skill, which opens an issue there (never a PR).
 - Don't invent fields or flows the plan doesn't specify. Ask.
 
 ## Branches
