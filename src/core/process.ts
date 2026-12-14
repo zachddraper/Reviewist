@@ -5,6 +5,7 @@
  */
 import { type ChildProcess, execFile, spawn, type SpawnOptions } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 const windows = process.platform === "win32";
@@ -96,27 +97,35 @@ export async function stopTree(pid: number): Promise<void> {
 
 /**
  * Runs a program in a new console window the person can see. Some programs, such as
- * `claude --desktop`, refuse to run without one. Returns false where Reviewist has no
+ * `claude --desktop`, refuse to run without one. If the program fails, the window stays open
+ * until a key is pressed so its message can be read. Returns false where Reviewist has no
  * way to open one; the caller then says what to run.
  */
 export function openInConsole(file: string, args: readonly string[], cwd: string): boolean {
   for (const a of args) if (!/^[\w.:/\\-]+$/.test(a)) throw new Error(`Can't pass ${JSON.stringify(a)} to a new console safely.`);
-  const line = [file, ...args].map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(" ");
+  if (/["%^&|<>\r\n]/.test(file)) throw new Error(`Can't run ${JSON.stringify(file)} in a new console safely.`);
   if (windows) {
-    // `start` opens a new console window with its own input and output.
-    const child = spawn("cmd.exe", ["/d", "/c", "start", '"Reviewist"', line], { cwd, detached: true, stdio: "ignore", windowsHide: false, windowsVerbatimArguments: true });
+    // A small batch file: `call` so a .cmd program returns here, then pause if it failed.
+    // `start` opens it in a new console window with its own input and output.
+    const script = path.join(os.tmpdir(), `reviewist-open-${process.pid}-${Date.now()}.cmd`);
+    fs.writeFileSync(script, ["@echo off", `call "${file}" ${args.join(" ")}`, "if errorlevel 1 pause", 'del "%~f0" & exit /b', ""].join("\r\n"));
+    const child = spawn("cmd.exe", ["/d", "/c", "start", '"Reviewist"', "cmd", "/d", "/c", `"${script}"`], { cwd, detached: true, stdio: "ignore", windowsHide: false, windowsVerbatimArguments: true });
     child.unref();
     return true;
   }
+  const quote = (a: string) => `'${a.replace(/'/g, "'\\''")}'`;
+  const line = [file, ...args].map(quote).join(" ");
   if (process.platform === "darwin") {
-    const script = `tell application "Terminal" to do script "cd ${JSON.stringify(cwd).slice(1, -1).replace(/"/g, '\\"')} && ${line.replace(/"/g, '\\"')}"`;
+    // Terminal keeps the window (and the program's message) open after the program ends.
+    const shell = `cd ${quote(cwd)} && ${line}`.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+    const script = `tell application "Terminal" to do script "${shell}"`;
     const child = spawn("osascript", ["-e", script, "-e", 'tell application "Terminal" to activate'], { detached: true, stdio: "ignore" });
     child.unref();
     return true;
   }
   const terminal = findExecutable("x-terminal-emulator");
   if (!terminal) return false;
-  const child = spawn(terminal, ["-e", file, ...args], { cwd, detached: true, stdio: "ignore" });
+  const child = spawn(terminal, ["-e", "sh", "-c", '"$0" "$@" || { echo; echo "Press Enter to close."; read -r _; }', file, ...args], { cwd, detached: true, stdio: "ignore" });
   child.unref();
   return true;
 }

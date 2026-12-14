@@ -147,7 +147,7 @@ export async function startClaude(options: {
   return { session: options.session, worktree: path.join(options.projectDir, ".claude", "worktrees", options.session) };
 }
 
-/** Maps the state words `claude agents --json` uses to the inbox's own. */
+/** Maps the state words `claude agents --json` uses (state, or status while it runs) to the inbox's own. */
 export function stateFrom(word: string): RunState | undefined {
   const w = word.toLowerCase();
   if (/wait|input|permission|block|ask|question|prompt/.test(w)) return "waiting";
@@ -158,13 +158,18 @@ export function stateFrom(word: string): RunState | undefined {
   return undefined;
 }
 
+/** What `claude agents --json` says about one session. */
+export type SessionInfo = { state?: RunState; sessionId?: string; cwd?: string };
+
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
- * The state of each session named in `names`, from `claude agents --json --all`. The output's
- * fields aren't documented, so a session is found by any field that holds its name, and its
- * state from a field called state or status.
+ * Each session named in `names`, from `claude agents --json --all`. A session is found by its
+ * `name` (or any field holding it); its state comes from `state` (working, blocked, done,
+ * failed, stopped), then `status`; `sessionId` is the full id that `claude --resume` takes.
  */
-export function parseSessions(text: string, names: readonly string[]): Map<string, RunState> {
-  const found = new Map<string, RunState>();
+export function parseSessions(text: string, names: readonly string[]): Map<string, SessionInfo> {
+  const found = new Map<string, SessionInfo>();
   let list: unknown;
   try {
     list = JSON.parse(text);
@@ -174,23 +179,55 @@ export function parseSessions(text: string, names: readonly string[]): Map<strin
   const items = Array.isArray(list) ? list : Array.isArray((list as { sessions?: unknown })?.sessions) ? (list as { sessions: unknown[] }).sessions : [];
   for (const item of items) {
     if (!item || typeof item !== "object") continue;
-    const values = Object.values(item as Record<string, unknown>).filter((v): v is string => typeof v === "string");
-    const name = names.find((n) => values.some((v) => v === n || v.endsWith(`/${n}`) || v.endsWith(`\\${n}`)));
-    if (!name) continue;
     const o = item as Record<string, unknown>;
+    const values = Object.values(o).filter((v): v is string => typeof v === "string");
+    const name = names.find((n) => o.name === n) ?? names.find((n) => values.some((v) => v === n || v.endsWith(`/${n}`) || v.endsWith(`\\${n}`)));
+    if (!name) continue;
     const word = [o.state, o.status, o.phase].find((v): v is string => typeof v === "string");
+    const info: SessionInfo = {};
     const state = word ? stateFrom(word) : undefined;
-    if (state) found.set(name, state);
+    if (state) info.state = state;
+    if (typeof o.sessionId === "string" && uuid.test(o.sessionId)) info.sessionId = o.sessionId;
+    if (typeof o.cwd === "string" && o.cwd) info.cwd = o.cwd;
+    found.set(name, info);
   }
   return found;
 }
 
-export async function claudeSessions(projectDir: string, names: readonly string[]): Promise<Map<string, RunState> | undefined> {
+export async function claudeSessions(projectDir: string, names: readonly string[]): Promise<Map<string, SessionInfo> | undefined> {
   const claude = claudeProgram();
   if (!claude) return undefined;
   const r = await runProgram(claude, ["agents", "--json", "--all", "--cwd", projectDir], { cwd: projectDir });
   if (r.code !== 0) return undefined;
   return parseSessions(r.stdout, names);
+}
+
+/**
+ * The newest transcript's id in Claude Code's folder for `dir`
+ * (`<config>/projects/<dir with every other character than a letter or digit as ->/<id>.jsonl`).
+ */
+export function newestTranscript(dir: string, configDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude")): string | undefined {
+  const folder = path.join(configDir, "projects", path.resolve(dir).replace(/[^a-zA-Z0-9]/g, "-"));
+  let newest: { id: string; time: number } | undefined;
+  try {
+    for (const f of fs.readdirSync(folder)) {
+      const id = f.replace(/\.jsonl$/, "");
+      if (id === f || !uuid.test(id)) continue;
+      const time = fs.statSync(path.join(folder, f)).mtimeMs;
+      if (!newest || time > newest.time) newest = { id, time };
+    }
+  } catch {
+    return undefined;
+  }
+  return newest?.id;
+}
+
+/** The full session id and folder `claude --resume` needs for a background session. */
+export async function resumeTarget(session: string, projectDir: string, worktree?: string): Promise<{ sessionId: string; cwd: string } | undefined> {
+  const info = (await claudeSessions(projectDir, [session]))?.get(session);
+  const cwd = [info?.cwd, worktree].find((d): d is string => !!d && fs.existsSync(d)) ?? projectDir;
+  const sessionId = info?.sessionId ?? newestTranscript(cwd);
+  return sessionId ? { sessionId, cwd } : undefined;
 }
 
 // Terminal colours and the box drawing Claude Code's screen uses.
@@ -223,11 +260,12 @@ export async function stopClaude(session: string, cwd: string): Promise<void> {
 }
 
 /**
- * Moves the session to the Claude desktop app. `claude --desktop` needs a console window of
- * its own (step 1), so it opens in one. Returns the command to run by hand when it can't.
+ * Opens the session in the Claude desktop app. `claude --desktop` needs a console window of its
+ * own, so it opens in one that stays open if the command fails. Returns the command to run by
+ * hand when no window can open.
  */
-export function openInDesktop(session: string, cwd: string): { opened: boolean; command: string } {
+export function openInDesktop(sessionId: string, cwd: string): { opened: boolean; command: string } {
   const claude = claudeProgram() ?? "claude";
-  const command = `claude --desktop --resume ${session}`;
-  return { opened: openInConsole(claude, ["--desktop", "--resume", session], cwd), command };
+  const command = `claude --desktop --resume ${sessionId}`;
+  return { opened: openInConsole(claude, ["--desktop", "--resume", sessionId], cwd), command };
 }
