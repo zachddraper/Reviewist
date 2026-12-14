@@ -63,7 +63,7 @@ before(async () => {
     listen: { port: 0, host: "127.0.0.1" },
     target: { port: 9 },
     overlayScript: () => "",
-    routes: appNoteRoutes({ abbreviation: "FB", projectDir: fb.dir }),
+    routes: appNoteRoutes({ abbreviation: "FB", projectDir: fb.dir }, { db }),
   });
   insert.run("Feedback", "FB", fb.dir, new Date().toISOString(), gw.port);
   insert.run("Other", "OT", ot.dir, new Date().toISOString(), null);
@@ -102,15 +102,19 @@ test("the app's pages list that app's open notes, and its closed ones under Arch
   assert.equal((await request(gw.port, `${api}notes/..%2F..%2Fetc`, { headers: ours })).status, 404);
 });
 
-test("from the app: Reply, Close and Reopen work; status changes and other routes don't", async () => {
+test("from the app: Reply, status changes, Close and Reopen work, only from its own page", async () => {
   const n = fb.add("Button cut off");
   const post = (what: string, body?: unknown, headers: Record<string, string> = ours) =>
     request(gw.port, `${api}notes/${n.id}/${what}`, { method: "POST", headers, body });
 
   assert.equal((await post("reply", { text: "Hi" }, {})).status, 403, "a page on another site can't change notes");
   assert.equal((await post("reply", { text: "Hi" }, { ...ours, origin: "http://evil.example" })).status, 403);
-  assert.equal((await post("status", { status: "Ready to check" })).status, 403);
+  assert.equal((await post("status", { status: "In progress" }, {})).status, 403, "nor change its status");
   assert.equal(read(fb.dir, n.id).status, "New");
+  assert.equal((await post("status", { status: "In progress" })).status, 200, "the panel changes status (decision 0017)");
+  assert.equal(read(fb.dir, n.id).status, "In progress");
+  assert.equal((await post("status", { status: "Closed" })).status, 400, "closing has its own action");
+  setStatus(fb.dir, n.id, "New");
 
   assert.equal((await post("reply", { text: "Seen on iPhone too." })).status, 200);
   assert.equal(read(fb.dir, n.id).replies.at(-1)?.by, "Owner");
@@ -279,4 +283,29 @@ test("the button counts open notes since the dev server started, and sees change
   const r = await request(gw.port, `${api}badge`, { headers: ours });
   assert.equal(r.status, 200);
   assert.ok((r.json() as unknown as { notes: { id: string }[] }).notes.every((n) => n.id.startsWith("FB-")));
+});
+
+test("from the app: agents and GitHub issues, for this app's notes only (decision 0017)", async () => {
+  const n = fb.add("Send me");
+  const o = ot.add("Not this app");
+  const get = (p: string, headers: Record<string, string> = ours) => request(gw.port, `${api}${p}`, { headers });
+  const post = (p: string, body: unknown, headers: Record<string, string> = ours) => request(gw.port, `${api}${p}`, { method: "POST", headers, body });
+
+  const data = await get("agents");
+  assert.equal(data.status, 200);
+  assert.ok(Object.keys(data.json().defaults as object).every((k) => k === "" || k === "FB"), "only this app's default");
+  assert.equal((await get("agents", {})).status, 403, "only its own page can read them");
+  assert.equal((await post("agents/prompt", { notes: [n.id] }, {})).status, 403);
+  assert.equal((await post("agents/prompt", { notes: [o.id] })).status, 404, "another app's note");
+  assert.equal((await post("agents/send", { notes: [o.id] })).status, 404);
+  assert.equal((await post("agents/send", { notes: "FB-1" })).status, 400);
+  assert.equal((await post("agents/runs/1/stop", {})).status, 404, "no such session for this app");
+  assert.equal((await post("agents", { name: "x", type: "custom", command: "x" })).status, 405, "agents are set up on the PC");
+  assert.equal((await post("agents/x/remove", {})).status, 404);
+
+  const preview = await get(`issues/${n.id}`);
+  assert.equal(preview.status, 200);
+  assert.equal(preview.json().note, n.id);
+  assert.equal((await get(`issues/${o.id}`)).status, 404, "another app's note");
+  assert.equal((await post(`issues/${n.id}`, { title: "t", body: "b" }, {})).status, 403);
 });

@@ -38,7 +38,7 @@ export function view(app: string, projectDir: string, n: Note, options: { inApp:
     snippetLanguage: options.inApp ? undefined : n.snippetLanguage,
     html: options.inApp ? undefined : n.html,
     error: n.error,
-    issue: options.inApp ? undefined : n.issue,
+    issue: n.issue,
     mark: n.mark,
     screenshot: n.screenshot !== undefined,
     replyList: n.replies,

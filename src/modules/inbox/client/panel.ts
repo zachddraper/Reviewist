@@ -7,6 +7,7 @@ import { showPicture } from "../../../core/client/lightbox.ts";
 import type { NoteSummary, NoteView } from "../types.ts";
 import { api } from "./api.ts";
 import { button, closeIcon, el, statusClass } from "./dom.ts";
+import { noteTools, statusMenu } from "./tools.ts";
 
 export type PanelOptions = {
   appName: string;
@@ -209,7 +210,7 @@ export function makePanel(options: PanelOptions): Panel {
     const error = el("div", "error");
     const canReopen = n.archived || n.status === "Ready to check" || n.status === "Won't do";
     const busy = (on: boolean) => {
-      for (const b of buttons.querySelectorAll("button")) b.disabled = on || ((b.dataset.needsText === "1") && text.value.trim() === "");
+      for (const b of [...actions.querySelectorAll("button"), ...buttons.querySelectorAll("button")]) b.disabled = on || ((b.dataset.needsText === "1") && text.value.trim() === "");
     };
     const run = async (work: () => Promise<void>) => {
       error.textContent = "";
@@ -230,6 +231,8 @@ export function makePanel(options: PanelOptions): Panel {
     );
     reply.dataset.needsText = "1";
     const buttons = el("div", "buttons");
+    // Status, Show me and Close note in a row of their own, above the agents and the reply box.
+    const actions = el("div", "buttons start");
     if (!n.archived) buttons.append(reply);
     if (canReopen) {
       const reopen = button("Reopen", n.archived ? "primary" : "", () =>
@@ -246,7 +249,7 @@ export function makePanel(options: PanelOptions): Panel {
       reopen.title = "Sends it back to New. Write why in the reply box first.";
       buttons.append(reopen);
     }
-    if (!n.archived) buttons.append(
+    if (!n.archived) actions.append(
       button("Show me", "", () => options.showMe(n)),
       button("Close note", "", () =>
         void run(async () => {
@@ -258,7 +261,11 @@ export function makePanel(options: PanelOptions): Panel {
       ),
     );
     text.addEventListener("input", () => busy(false));
-    d.append(text, buttons, error);
+    // The full inbox's actions too (decision 0017): status, agents and a GitHub issue.
+    const changed = (v: NoteView) => (render(v), void load());
+    if (!n.archived) actions.prepend(statusMenu(n, { toast: options.toast, changed }, (work) => void run(work)));
+    if (actions.childElementCount) d.append(actions);
+    d.append(noteTools(n, { toast: options.toast, changed }), text, buttons, error);
     if (!n.archived && !matchMedia("(pointer: coarse)").matches) d.append(el("div", "keys", "Space adds a new mark to this note"));
     if (canReopen) d.append(el("div", "line", n.archived ? "Write why, then Reopen. It goes back to New." : "To reopen, write why in the reply box."));
     note.replaceChildren(d);
