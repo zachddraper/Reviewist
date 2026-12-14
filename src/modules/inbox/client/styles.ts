@@ -17,7 +17,8 @@ ${menuTheme}
 .panel-body { flex: 1; min-height: 0; display: flex; padding: 0 6px max(6px, env(safe-area-inset-bottom)); }
 /* The list in a 300 px column, the note filling the rest, when the panel is wide enough. Each scrolls on its own. */
 .split { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 12px; }
-.side, .note { min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch; }
+.side, .note { min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.panel textarea, .panel-body { overscroll-behavior: contain; }
 .note { border: 1px solid var(--rv-border); border-radius: 8px; padding: 0 8px; }
 .note .detail { padding: 12px 6px; }
 .note .detail h3 { font-size: 16px; line-height: 24px; }

@@ -5,6 +5,7 @@
  */
 import { type Box, describeDevice, htmlOf, inspect, inspectArea, type PageCapture, screenshot, selectorOf } from "../../capture/client.ts";
 import { dropClosing, gap, grow, placePopover, shrink } from "../../../core/client/popover.ts";
+import { keepScrollInside } from "../../../core/client/scroll-lock.ts";
 import { type BadgeState, notesUi } from "../../inbox/client.ts";
 import { errorAt, errorPopup, issuesPill, collectErrors, watchNewErrors } from "../../nextjs-errors/client.ts";
 import type { PageError } from "../../capture/client.ts";
@@ -95,6 +96,8 @@ function boot(): void {
   // looks like it came from the host element, not a text field, so the app's own shortcuts (such
   // as "/" for search) would take it. Our own document listeners use the capture phase and still run.
   for (const type of ["keydown", "keyup", "keypress"]) host.addEventListener(type, (e) => e.stopPropagation());
+  // A swipe on Reviewist's panels scrolls them, not the app behind; the marking shield still scrolls the page.
+  keepScrollInside(host, (e) => e.classList.contains("shield"), signal);
   const style = document.createElement("style");
   style.textContent = styles;
   const marks = el("div", "marks");

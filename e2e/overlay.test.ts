@@ -216,6 +216,22 @@ test("phone: tap, hold then drag, scroll in mark mode, and long-press", async ()
   await touch("touchStart", q.x + 5, q.y + 5);
   await touch("touchEnd");
   assert.equal(await o.locator(".where").textContent(), "<h1>");
+  await o.locator(".cancel").tap();
+
+  // A swipe on the notes panel never scrolls the app behind it.
+  await o.locator("button.button").tap();
+  await o.locator(".notes-pill").tap();
+  await o.locator(".panel .row").first().waitFor();
+  await page.waitForTimeout(400); // the panel grows out of the button
+  const head = await o.locator(".panel-head").boundingBox();
+  assert.ok(head);
+  const still = await page.evaluate<number>("scrollY");
+  for (const dir of [1, -1]) {
+    await touch("touchStart", head.x + 100, head.y + 20);
+    for (let i = 1; i <= 8; i++) await touch("touchMove", head.x + 100, head.y + 20 - dir * i * 30);
+    await touch("touchEnd");
+    assert.equal(await page.evaluate<number>("scrollY"), still, "the page didn't move");
+  }
   await context.close();
 });
 
