@@ -1,10 +1,11 @@
 # Reviewist
 
 Mark a problem in any web app you're building, on phone or desktop, and hand it to an
-agent or a developer to fix. Runs on dev and review builds only. See
-[the v1 plan](docs/plans/v1/plan.md). So far it connects a project, runs its dev server behind
-Reviewist, saves notes marked on the page or written by command, has an inbox for taking
-each note from New to Closed, and sends notes to Claude Code or another agent.
+agent or a developer to fix. Runs on dev and review builds only. It connects a project, runs its
+dev server behind Reviewist, saves notes marked on the page or written by command, has a notes
+panel in the app for taking each note from New to Closed, and sends notes to Claude Code or another
+agent. The latest version is on [Releases](https://github.com/zachddraper/Reviewist/releases);
+how it was planned is in [the v1 plan](docs/plans/v1/plan.md).
 
 ## Layout
 - `src/app/`: entry points (command line, server, overlay), kept thin
@@ -14,11 +15,15 @@ each note from New to Closed, and sends notes to Claude Code or another agent.
 - `db/migrations/`: settings and note index database
 - `examples/`: small sample apps used for testing
 - `docs/decisions/`: what was decided and why
+- `docs/releases/`: each release's notes
 
 ## Running it
-Needs Node 22.18 or later, and git if the project uses it. Install a release from GitHub:
+Needs Node 22.18 or later, and git if the project uses it. Install a release from GitHub (each
+release on the [Releases](https://github.com/zachddraper/Reviewist/releases) page links its
+package; this is v1.0.0):
 
     npm install --global https://github.com/zachddraper/Reviewist/releases/download/v1.0.0/reviewist-1.0.0.tgz
+    reviewist --version
 
 Or, to work on Reviewist itself, from this repo: `npm install`, `npm run build`, `npm link`.
 
@@ -114,3 +119,9 @@ forward: uncommitted changes or a rewritten branch stop it, and nothing is disca
 
 ## Contributing
 Fork the repo and open a pull request against `dev`. [MIT license](LICENSE).
+
+## Releasing (maintainers)
+`dev` is merged into `main` once the full release check passes on Ubuntu and Windows. Then set the
+version in `package.json`, add `docs/releases/vX.Y.Z.md`, and push the tag `vX.Y.Z` on `main`: the
+Release workflow builds the package and publishes the GitHub release, which running copies then
+offer as an update ([decision 0013](docs/decisions/0013-updates-and-releases.md)).
