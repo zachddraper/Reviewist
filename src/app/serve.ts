@@ -1,13 +1,13 @@
 /**
- * Reviewist's own server for one app: the gateway on the app's address, the inbox, and the
- * routes for notes. `reviewist dev` runs it in a child process (see `dev-worker.ts`), so that it
+ * Reviewist's own server for one app: the gateway on the app's address and the routes for notes,
+ * the notes panel's included. `reviewist dev` runs it in a child process (see `dev-worker.ts`), so that it
  * can restart after an update while the app's dev server keeps running (decision 0013).
  */
 import { fileURLToPath } from "node:url";
 import type { Database } from "../core/db/index.ts";
 import { devUpdater } from "../core/dev-update/index.ts";
 import { type GatewayOptions, startGateway } from "../core/gateway/index.ts";
-import { appNoteRoutes, type Inbox, lastNoteNumber, startInbox } from "../modules/inbox/index.ts";
+import { appNoteRoutes, lastNoteNumber } from "../modules/inbox/index.ts";
 import { bundleVersion, noteRoutes, overlayScript, type UpdateNotice } from "../modules/overlay/index.ts";
 import { getSetting } from "../modules/settings/index.ts";
 import { appFor, profileFor, recordPort, refreshFrameworks } from "../modules/setup/index.ts";
@@ -41,7 +41,7 @@ export type Serving = {
 export const reviewistRoot = fileURLToPath(new URL("../..", import.meta.url));
 
 /**
- * Starts the gateway and the inbox. `restart` is called when Reviewist's own server code
+ * Starts the gateway. `restart` is called when Reviewist's own server code
  * changed on disk, after a dev update or an installed release; the caller then closes this and
  * starts it again.
  */
@@ -66,7 +66,11 @@ export async function serve(db: Database, options: ServeOptions, restart: (why: 
   // The app's pages see and change this app's open notes only (the plan's access limits).
   // The button counts notes made since the dev server last started, so a restart resets it.
   let sessionAfter = options.sessionAfter ?? lastNoteNumber(app.projectDir);
-  const appNotes = appNoteRoutes({ abbreviation: app.abbreviation, projectDir: app.projectDir }, { sessionAfter: () => sessionAfter, db });
+  const appNotes = appNoteRoutes(
+    { abbreviation: app.abbreviation, projectDir: app.projectDir },
+    // The panel shows a release on offer; installing it is a command on the PC (decision 0018).
+    { sessionAfter: () => sessionAfter, db, updates: () => releases.api.state() },
+  );
   const routes: GatewayOptions["routes"] = async (req, res, path) => (await receive(req, res, path)) || appNotes(req, res, path);
 
   // Dev auto-update (decision 0006) keeps the Reviewist checkout this runs from up to date.
@@ -115,7 +119,7 @@ export async function serve(db: Database, options: ServeOptions, restart: (why: 
   });
   started.gateway = gateway;
   recordPort(db, app.id, gateway.port);
-  const inbox = await openInbox(db, releases);
+  releases.start();
   say(`${app.name} (${app.abbreviation}, ${profile.label}) on http://localhost:${appPort}. Notes go to ${app.projectDir}/reviewist`);
   if (autoUpdate()) say("Dev auto-update is on: page loads pull and build new commits on the Reviewist folder's branch.");
 
@@ -127,25 +131,7 @@ export async function serve(db: Database, options: ServeOptions, restart: (why: 
     sessionAfter: () => sessionAfter,
     async close() {
       releases.stop();
-      await Promise.all([gateway.close(), inbox?.close()]);
+      await gateway.close();
     },
   };
-}
-
-/**
- * Starts the full inbox on its own port, unless another `reviewist dev` already has it. One
- * inbox covers every connected app, and shows the update notice.
- */
-export async function openInbox(db: Database, releases = releaseUpdates({ db, root: reviewistRoot, log: say })): Promise<Inbox | undefined> {
-  const port = getSetting(db, "inbox.port") as number;
-  try {
-    const inbox = await startInbox({ db, port, updates: releases.api });
-    say(`Inbox for every app, on this PC only: ${inbox.url}`);
-    releases.start();
-    return inbox;
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== "EADDRINUSE") throw err;
-    say(`Inbox: http://localhost:${port}/ (its port is already in use, likely by another reviewist dev)`);
-    return undefined;
-  }
 }

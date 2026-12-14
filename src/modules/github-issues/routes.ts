@@ -1,6 +1,6 @@
 /**
- * The GitHub issues API of the full inbox, on the PC only. The inbox server has already checked
- * that the request comes from its own page on this PC; the app's address never reaches this.
+ * The GitHub issues API, called by the notes panel's routes (inbox/app-extras.ts), which have already
+ * checked that the request comes from the app's own page and that the note is that app's.
  * Nothing is posted until the person presses Create in the preview.
  *
  *   GET  issues/<note>   the suggested title and body, the repository and whether gh is ready
@@ -55,7 +55,7 @@ const field = (v: unknown, name: string, max: number) => {
   return v;
 };
 
-/** Handles `issues/...` below the inbox's /api/. Resolves false when `rest` isn't one of them. */
+/** Handles `issues/...` below the app's notes API. Resolves false when `rest` isn't one of them. */
 export async function handleIssues(req: http.IncomingMessage, res: http.ServerResponse, rest: string, db: Database): Promise<boolean> {
   const m = /^issues\/([\w-]{1,32})$/.exec(rest);
   if (!m) return false;

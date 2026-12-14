@@ -1,7 +1,6 @@
 // Bundles the browser code. Run by `npm run build`. Writes:
 // - dist/modules/overlay/overlay.client.js: the overlay the gateway adds to every page, with
-//   the inbox's notes list and Show me
-// - dist/modules/inbox/inbox.page.js: the full inbox page on the PC (React)
+//   the notes panel and Show me
 // A running gateway serves the new bundle on the next page load (decision 0005), so the file
 // is swapped in whole: written next to it first, then renamed over it.
 import fs from "node:fs";
@@ -11,7 +10,6 @@ import { build } from "esbuild";
 
 const root = path.resolve(fileURLToPath(import.meta.url), "../..");
 const outfile = path.join(root, "dist/modules/overlay/overlay.client.js");
-const pageFile = path.join(root, "dist/modules/inbox/inbox.page.js");
 const minify = process.env.RV_MINIFY !== "0";
 
 const overlay = await build({
@@ -28,22 +26,7 @@ const overlay = await build({
   logLevel: "warning",
 });
 
-const page = await build({
-  entryPoints: [path.join(root, "src/modules/inbox/client/page/main.tsx")],
-  outfile: pageFile,
-  write: false,
-  bundle: true,
-  format: "iife",
-  platform: "browser",
-  jsx: "automatic",
-  target: ["es2020", "chrome100", "firefox100", "safari15"],
-  define: { "process.env.NODE_ENV": JSON.stringify(minify ? "production" : "development") },
-  minify,
-  legalComments: "eof",
-  logLevel: "warning",
-});
-
-for (const file of [...overlay.outputFiles, ...page.outputFiles]) {
+for (const file of overlay.outputFiles) {
   fs.mkdirSync(path.dirname(file.path), { recursive: true });
   const temp = `${file.path}.${process.pid}.tmp`;
   fs.writeFileSync(temp, file.contents);

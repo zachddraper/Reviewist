@@ -1,5 +1,5 @@
 # 0016: The inbox as a list and a note
-- **Status:** accepted
+- **Status:** replaced by [0018](0018-notes-panel-is-the-only-inbox.md) (the full inbox was removed)
 - **Date:** 2026-12-14
 - **Decided by:** the owner (approved the Figma design)
 

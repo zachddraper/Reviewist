@@ -1,5 +1,5 @@
 // Full flow for step 6: a Next.js error offered as a bug and saved with its error, file and
-// line; marking Next.js's Issues pill; and a GitHub issue made from the note in the full inbox,
+// line; marking Next.js's Issues pill; and a GitHub issue made from the note in the notes panel,
 // posted through a stand-in for GitHub's command-line tool. The plain app pretends to be
 // Next.js, with a stand-in for its dev tools. Runs the built CLI: npm run test:e2e.
 import assert from "node:assert/strict";
@@ -9,25 +9,21 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { type Browser, chromium, type Page } from "playwright";
-import { freePort, root, type SampleApp, sampleApp, waitFor } from "./helpers.ts";
+import { root, type SampleApp, sampleApp, waitFor } from "./helpers.ts";
 
 let app: SampleApp;
 let dev: ChildProcess | undefined;
 let browser: Browser;
 let url: string;
-let inboxUrl: string;
 const ghLog = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "rv-gh-")), "log.json");
 
 before(async () => {
   app = await sampleApp();
   app.reviewist("connect", "--abbreviation", "PA", "--yes");
-  const inboxPort = await freePort();
-  app.reviewist("settings", "set", "inbox.port", String(inboxPort));
   execFileSync("git", ["remote", "add", "origin", "https://github.com/acme/plain-app.git"], { cwd: app.dir });
   Object.assign(app.env, { REVIEWIST_GH: path.join(root, "e2e", "fixtures", "fake-gh.mjs"), FAKE_GH_LOG: ghLog });
   dev = await app.start();
   url = `http://127.0.0.1:${app.port}/`;
-  inboxUrl = `http://localhost:${inboxPort}/`;
   browser = await chromium.launch({ args: ["--proxy-server=direct://", "--proxy-bypass-list=*"] });
 });
 
@@ -130,21 +126,24 @@ test("while marking, pressing Next.js's Issues pill marks the error; outside mar
   }
 });
 
-test("a GitHub issue is made from a note in the full inbox, from an editable preview", async () => {
+test("a GitHub issue is made from a note in the notes panel, from an editable preview", async () => {
   const id = /PA-\d{6}/.exec(fs.readdirSync(path.join(app.dir, "reviewist")).join(" "))?.[0];
   assert.ok(id);
   const page = await browser.newPage({ viewport: { width: 1300, height: 1000 } });
   try {
-    await page.goto(inboxUrl);
-    await page.getByText(id).first().click();
-    await page.getByRole("button", { name: "Create GitHub issue" }).click();
-    const dialog = page.getByRole("dialog", { name: `Create GitHub issue for ${id}` });
-    await waitFor(async () => assert.equal(await dialog.getByLabel("Repository").inputValue(), "acme/plain-app"));
-    const body = await dialog.getByLabel("Body").inputValue();
+    await page.goto(url);
+    const o = overlay(page);
+    await o.locator("button.button").click();
+    await o.locator(".notes-pill").click();
+    await o.locator(".row", { hasText: id }).click();
+    await o.getByRole("button", { name: "Create GitHub issue" }).click();
+    const form = o.locator(".issue-form");
+    await waitFor(async () => assert.match((await form.locator(".tool-hint").first().textContent()) ?? "", /acme\/plain-app/));
+    const body = await form.getByLabel("Issue text").inputValue();
     assert.match(body, /## Error/);
-    await dialog.getByLabel("Title", { exact: true }).fill("Stand-in crash on the home page");
-    await dialog.getByRole("button", { name: "Create issue" }).click();
-    await page.getByRole("link", { name: "View issue #12 ↗" }).waitFor({ timeout: 10_000 });
+    await form.getByLabel("Issue title").fill("Stand-in crash on the home page");
+    await form.getByRole("button", { name: "Create issue" }).click();
+    await o.getByRole("link", { name: "GitHub issue" }).waitFor({ timeout: 10_000 });
     const posted = JSON.parse(fs.readFileSync(ghLog, "utf8")) as { repo: string; title: string; body: string };
     assert.deepEqual([posted.repo, posted.title], ["acme/plain-app", "Stand-in crash on the home page"]);
     assert.equal(posted.body, body);

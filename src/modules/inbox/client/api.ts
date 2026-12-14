@@ -2,6 +2,7 @@
 import { appApi, requestHeader } from "../paths.ts";
 import type { AgentsData } from "../../agents/client.ts";
 import type { IssuePreview } from "../../github-issues/client.ts";
+import type { UpdateState } from "../../updates/client.ts";
 import type { BadgeData, NoteSummary, NoteView } from "../types.ts";
 
 async function call<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
@@ -43,5 +44,7 @@ export const api = {
   issuePreview: (id: string) => call<IssuePreview>(`issues/${encodeURIComponent(id)}`),
   createIssue: (id: string, title: string, body: string) =>
     call<{ url?: string; open?: string }>(`issues/${encodeURIComponent(id)}`, { method: "POST", body: { title, body } }),
+  /** A release on offer, read only: installing it is `reviewist update --install` on the PC (decision 0018). */
+  updates: () => call<Pick<UpdateState, "current" | "install" | "available">>("updates"),
   screenshot: (id: string, file?: string) => `${appApi}${at(id)}/screenshot${file ? `/${encodeURIComponent(file)}` : ""}`,
 };

@@ -80,7 +80,7 @@ export function setSetting(db: Database, key: string, value: unknown, options: S
   if (options.appId !== undefined && !def.perApp) throw new SettingError(`${key} applies to the whole PC, not one app.`);
   const checked = validate(def, value);
   if (def.safeguard && checked === false && !options.asOwner)
-    throw new SettingError(`${key} is a safeguard. Only the owner can turn it off, from the inbox on the PC.`);
+    throw new SettingError(`${key} is a safeguard. Only the owner can turn it off, on the PC.`);
   db.prepare(
     "INSERT INTO settings (scope, key, value, updated_at) VALUES (?, ?, ?, ?) " +
       "ON CONFLICT (scope, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",

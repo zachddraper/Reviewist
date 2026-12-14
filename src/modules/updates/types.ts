@@ -1,4 +1,4 @@
-/** The update notice, as the inbox page gets it from `GET /api/updates`. */
+/** The state of release updates. The notes panel gets only current, install and available. */
 export type UpdateState = {
   /** The version running now. */
   current: string;

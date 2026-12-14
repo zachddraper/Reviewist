@@ -1,6 +1,6 @@
 /**
  * Release updates for one running Reviewist process (decision 0013): the daily check, the
- * notice's state for the inbox, Update and Skip, and noticing a release that another Reviewist
+ * notice's state for the notes panel, Update and Skip, and noticing a release that another Reviewist
  * process installed, so this one restarts into it.
  */
 import type { Database } from "../../core/db/index.ts";
@@ -23,7 +23,7 @@ export type UpdatesApi = {
 
 export type ReleaseUpdates = {
   api: UpdatesApi;
-  /** Checks once a day while this process runs, for the process that has the inbox. */
+  /** Checks once a day while this process runs. */
   start(): void;
   stop(): void;
   /** On each page load of a connected app: restart into a release another process installed. */
@@ -79,7 +79,7 @@ export function releaseUpdates(options: ReleaseUpdatesOptions): ReleaseUpdates {
     checking ??= checkNow(db).then((problem) => {
       if (problem) log(problem);
       const offer = offered(db, running);
-      if (offer) log(`Reviewist ${offer.version} is out. Update it from the inbox.`);
+      if (offer) log(`Reviewist ${offer.version} is out. Install it: reviewist update --install`);
     }).finally(() => (checking = undefined));
     await checking;
   };
@@ -104,7 +104,7 @@ export function releaseUpdates(options: ReleaseUpdatesOptions): ReleaseUpdates {
         updateRow(db, { result: JSON.stringify({ ok: r.ok, text: r.text, version: r.version }), ...(r.ok ? { installed_version: r.version } : {}) });
         if (!r.ok) return;
         if (options.restart) options.restart(`Reviewist ${r.version} was installed`);
-        else log("Running reviewist dev processes switch to it on their next page load. Restart reviewist inbox if it runs on its own.");
+        else log("Running reviewist dev processes switch to it on their next page load.");
       });
       if (installOptions?.wait) await job;
       // Let the page see that it started.

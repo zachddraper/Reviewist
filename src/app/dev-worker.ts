@@ -1,6 +1,6 @@
 /**
  * Entry point of Reviewist's own server under `reviewist dev` (see `dev.ts`). It runs the
- * gateway and the inbox, and exits to be started again when an update changed its code.
+ * gateway, and exits to be started again when an update changed its code.
  */
 import { openDatabase } from "../core/db/index.ts";
 import { say, serve, type ServeOptions } from "./serve.ts";

@@ -1,14 +1,16 @@
-// Full flow from the plan's step 7: the inbox offers a published release with what changed,
-// Update installs it, and Reviewist's own server restarts into it while the app's dev server
-// keeps running (decision 0013). GitHub and npm are stand-ins. Runs the built CLI: npm run test:e2e.
+// Full flow from the plan's step 7: the notes panel says a published release is out, with a link
+// to what changed; `reviewist update --install` installs it (decision 0018), and Reviewist's own
+// server restarts into it on the next page load while the app's dev server keeps running
+// (decision 0013). GitHub and npm are stand-ins. Runs the built CLI: npm run test:e2e.
 import assert from "node:assert/strict";
-import type { ChildProcess } from "node:child_process";
+import { type ChildProcess, execFile } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
-import { type Browser, chromium } from "playwright";
+import { promisify } from "node:util";
+import { type Browser, chromium, type Page } from "playwright";
 import { freePort, root, type SampleApp, sampleApp, waitFor } from "./helpers.ts";
 
 let app: SampleApp;
@@ -17,7 +19,6 @@ let output = "";
 let browser: Browser;
 let releases: http.Server;
 let install: string;
-let inboxUrl: string;
 
 /** A copy of the built Reviewist, as if installed from release 1.0.0. */
 function installedCopy(): string {
@@ -70,9 +71,6 @@ fs.appendFileSync(dir + "/dist/modules/notes/index.js", "\\n// " + m[1] + "\\n")
     stdio: "pipe",
   });
   app.reviewist("connect", "--abbreviation", "UP", "--yes");
-  const inboxPort = await freePort();
-  app.reviewist("settings", "set", "inbox.port", String(inboxPort));
-  inboxUrl = `http://localhost:${inboxPort}/`;
   dev = await app.start();
   dev.stdout?.on("data", (c: Buffer) => (output += c.toString("utf8")));
   dev.stderr?.on("data", (c: Buffer) => (output += c.toString("utf8")));
@@ -85,26 +83,40 @@ after(async () => {
   releases?.close();
 });
 
-test("the inbox offers the release; Update installs it and Reviewist restarts while the app keeps running", async () => {
-  const page = await browser.newPage();
-  await page.goto(inboxUrl);
-  const notice = page.locator(".update");
-  await notice.getByText("Reviewist 1.1.0 is out. You have 1.0.0.").waitFor();
-  await notice.getByRole("button", { name: /What changed/ }).click();
-  // Release notes are plain text.
-  await notice.locator("pre").getByText("<b>not markup</b>").waitFor();
+const overlay = (page: Page) => page.locator("reviewist-overlay");
 
-  await notice.getByRole("button", { name: "Update" }).click();
-  await page.locator(".update").getByText("Updated Reviewist to 1.1.0.").waitFor({ timeout: 30_000 });
-  assert.equal(app.reviewist("--version").trim(), "1.1.0");
+test("the panel says the release is out; the command installs it and Reviewist restarts while the app keeps running", async () => {
+  const page = await browser.newPage();
+  const url = `http://127.0.0.1:${app.port}/`;
+  // The daily check runs when Reviewist starts.
   await waitFor(async () => {
+    const r = await fetch(`${url}__reviewist/api/inbox/updates`, { headers: { "x-reviewist": "1" } });
+    assert.equal(((await r.json()) as { available?: { version: string } }).available?.version, "1.1.0");
+  }, 20_000);
+  await page.goto(url);
+  const o = overlay(page);
+  await o.locator("button.button").click();
+  await o.locator(".notes-pill").click();
+  await o.locator(".update-notice").getByText(/Reviewist 1\.1\.0 is out\. To install it, run reviewist update --install/).waitFor();
+  assert.equal(await o.locator(".update-notice a").getAttribute("href"), "https://github.com/zachddraper/Reviewist/releases/tag/v1.1.0");
+  // The app's address only reads what's on offer; installing is a command on the PC.
+  const post = await fetch(`${url}__reviewist/api/inbox/updates/install`, { method: "POST", headers: { "x-reviewist": "1", "content-type": "application/json" }, body: '{"version":"1.1.0"}' });
+  assert.ok(post.status === 404 || post.status === 405, `install from the app answered ${post.status}`);
+
+  // Run without blocking this process, which serves the stand-in for GitHub's release list.
+  const cli = async (...args: string[]) => (await promisify(execFile)(process.execPath, [path.join(install, "dist", "app", "cli.js"), ...args], { cwd: app.dir, env: app.env })).stdout;
+  const shown = await cli("update");
+  assert.match(shown, /Reviewist 1\.1\.0 is out[\s\S]*<b>not markup<\/b>/, "release notes are plain text");
+  await cli("update", "--install");
+  assert.equal(app.reviewist("--version").trim(), "1.1.0");
+  // The next page load switches the running server to it.
+  await waitFor(async () => {
+    await page.goto(url);
     if (!output.includes("Reviewist's server restarted.")) throw new Error(`not restarted yet:\n${output}`);
-  });
+  }, 30_000);
   // The app's own dev server started once, and still answers through Reviewist.
   assert.equal(output.match(/plain-app on/g)?.length, 1, output);
-  const res = await fetch(`http://127.0.0.1:${app.port}/`);
+  const res = await fetch(url);
   assert.match(await res.text(), /<title>Plain/);
-  await page.locator(".update").getByRole("button", { name: "Close" }).click();
-  await page.locator(".update").waitFor({ state: "detached" });
   await page.close();
 });

@@ -45,6 +45,39 @@ ${menuTheme}
 .tab .tab-count { color: var(--rv-faint); font-weight: 400; font-variant-numeric: tabular-nums; }
 .tab:hover { color: var(--rv-text); }
 .tab.on { background: var(--rv-hover); color: var(--rv-text); }
+/* Search, status chips and choosing several notes (decision 0018). */
+.side { display: flex; flex-direction: column; }
+.side > [hidden] { display: none; }
+.search { height: 32px; border: 1px solid var(--rv-border); border-radius: 6px; padding: 0 10px; margin: 0 0 8px; background: var(--rv-bg); color: var(--rv-text); font: 14px/20px var(--rv-font); }
+.filter-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.filter-chip { display: inline-flex; gap: 5px; align-items: baseline; border: 1px solid var(--rv-border); border-radius: 999px; padding: 3px 9px; background: none;
+  color: var(--rv-text); cursor: pointer; font: 500 12px/16px var(--rv-font); }
+.filter-chip .n { color: var(--rv-faint); font-weight: 400; font-variant-numeric: tabular-nums; }
+.filter-chip:hover { background: var(--rv-hover); }
+.filter-chip.on { background: var(--rv-primary); color: var(--rv-on-primary); border-color: var(--rv-primary); }
+.filter-chip.on .n { color: inherit; opacity: .7; }
+.choose { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 0 6px 6px; }
+.choose .chosen-count { color: var(--rv-muted); font-size: 13px; }
+.choose .buttons { flex-basis: 100%; }
+.choose .buttons button { height: 28px; font-size: 13px; padding: 0 10px; }
+.pick { width: 14px; height: 14px; margin: 0; accent-color: #2f6fdb; flex: none; }
+.item { display: flex; align-items: flex-start; gap: 2px; }
+.item .pick { margin: 11px 0 0 6px; }
+.item .row { flex: 1; min-width: 0; }
+.side > .error { color: var(--rv-danger); font-size: 13px; padding: 0 6px; }
+.side > .error:empty { display: none; }
+.session-row { padding: 8px 6px; border-radius: 6px; display: grid; gap: 4px; }
+.session-row .top { display: flex; gap: 8px; align-items: baseline; }
+.session-row .who { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.session-row .sub { color: var(--rv-muted); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
+.session-row .buttons button.link { border: 0; background: none; height: auto; padding: 0; font-size: 12px; }
+.session-row .buttons button:not(.link) { height: 28px; font-size: 13px; padding: 0 10px; }
+.update-notice { display: flex; align-items: center; gap: 8px; margin: 6px 6px 0; padding: 6px 6px 6px 12px; border-radius: 8px;
+  background: color-mix(in srgb, #2f6fdb 18%, var(--rv-bg)); font-size: 13px; line-height: 18px; }
+.update-notice[hidden] { display: none; }
+.update-notice .text { flex: 1; min-width: 0; }
+.update-notice a.link { color: var(--rv-text); font-weight: 500; white-space: nowrap; }
+.update-notice .icon { width: 28px; height: 28px; padding: 7px; }
 .empty, .loading, .failed { padding: 10px 6px 14px; color: var(--rv-muted); }
 .failed { color: var(--rv-danger); }
 /* A note is a menu row: its title and status on one line, then its id and what it's about. */

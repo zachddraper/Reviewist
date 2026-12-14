@@ -15,8 +15,6 @@ import { appFor, profileFor } from "../modules/setup/index.ts";
 import { reviewistRoot, say, type ServeOptions } from "./serve.ts";
 import type { FromWorker, ToWorker } from "./dev-worker.ts";
 
-export { openInbox } from "./serve.ts";
-
 /** The worker's entry: the .ts file when run from source, the built .js otherwise. */
 const workerEntry = fileURLToPath(new URL(import.meta.url.endsWith(".ts") ? "./dev-worker.ts" : "./dev-worker.js", import.meta.url));
 

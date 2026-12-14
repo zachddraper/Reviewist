@@ -6,7 +6,6 @@
 export { claudeChecks, parseSessions, stateFrom, trustsFolder } from "./claude-code.ts";
 export { agentGuide } from "./guide.ts";
 export { buildPrompt, reviewistCommand } from "./prompt.ts";
-export { handleAgents } from "./routes.ts";
 export { getRun, listRuns } from "./runs.ts";
 export type { Run } from "./runs.ts";
 export { agentsData, checksFor, chooseNotes, maxNotesPerSend, openRun, promptFor, refreshRuns, runInfo, runLog, sendNotes, stopRun } from "./service.ts";
