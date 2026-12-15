@@ -1,7 +1,9 @@
 # v1.1 build steps
 
 Each step: its own thread, a branch from `dev`, a pull request to `dev` merged when the light
-check is green. UI goes through Figma first. Plan: [plan.md](plan.md).
+check is green. UI goes through Figma first. Every step follows the plan's "Updates never need
+cleaning up" rule and tests updating from the previous release where it changes what Reviewist
+puts in an app. Plan: [plan.md](plan.md).
 
 1. **Report shape and the server part.** The report and reply shapes (shared with notes, with
    `public`/`internal`), input checks, the GitHub issue layout from the `save-bug` skill, `FeedbackStore`, `feedbackHandler` with `identify` and the
@@ -30,10 +32,13 @@ check is green. UI goes through Figma first. Plan: [plan.md](plan.md).
    Send to Claude on a report with an internal chat.
    **Done when** a report sent from the sample app shows in the Live tab, a reply reaches the
    user's inbox, and an internal reply never does. Pause: the owner tries it.
-6. **Agent on new issues.** Connect offers the workflow file; dev issues get the `reviewist`
-   label.
-   **Done when** connect writes a valid workflow, and issues from dev carry the label while
-   package reports don't.
+6. **Agent on new issues.** Connect asks whether to set it up (off by default). On yes, it asks
+   for the Claude key (hidden), saves it as the repository secret with GitHub's command-line
+   tool, writes the managed workflow file and links the Claude GitHub app. Dev issues get the
+   `reviewist` label.
+   **Done when** connect writes a valid workflow only on yes, the key reaches a `gh` stand-in and
+   is in no file, database row or log, issues from dev carry the label while package reports
+   don't, and saying no leaves nothing behind.
 7. **Docs and release.** Module catalog, decision 0024 accepted, README section on the package,
    release notes, then v1.1.0 with the owner's OK.
    **Done when** the release check is green and the package installs into a fresh app.
