@@ -35,8 +35,8 @@ export default tseslint.config(
         {
           patterns: [
             {
-              regex: "^\\.\\./(?!\\.\\.)[^/]+/(?!(index|client)\\.ts$)",
-              message: "Import another module only from its index.ts, or client.ts in the browser.",
+              regex: "^\\.\\./(?!\\.\\.)[^/]+/(?!(index|client|shared)\\.ts$)",
+              message: "Import another module only from its index.ts, client.ts in the browser, or shared.ts.",
             },
           ],
         },
@@ -52,12 +52,12 @@ export default tseslint.config(
         {
           patterns: [
             {
-              regex: "^\\.\\./(?!\\.\\.)[^/]+/(?!(index|client)\\.ts$)",
-              message: "Import another module only from its index.ts, or client.ts in the browser.",
+              regex: "^\\.\\./(?!\\.\\.)[^/]+/(?!(index|client|shared)\\.ts$)",
+              message: "Import another module only from its index.ts, client.ts in the browser, or shared.ts.",
             },
             {
-              regex: "^\\.\\./\\.\\./(?!\\.\\.)[^/]+/(?!(index|client)\\.ts$)",
-              message: "Import another module only from its index.ts, or client.ts in the browser.",
+              regex: "^\\.\\./\\.\\./(?!\\.\\.)[^/]+/(?!(index|client|shared)\\.ts$)",
+              message: "Import another module only from its index.ts, client.ts in the browser, or shared.ts.",
             },
           ],
         },
