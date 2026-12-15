@@ -53,6 +53,7 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 /* The count sits against the right padding; room for more digits is to its left. */
 .notes-pill .n { display: inline-block; width: 3ch; margin-left: auto; text-align: right; color: hsla(0,0%,100%,.6); }
 .notes-pill .n.changed { color: #8ab4ff; }
+.notes-pill .n.needs { color: #fbbf24; }
 .notes-pill.status { gap: 6px; }
 .notes-pill .tone { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .notes-pill .tone.done { background: #22c55e; }
@@ -64,6 +65,9 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   background: #fff; color: #171717; box-shadow: 0 0 0 1px #171717; font: 600 10px/16px var(--rv-font);
   font-variant-numeric: tabular-nums; text-align: center; pointer-events: none; }
 .tally.changed { background: #2f6fdb; color: #fff; }
+/* Needs you (v1.1 step 4): an agent waits for an answer in a note. Wins over a change. */
+.tally.needs { background: #f59e0b; color: #171717; }
+.dot.needs { background: #f59e0b; }
 .count { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; border-radius: 9px; padding: 0 5px;
   background: #e5484d; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
 .stack { position: fixed; display: flex; flex-direction: column; align-items: flex-end; gap: 8px;

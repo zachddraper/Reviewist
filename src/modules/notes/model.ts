@@ -19,13 +19,18 @@ export type AuthorKind = (typeof authorKinds)[number];
 
 export type Reply = {
   by: string;
-  /** Who wrote it. Unset means the developer. Not yet kept in `NOTE.md` (v1.1 step 4). */
+  /** Who wrote it. Unset means the developer. Kept in the reply's heading, such as `### Claude (agent) · …`. */
   author?: AuthorKind;
   /** Who sees it. Unset means internal: dev notes have no app user to see them. */
   visibility?: Visibility;
   /** ISO time. */
   at: string;
   text: string;
+  /**
+   * An agent's question or plan that waits for the developer's answer (v1.1 step 4). While it's
+   * the note's last reply, the note shows "Needs you".
+   */
+  asks?: boolean;
   /** A new mark added to the note with this reply, from the app's pages. */
   addition?: Addition;
 };
@@ -110,6 +115,15 @@ export function isVisibility(value: unknown): value is Visibility {
 
 export function isAuthorKind(value: unknown): value is AuthorKind {
   return typeof value === "string" && (authorKinds as readonly string[]).includes(value);
+}
+
+/**
+ * Whether the note waits for the developer (v1.1 step 4): its last reply is an agent's question
+ * or plan, and the note is still open and not Ready to check.
+ */
+export function needsYou(note: Pick<Note, "replies" | "status" | "archived">): boolean {
+  if (note.archived || note.status === "Closed" || note.status === "Won't do" || note.status === "Ready to check") return false;
+  return note.replies.at(-1)?.asks === true;
 }
 
 /** Finds a status or tag typed in any case, such as "ready to check". */

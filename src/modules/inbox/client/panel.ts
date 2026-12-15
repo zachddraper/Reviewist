@@ -152,6 +152,7 @@ export function makePanel(options: PanelOptions): Panel {
     const key = JSON.stringify([open, archived, agents?.runs]);
     if (key !== lastKey || o.pickFirst) renderList();
     lastKey = key;
+    followNote();
     const notes = shownNotes();
     if (tab !== "sessions" && o.pickFirst && !pinned && !notes.some((n) => n.id === shownId)) {
       const first = notes.find((n) => !n.problem);
@@ -191,7 +192,8 @@ export function makePanel(options: PanelOptions): Panel {
       const row = button("", "row", () => undefined);
       row.addEventListener("click", (e) => (selecting ? pickRow(n.id, e) : void showNote(n.id)));
       row.dataset.id = n.id;
-      row.append(el("span", "id", n.id), el("span", statusClass(n.status), n.problem ? "Can't be read" : n.status));
+      const shown = n.needsYou ? "Needs you" : n.status;
+      row.append(el("span", "id", n.id), el("span", statusClass(shown), n.problem ? "Can't be read" : shown));
       row.append(el("span", "title", n.problem ? n.problem : n.title));
       const meta = [n.tags.join(", "), n.page, n.replies ? `${n.replies} repl${n.replies === 1 ? "y" : "ies"}` : ""].filter(Boolean).join(" · ");
       if (meta) row.append(el("span", "meta", meta));
@@ -437,6 +439,39 @@ export function makePanel(options: PanelOptions): Panel {
     notice.hidden = false;
   }
 
+  /** What the open note last showed, to notice an agent's reply or a new status (v1.1 step 4). */
+  let shownSign = "";
+  const signOf = (n: Pick<NoteSummary, "status" | "replies" | "needsYou">) => `${n.status}|${n.replies}|${n.needsYou}`;
+  /** The open note's session line at the end of its chat: live progress while it works. */
+  let progressBox: HTMLElement | undefined;
+  let shownNote: NoteView | undefined;
+
+  /** Brings the open note up to date as its session works: new replies, status and progress. */
+  function followNote() {
+    if (!shownNote || shownId !== shownNote.id) return;
+    showProgress(shownNote);
+    const now = (shownNote.archived ? archived : open).find((x) => x.id === shownNote?.id);
+    if (!now || signOf(now) === shownSign) return;
+    const t = turn;
+    void api.get(now.id).then(
+      (v) => {
+        if (alive && t === turn && shownId === v.id) render(v);
+      },
+      () => undefined,
+    );
+  }
+
+  /** "Claude is working · last activity" while the note's latest session works; nothing otherwise. */
+  function showProgress(n: NoteView) {
+    if (!progressBox) return;
+    const run = runs().filter((r) => r.notes.includes(n.id)).sort((a, b) => b.id - a.id)[0];
+    const live = run && (run.state === "working" || run.state === "queued" || run.state === "waiting");
+    const text = !live ? "" : run.state === "queued" ? `${run.agent} is queued · starts when a session is free` : run.state === "waiting" ? `${run.agent} is waiting on the PC${run.detail ? ` · ${run.detail}` : ""}` : `${run.agent} is working${run.detail ? ` · ${run.detail}` : ""}`;
+    if ((progressBox.textContent ?? "") === text) return;
+    progressBox.replaceChildren();
+    if (text) progressBox.append(el("span", "amber-dot"), el("span", undefined, text));
+  }
+
   /** Highlights the open note's row. */
   const mark = () => {
     for (const r of side.querySelectorAll<HTMLElement>(".row")) r.classList.toggle("on", r.dataset.id === shownId);
@@ -474,7 +509,7 @@ export function makePanel(options: PanelOptions): Panel {
     const d = el("div", "detail");
     d.append(el("h3", undefined, n.title));
     const line = el("div", "line");
-    line.append(el("span", statusClass(n.status), n.status));
+    line.append(n.needsYou ? el("span", statusClass("Needs you"), "Needs you") : el("span", statusClass(n.status), n.status));
     if (n.outdated) line.append(el("span", "chip outdated", "May be outdated"));
     for (const t of n.tags) line.append(el("span", "chip", t));
     d.append(line);
@@ -491,11 +526,24 @@ export function makePanel(options: PanelOptions): Panel {
     }
     if (n.codeLocation) d.append(el("pre", undefined, n.codeLocation));
 
-    if (n.replyList.length) {
-      const list = el("div", "replies");
-      for (const r of n.replyList) {
-        const item = el("div", "reply");
-        item.append(el("div", "by", `${r.by} · ${when(r.at)}`), el("div", "body", r.text));
+    // The replies as a chat with the note's agent (v1.1 step 4), ending with its live progress.
+    const list = el("div", "replies");
+    const agentName = n.replyList.find((r) => r.author === "agent")?.by;
+    if (agentName) list.append(el("div", "chat-title", `Chat with ${agentName}`));
+    const lastAsks = n.needsYou ? n.replyList.length - 1 : -1;
+    {
+      n.replyList.forEach((r, i) => {
+        const item = el("div", `reply${r.author === "agent" ? " agent" : r.author === "user" ? " user" : " mine"}${i === lastAsks ? " asks" : ""}`);
+        const by = el("div", "by");
+        by.append(el("span", "name", r.by));
+        if (r.author === "agent") by.append(el("span", "chip", "agent"));
+        by.append(el("span", undefined, when(r.at)));
+        item.append(by, el("div", "body", r.text));
+        if (i === lastAsks) {
+          const waits = el("div", "waits");
+          waits.append(el("span", "amber-dot"), el("span", undefined, "Waiting for your OK"));
+          item.append(waits);
+        }
         const a = r.addition;
         if (a) {
           const added = el("div", "added");
@@ -515,12 +563,19 @@ export function makePanel(options: PanelOptions): Panel {
           item.append(added);
         }
         list.append(item);
-      }
-      d.append(list);
+      });
     }
+    progressBox = el("div", "progress");
+    progressBox.setAttribute("role", "status");
+    list.append(progressBox);
+    d.append(list);
 
-    const text = el("textarea");
-    text.placeholder = n.archived ? "Why reopen it?" : "Reply";
+    // A draft survives the note being redrawn as its session replies.
+    const draft = shownNote?.id === n.id ? (note.querySelector<HTMLTextAreaElement>("textarea.reply-text")?.value ?? "") : "";
+    const hadFocus = shownNote?.id === n.id && note.querySelector("textarea.reply-text") === (panel.getRootNode() as ShadowRoot).activeElement;
+    const text = el("textarea", "reply-text");
+    text.value = draft;
+    text.placeholder = n.archived ? "Why reopen it?" : n.needsYou ? `Reply to ${agentName ?? "the agent"}, or OK its plan` : "Reply";
     text.setAttribute("aria-label", n.archived ? "Why reopen it" : "Reply");
     const error = el("div", "error");
     const canReopen = n.archived || n.status === "Ready to check" || n.status === "Won't do";
@@ -537,17 +592,22 @@ export function makePanel(options: PanelOptions): Panel {
         busy(false);
       }
     };
-    const reply = button("Reply", "primary", () =>
+    const send = (words: string) =>
       void run(async () => {
-        render(await api.reply(n.id, text.value));
-        options.toast("Reply saved.");
+        text.value = "";
+        const back = await api.reply(n.id, words);
+        render(back);
+        options.toast(n.needsYou ? `Sent to ${agentName ?? "the agent"}.` : "Reply saved.");
         void load();
-      }),
-    );
+      });
+    const reply = button("Reply", n.needsYou ? "" : "primary", () => send(text.value));
     reply.dataset.needsText = "1";
+    // An agent waits for an OK on its plan: one tap answers (v1.1 step 4).
+    const ok = n.needsYou && !n.archived ? button("OK, go ahead", "primary", () => send("OK, go ahead.")) : undefined;
     const buttons = el("div", "buttons");
     // Status, Show me and Close note in a row of their own, above the agents and the reply box.
     const actions = el("div", "buttons start");
+    if (ok) buttons.append(ok);
     if (!n.archived) buttons.append(reply);
     if (canReopen) {
       const reopen = button("Reopen", n.archived ? "primary" : "", () =>
@@ -583,7 +643,14 @@ export function makePanel(options: PanelOptions): Panel {
     d.append(noteTools(n, { toast: options.toast, changed }), text, buttons, error);
     if (!n.archived && !matchMedia("(pointer: coarse)").matches) d.append(el("div", "keys", "Space adds a new mark to this note"));
     if (canReopen) d.append(el("div", "line", n.archived ? "Write why, then Reopen. It goes back to New." : "To reopen, write why in the reply box."));
+    const keep = note.scrollTop;
+    const same = shownNote?.id === n.id;
     note.replaceChildren(d);
+    if (same) note.scrollTop = keep;
+    shownNote = n;
+    shownSign = signOf(n);
+    showProgress(n);
+    if (hadFocus) text.focus();
     busy(false);
   }
 

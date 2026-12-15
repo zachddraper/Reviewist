@@ -147,6 +147,37 @@ export async function startClaude(options: {
   return { session: options.session, worktree: path.join(options.projectDir, ".claude", "worktrees", options.session) };
 }
 
+/**
+ * Resumes a session in the background with a new prompt, in the folder it worked in
+ * (`claude --resume <session id> --bg`, documented for Claude Code 2.1.257 and newer). Each turn
+ * gets a name of its own, so the turn being followed is never mixed up with an earlier one.
+ */
+export async function resumeClaude(options: {
+  cwd: string;
+  sessionId: string;
+  session: string;
+  prompt: string;
+  permissionMode: string;
+  allowedCommand: string;
+}): Promise<void> {
+  const claude = claudeProgram();
+  if (!claude) throw new Error(`${missing().text}. ${missing().fix}`);
+  const args = ["--resume", options.sessionId, "--bg", "--name", options.session, "--permission-mode", options.permissionMode];
+  if (options.permissionMode === "acceptEdits") args.push("--allowedTools", `Bash(${options.allowedCommand} note:*)`);
+  args.push(/\.(cmd|bat)$/i.test(claude) ? options.prompt.replace(/\s*\n\s*/g, " ") : options.prompt);
+  const r = await runProgram(claude, args, { cwd: options.cwd, timeoutMs: 60_000 });
+  if (r.code !== 0) {
+    const said = (r.stderr || r.stdout).trim().split(/\r?\n/).slice(-3).join(" ");
+    throw new Error(`Claude Code didn't resume: ${said || `exit code ${r.code}`}`);
+  }
+}
+
+/** The name of a session's next turn: reviewist-fb-12, then reviewist-fb-12-t2, -t3 and so on. */
+export function nextTurnName(session: string): string {
+  const m = /^(.*)-t(\d+)$/.exec(session);
+  return m ? `${m[1]}-t${Number(m[2]) + 1}` : `${session}-t2`;
+}
+
 /** Maps the state words `claude agents --json` uses (state, or status while it runs) to the inbox's own. */
 export function stateFrom(word: string): RunState | undefined {
   const w = word.toLowerCase();

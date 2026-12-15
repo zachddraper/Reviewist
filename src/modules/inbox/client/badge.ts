@@ -5,7 +5,8 @@
  */
 import type { BadgeData } from "../types.ts";
 
-export type BadgeState = { session: number; changed: boolean };
+/** `needsYou`: open notes where an agent waits for an answer; shown in amber, over a change (v1.1 step 4). */
+export type BadgeState = { session: number; changed: boolean; needsYou: number };
 
 const sign = (n: BadgeData["notes"][number]) => `${n.status}|${n.replies}`;
 
@@ -45,7 +46,7 @@ export function badgeTracker(app: string) {
         }
       }
       save(seen);
-      return { session: data.session, changed };
+      return { session: data.session, changed, needsYou: data.needsYou ?? 0 };
     },
   };
 }

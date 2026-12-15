@@ -12,11 +12,14 @@ import { fileURLToPath } from "node:url";
 import { openDatabase } from "../../core/db/index.ts";
 import { startGateway } from "../../core/gateway/index.ts";
 import { appNoteRoutes } from "../inbox/index.ts";
-import { closeNote, createNote, ensureNotesFolder, setStatus } from "../notes/index.ts";
+import { addReply, closeNote, createNote, ensureNotesFolder, findNote, needsYou, setStatus } from "../notes/index.ts";
 import { getSetting, setSetting } from "../settings/index.ts";
 import {
   addAgent,
   AgentError,
+  answerNote,
+  nextTurnName,
+  resumePrompt,
   agentsData,
   buildPrompt,
   chooseNotes,
@@ -154,7 +157,7 @@ test("a note sent to Claude Code runs in the background in its own worktree, and
   assert.equal(call.args[call.args.indexOf("--permission-mode") + 1], "auto");
   const prompt = fs.readFileSync(path.join(run.runDir, "prompt.md"), "utf8");
   assert.match(prompt, new RegExp(n.id));
-  assert.match(call.args.at(-1) as string, new RegExp(`${n.id}[\\s\\S]*Ready to check`), "the prompt itself is the argument");
+  assert.match(call.args.at(-1) as string, new RegExp(`${n.id}[\\s\\S]*--ask`), "the prompt itself is the argument");
   assert.doesNotMatch(call.args.at(-1) as string, /["%^&|<>]/, "nothing a Windows shell would change");
 
   const name = run.session as string;
@@ -171,6 +174,64 @@ test("a note sent to Claude Code runs in the background in its own worktree, and
   const info = (await agentsData(db)).runs.find((r) => r.id === run.id);
   assert.equal(info?.canOpen, true, "a Claude session can be opened to watch it");
   assert.equal(info?.canStop, false);
+});
+
+test("chat in the note: the session asks, waits as Needs you, resumes on the answer and ends Ready to check (v1.1 step 4)", async () => {
+  const n = fb.add("Chat with me");
+  const [run] = await sendNotes(db, [n.id], { agent: "Claude" });
+  assert.ok(run?.session);
+  const first = fakeState().calls.filter((c) => c.args[0] === "--bg").at(-1)?.args.at(-1) as string;
+  assert.match(first, /--ask --text -/, "asks with its plan");
+  assert.match(first, /don't edit, create or delete files yet/);
+  assert.doesNotMatch(first, /'Ready to check'/, "the first turn doesn't fix");
+  assert.doesNotMatch(first, /["%^&|<>]/);
+
+  // An answer before the session asked starts nothing.
+  assert.equal(await answerNote(db, "FB", n.id), undefined);
+
+  // The session posts its plan as a question and ends its turn.
+  addReply(fb.dir, n.id, { by: "Claude", author: "agent", asks: true, text: "Plan: wrap the row. OK to go ahead?" });
+  assert.equal(needsYou(findNote(fb.dir, n.id) as never), true);
+  setSession(run.session, { state: "completed" });
+  await refreshRuns(db, [getRun(db, run.id)!], { now: true });
+  assert.equal(getRun(db, run.id)?.state, "asking", "Needs you");
+  const info = (await agentsData(db)).runs.find((r) => r.id === run.id);
+  assert.equal(info?.canStop, true);
+  assert.ok(!listRuns(db).filter((r) => r.state === "working").some((r) => r.id === run.id), "a session waiting for you doesn't hold a slot");
+
+  // The developer answers: the same session resumes in its own folder, under the next turn's name.
+  addReply(fb.dir, n.id, { by: "Owner", text: "OK, go ahead." });
+  assert.equal(needsYou(findNote(fb.dir, n.id) as never), false);
+  const resumed = await answerNote(db, "FB", n.id);
+  assert.equal(resumed?.state, "working");
+  assert.equal(resumed?.session, nextTurnName(run.session));
+  const call = fakeState().calls.filter((c) => c.args[0] === "--resume").at(-1);
+  assert.ok(call, "claude --resume was run");
+  assert.match(call.args[1] as string, /^[0-9a-f-]{36}$/, "by the full session id");
+  for (const flag of ["--bg", "--name", "--permission-mode"]) assert.ok(call.args.includes(flag), flag);
+  const said = call.args.at(-1) as string;
+  assert.match(said, new RegExp(`note show FB-\\d+ --app FB`));
+  assert.match(said, /'Ready to check'/);
+  assert.doesNotMatch(said, /OK, go ahead/, "the answer is read from the note, never passed on the command line");
+  assert.doesNotMatch(said, /["%^&|<>]/);
+
+  // A second answer while it works starts nothing more.
+  assert.equal(await answerNote(db, "FB", n.id), undefined);
+
+  // It fixes, replies and marks the note ready, then ends: Finished.
+  addReply(fb.dir, n.id, { by: "Claude", author: "agent", text: "Done." });
+  setStatus(fb.dir, n.id, "Ready to check");
+  setSession(resumed!.session!, { state: "completed" });
+  await refreshRuns(db, [getRun(db, run.id)!], { now: true });
+  assert.equal(getRun(db, run.id)?.state, "finished");
+});
+
+test("turn names and the resume prompt", () => {
+  assert.equal(nextTurnName("reviewist-fb-12"), "reviewist-fb-12-t2");
+  assert.equal(nextTurnName("reviewist-fb-12-t2"), "reviewist-fb-12-t3");
+  const p = resumePrompt({ abbreviation: "FB", note: "FB-000042", by: "Claude", cli: "rv" });
+  assert.match(p, /rv note show FB-42 --app FB/);
+  assert.match(p, /--ask/);
 });
 
 test("Send refuses when Claude Code isn't signed in or doesn't trust the project", async () => {

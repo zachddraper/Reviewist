@@ -8,12 +8,12 @@ import type { Database } from "../../core/db/index.ts";
 import { reviewistHome } from "../../core/home.ts";
 import { isRepository } from "../../core/git.ts";
 import { isRunning, stopTree } from "../../core/process.ts";
-import { findNote, isUnreadable, NoteError, parseId, resolveRef } from "../notes/index.ts";
+import { findNote, isUnreadable, needsYou, NoteError, parseId, resolveRef } from "../notes/index.ts";
 import { getSetting } from "../settings/index.ts";
 import { type App, findAppByAbbreviation, listApps } from "../setup/index.ts";
-import { attachInConsole, claudeChecks, claudeLog, claudeSessions, lastActivity, openInDesktop, resumeTarget, sessionName, startClaude, stopClaude } from "./claude-code.ts";
+import { attachInConsole, claudeChecks, claudeLog, claudeSessions, lastActivity, nextTurnName, openInDesktop, resumeClaude, resumeTarget, sessionName, startClaude, stopClaude } from "./claude-code.ts";
 import { exitOf, startCustom, tail } from "./custom.ts";
-import { buildPrompt, reviewistCommand } from "./prompt.ts";
+import { buildPrompt, resumePrompt, reviewistCommand } from "./prompt.ts";
 import { createRun, getRun, isEnded, listRuns, type Run, updateRun } from "./runs.ts";
 import { AgentError, defaultAgent, findAgent, listAgents } from "./store.ts";
 import type { AgentsData, Check, RunInfo, RunState } from "./types.ts";
@@ -149,7 +149,9 @@ async function launch(db: Database, queued: Run): Promise<Run> {
   fs.mkdirSync(runDir, { recursive: true });
   const cli = reviewistCommand();
   const promptFile = path.join(runDir, "prompt.md");
-  const prompt = buildPrompt({ appName: app.name, abbreviation: app.abbreviation, notes: ids, by: agent.name, inWorktree: true, cli });
+  // Only Claude Code sessions can be resumed with the developer's answer, so only they wait for an OK.
+  const waitForOk = agent.type === "claude-code" && getSetting(db, "agents.waitForPlanOk", app.id) === true;
+  const prompt = buildPrompt({ appName: app.name, abbreviation: app.abbreviation, notes: ids, by: agent.name, inWorktree: true, cli, waitForOk });
   fs.writeFileSync(promptFile, prompt);
   updateRun(db, run.id, { runDir });
 
@@ -213,12 +215,25 @@ function notesDone(app: App, run: Run): boolean {
   });
 }
 
+/** A note of the run waits for the developer's answer (its last reply asks). */
+function notesAsk(app: App, run: Run): boolean {
+  return run.notes.some((id) => {
+    try {
+      const n = findNote(app.projectDir, id, app.abbreviation);
+      return !isUnreadable(n) && needsYou(n);
+    } catch {
+      return false;
+    }
+  });
+}
+
 const lastLook = new Map<number, number>();
 const lookEveryMs = 4000;
 
 /** Brings the state of unfinished runs up to date. Each run is looked at once every few seconds at most. */
 export async function refreshRuns(db: Database, runs: Run[] = listRuns(db, undefined, 50), options: { now?: boolean } = {}): Promise<void> {
   const now = Date.now();
+  // An Asking run is looked at too: its next turn may have started from another place.
   const due = runs.filter((r) => !isEnded(r.state) && r.state !== "queued" && (options.now || now - (lastLook.get(r.id) ?? 0) >= lookEveryMs));
   if (!due.length) return void (await startQueued(db));
   for (const r of due) lastLook.set(r.id, now);
@@ -241,8 +256,10 @@ export async function refreshRuns(db: Database, runs: Run[] = listRuns(db, undef
     const states = await claudeSessions(app.projectDir, list.map((r) => r.session as string));
     for (const r of list) {
       let state: RunState | undefined = states?.get(r.session as string)?.state;
-      if (state === "finished" || state === "stopped") state = notesDone(app, r) ? "finished" : state;
-      if (states && !state) state = notesDone(app, r) ? "finished" : r.state;
+      // A turn that ended with a question in the note waits for the developer: Needs you.
+      if (state === "finished" && notesAsk(app, r)) state = "asking";
+      else if (state === "finished" || state === "stopped") state = notesDone(app, r) ? "finished" : state;
+      if (states && !state) state = notesDone(app, r) ? "finished" : notesAsk(app, r) && r.state !== "working" ? "asking" : r.state;
       const change: Partial<Run> = {};
       if (state && state !== r.state) change.state = state;
       if (change.state || r.state === "working" || r.state === "waiting") {
@@ -266,7 +283,7 @@ export function runInfo(r: Run, apps: Map<number, App>): RunInfo {
     detail: r.detail,
     startedAt: r.startedAt,
     endedAt: r.endedAt,
-    canStop: r.state === "working" || r.state === "queued",
+    canStop: r.state === "working" || r.state === "queued" || r.state === "asking",
     canOpen: r.agentType === "claude-code" && !!r.session,
   };
 }
@@ -301,6 +318,50 @@ export async function stopRun(db: Database, id: number): Promise<Run> {
   await startQueued(db);
   return stopped;
 }
+
+/**
+ * The developer answered in a note (v1.1 step 4): its latest Claude Code session that's waiting
+ * for an answer (Needs you), or ended without finishing the note, resumes with a prompt that
+ * says to read the note again. Resolves undefined when no session takes the answer.
+ */
+export async function answerNote(db: Database, appAbbreviation: string, noteId: string): Promise<Run | undefined> {
+  const app = findAppByAbbreviation(db, appAbbreviation);
+  if (!app) return undefined;
+  const latest = listRuns(db, app.id, 200).find((r) => r.notes.includes(noteId));
+  if (!latest || latest.agentType !== "claude-code" || !latest.session) return undefined;
+  if (latest.state !== "asking" && latest.state !== "finished") {
+    await refreshRuns(db, [latest], { now: true });
+  }
+  const run = getRun(db, latest.id) as Run;
+  if (run.state !== "asking" && !(run.state === "finished" && !notesDone(app, run))) return undefined;
+  if (resuming.has(run.id)) return undefined;
+  resuming.add(run.id);
+  try {
+    const target = await resumeTarget(run.session as string, app.projectDir, run.worktree);
+    if (!target) return updateRun(db, run.id, { state: "failed", detail: "Claude Code didn't list the session, so it can't take your answer." });
+    const cli = reviewistCommand();
+    const session = nextTurnName(run.session as string);
+    try {
+      await resumeClaude({
+        cwd: target.cwd,
+        sessionId: target.sessionId,
+        session,
+        prompt: resumePrompt({ abbreviation: app.abbreviation, note: noteId, by: run.agentName, cli }),
+        permissionMode: String(getSetting(db, "agents.permissionMode", app.id)),
+        allowedCommand: cli,
+      });
+    } catch (err) {
+      return updateRun(db, run.id, { state: "failed", detail: (err as Error).message });
+    }
+    lastLook.set(run.id, Date.now());
+    return updateRun(db, run.id, { state: "working", session, detail: "Reading your answer" });
+  } finally {
+    resuming.delete(run.id);
+  }
+}
+
+/** Runs being resumed now, so two quick replies start one turn. */
+const resuming = new Set<number>();
 
 /** Starts queued sessions when there's room; for a running Reviewist to call every few seconds. */
 export async function followQueue(db: Database): Promise<void> {

@@ -136,7 +136,7 @@ function boot(): void {
   // A badge like the framework's: an R at rest, a pill with the notes made since the dev server
   // started, amber with a check while marking (pressing it stops), and a dot when a note changed.
   const count = el("span", "count");
-  let badge: BadgeState = { session: 0, changed: false };
+  let badge: BadgeState = { session: 0, changed: false, needsYou: 0 };
   /** Whether the notes list is open; set once the notes UI exists. */
   let notesOpen = () => false;
   /**
@@ -156,15 +156,21 @@ function boot(): void {
     button.replaceChildren(glyph);
     button.classList.toggle("active", on);
     // At the top right: notes waiting on the device in red; else this session's notes in a small
-    // circle, blue when one changed; else a dot when one changed.
-    // While the Notes pill is out, the session's count is in the pill instead.
+    // circle, amber when an agent waits for an answer (Needs you), blue when one changed; else a
+    // dot in the same colors. While the Notes pill is out, the session's count is in the pill instead.
+    const needs = badge.needsYou > 0;
+    const tone = needs ? " needs" : badge.changed ? " changed" : "";
     if (count.textContent) button.append(count);
     else if (n && !showingNotes()) {
-      const tally = el("span", badge.changed ? "tally changed" : "tally");
+      const tally = el("span", `tally${tone}`);
       tally.textContent = n > 99 ? "99+" : String(n);
       button.append(tally);
-    } else if (badge.changed && !showingNotes()) button.append(el("span", "dot"));
-    const about = [n ? `${n} note${n === 1 ? "" : "s"} this session` : "", badge.changed ? "a note changed" : ""].filter(Boolean).join(", ");
+    } else if ((badge.changed || needs) && !showingNotes()) button.append(el("span", `dot${tone}`));
+    const about = [
+      n ? `${n} note${n === 1 ? "" : "s"} this session` : "",
+      needs ? `${badge.needsYou} note${badge.needsYou === 1 ? " needs" : "s need"} you` : "",
+      badge.changed ? "a note changed" : "",
+    ].filter(Boolean).join(", ");
     button.setAttribute("aria-label", `Reviewist: ${on ? "stop marking" : "mark a problem"}${about ? ` (${about})` : ""}`);
     // "Notes" and this session's count, 0 included, in a slot for 3 digits: the pill is always
     // the size of Next.js's "1 Issue" badge.
@@ -175,7 +181,7 @@ function boot(): void {
       pill.replaceChildren(dot, status.text);
       pill.setAttribute("aria-label", status.text);
     } else {
-      const num = el("span", badge.changed ? "n changed" : "n");
+      const num = el("span", `n${tone}`);
       num.textContent = n > 999 ? "999" : String(n);
       pill.replaceChildren("Notes", num);
       pill.setAttribute("aria-label", `Open notes (${n} this session)`);
@@ -690,7 +696,7 @@ function boot(): void {
     appName: config.appName || config.app,
     toast,
     onBadge: (b) => {
-      if (b.session === badge.session && b.changed === badge.changed) return;
+      if (b.session === badge.session && b.changed === badge.changed && b.needsYou === badge.needsYou) return;
       badge = b;
       renderButton();
     },

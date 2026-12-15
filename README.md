@@ -78,8 +78,15 @@ Set up an agent on the PC first, with `reviewist agents add`: Claude Code, or a 
 that gets the prompt on its standard input. Claude Code needs its command-line tool signed in
 (`claude auth login`) and the project trusted (run `claude` in it once); `reviewist agents check`
 checks both. Then in the notes panel, open a note (or select several) and press **Send to Claude**. Each note gets its own background
-session in a worktree of its own, which reads the notes, fixes them, replies and marks them Ready
-to check. It never merges. The note and the **Sessions** tab show its state and last activity;
+session in a worktree of its own. It never merges.
+
+**Chat in the note.** A Claude Code session first looks into the note and posts what it found
+and its plan in the note, then waits: the note and the badge show **Needs you** (amber). Answer
+in the note: **OK, go ahead** (or any reply) resumes that same session with your answer. Once it
+has made the change it replies with what it did and how to check it, and marks the note Ready to
+check. While it works, the chat ends with its live progress. To let sessions fix straight away
+without asking first, run `reviewist settings set agents.waitForPlanOk false` (custom agents
+always do). The note and the **Sessions** tab show its state and last activity;
 **Open in Claude** opens a Claude Code session on the PC without stopping it (`claude attach` while
 it runs, the Claude desktop app once it has ended), and
 **Copy prompt** covers a session you already have open. The `agents.permissionMode` setting says
@@ -98,6 +105,7 @@ Notes by command (agents use the same commands):
     reviewist note list
     reviewist note show FB-42
     reviewist note reply FB-42 --by Claude --text "Fixed in OrderCard"
+    reviewist note reply FB-42 --by Claude --ask --text "Plan: ... OK to go ahead?"   # waits: Needs you
     reviewist note status FB-42 "Ready to check"
     reviewist settings
 

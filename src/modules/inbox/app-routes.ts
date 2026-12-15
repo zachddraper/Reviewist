@@ -11,7 +11,8 @@ import type http from "node:http";
 import type { Database } from "../../core/db/index.ts";
 import { requestHeader } from "../../core/gateway/index.ts";
 import { HttpError, sendJson } from "../../core/http.ts";
-import { isUnreadable, listNotes, parseId, shownStatus } from "../notes/index.ts";
+import { isUnreadable, listNotes, needsYou, parseId, shownStatus } from "../notes/index.ts";
+import { answerNote } from "../agents/index.ts";
 import { handleAppExtras } from "./app-extras.ts";
 import { type AppScope, handleNotes, imageFromOwnPage, noteIn, summaries } from "./note-api.ts";
 import { appApi, showKey, showPath } from "./paths.ts";
@@ -65,6 +66,7 @@ export function badgeData(scope: AppScope, sessionAfter: number): BadgeData {
   return {
     session: open.filter((n) => (parseId(n.id)?.number ?? 0) > sessionAfter).length,
     notes: open.map((n) => (isUnreadable(n) ? { id: n.id, status: "", replies: 0 } : { id: n.id, status: shownStatus(n), replies: n.replies.length })),
+    needsYou: open.filter((n) => !isUnreadable(n) && needsYou(n)).length,
   };
 }
 
@@ -105,6 +107,9 @@ export function appNoteRoutes(scope: AppScope, options: { sessionAfter?: () => n
       return sendJson(res, 200, { current, install, available }), true;
     }
     if (options.db && (await handleAppExtras(req, res, rest, scope, options.db))) return true;
-    return handleNotes(req, res, rest, scopeFor, { inApp: true, listScope: () => scope });
+    // A reply to a note whose session waits for an answer resumes that session (v1.1 step 4).
+    const db = options.db;
+    const onReply = db ? (id: string) => answerNote(db, scope.abbreviation, id).then(() => undefined, () => undefined) : undefined;
+    return handleNotes(req, res, rest, scopeFor, { inApp: true, listScope: () => scope, onReply });
   };
 }
