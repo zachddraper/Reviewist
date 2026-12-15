@@ -9,3 +9,10 @@ export type { AppScope } from "./note-api.ts";
 export { markedFile, mayBeOutdated } from "./outdated.ts";
 export { appApi, showKey, showPath } from "./paths.ts";
 export type { BadgeData, InboxApp, InboxData, NoteSummary, NoteView } from "./types.ts";
+// The Live tab (v1.1 step 5): the live app's reports, read through its feedback route.
+export { liveProblem, liveReader, liveSourceOf, screenshotOf } from "./live-api.ts";
+export type { LiveReader } from "./live-api.ts";
+export { forgetLiveList } from "./live-routes.ts";
+export { forgetReviewerKey, isReviewerKey, LiveError, newReviewerKey, parseSource, readReviewerKey, saveReviewerKey, sourceLabel } from "./live-source.ts";
+export type { LiveSource } from "./live-source.ts";
+export type { LiveList, LiveSummary, LiveView } from "./types.ts";

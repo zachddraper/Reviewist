@@ -21,10 +21,11 @@ const out = (s) => process.stdout.write(s + "\n");
  */
 function act(prompt, resumed) {
   if (process.env.FAKE_CLAUDE_ACT !== "1") return;
-  const m = /^\s*(.+?) note show (\S+) (--app \S+)/m.exec(prompt);
+  // A live app's report (v1.1 step 5) is read and answered with `live` instead of `note`.
+  const m = /^\s*(.+?) (note|live) show (\S+) (--app \S+)/m.exec(prompt);
   if (!m) return;
-  const [, cli, id, app] = m;
-  const run = (rest, input) => execSync(`${cli} note ${rest} ${app}`, { input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
+  const [, cli, kind, id, app] = m;
+  const run = (rest, input) => execSync(`${cli} ${kind} ${rest} ${app}`, { input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
   if (!resumed) {
     run(`status ${id} 'In progress'`);
     run(`reply ${id} --by Claude --ask --text -`, "Found it: the footer row doesn't wrap.\nPlan: let it wrap and add a gap. OK to go ahead?");
@@ -33,7 +34,7 @@ function act(prompt, resumed) {
   const note = JSON.parse(run(`show ${id} --json`));
   const answer = [...note.replies].reverse().find((r) => r.author !== "agent")?.text ?? "";
   if (/\bok\b/i.test(answer)) {
-    run(`reply ${id} --by Claude --agent --text -`, "Done: the footer row wraps now. Check it at 360 px wide.");
+    run(`reply ${id} --by Claude ${kind === "note" ? "--agent " : ""}--text -`, "Done: the footer row wraps now. Check it at 360 px wide.");
     run(`status ${id} 'Ready to check'`);
   } else run(`reply ${id} --by Claude --ask --text -`, "New plan, as you asked. OK to go ahead?");
 }

@@ -7,9 +7,10 @@
 import { showPicture } from "../../../core/client/lightbox.ts";
 import type { AgentsData, RunInfo } from "../../agents/client.ts";
 import { matchesSearch, statusChips } from "../shared.ts";
-import type { NoteSummary, NoteView } from "../types.ts";
+import type { LiveList, LiveSummary, LiveView, NoteSummary, NoteView } from "../types.ts";
 import { api } from "./api.ts";
 import { button, closeIcon, el, statusClass } from "./dom.ts";
+import { draftOf, itemName, liveRow, liveWords, renderReport } from "./live.ts";
 import { noteTools, runLabels, statusMenu } from "./tools.ts";
 
 export type PanelOptions = {
@@ -63,7 +64,10 @@ export function makePanel(options: PanelOptions): Panel {
   notice.hidden = true;
   panel.append(head, notice, body);
   let alive = true;
-  let tab: "open" | "archived" | "sessions" = "open";
+  let tab: "open" | "archived" | "sessions" | "live" = "open";
+  /** The live app's reports (v1.1 step 5), when `feedback.source` is set. */
+  let live: LiveList | undefined;
+  const hasLive = () => !!(live && (live.source || live.error));
   let search = "";
   let statusFilter = "";
   /**
@@ -106,9 +110,9 @@ export function makePanel(options: PanelOptions): Panel {
     const reading = shownId !== undefined;
     // Container queries can't style the panel itself, so its parts carry the class.
     for (const e of [head, split]) e.classList.toggle("reading", reading);
-    if (reading) head.append(button(tab === "archived" ? "‹ Archived" : "‹ Notes", "back", () => showList()));
+    if (reading) head.append(button(tab === "archived" ? "‹ Archived" : tab === "live" ? "‹ Live" : "‹ Notes", "back", () => showList()));
     head.append(el("strong", "t-app", `Notes · ${options.appName}`));
-    if (reading) head.append(el("strong", "t-note", shownId));
+    if (reading) head.append(el("strong", "t-note", tab === "live" ? `Report ${shownId}` : shownId));
     const close = button("", "icon", () => options.onClose());
     close.innerHTML = closeIcon;
     close.setAttribute("aria-label", "Close notes");
@@ -116,13 +120,15 @@ export function makePanel(options: PanelOptions): Panel {
   };
 
   /** Open, Archived and Sessions, each with its count. */
-  const tabs = (counts: { open: number; archived: number; sessions: number }) => {
+  const tabs = (counts: { open: number; archived: number; sessions: number; live: number }) => {
     const bar = el("div", "tabs");
     bar.setAttribute("role", "tablist");
-    for (const [id, label] of [["open", "Open"], ["archived", "Archived"], ["sessions", "Sessions"]] as const) {
+    const all = [["open", "Open"], ["archived", "Archived"], ["sessions", "Sessions"], ["live", "Live"]] as const;
+    for (const [id, label] of all.filter(([id]) => id !== "live" || hasLive())) {
       const b = button("", id === tab ? "tab on" : "tab", () => {
         if (tab === id) return;
         tab = id;
+        statusFilter = "";
         selecting = false;
         chosen.clear();
         pinned = false;
@@ -142,20 +148,22 @@ export function makePanel(options: PanelOptions): Panel {
    */
   async function load(o: { pickFirst?: boolean } = {}) {
     try {
-      [open, archived, agents] = await Promise.all([api.list(), api.archived(), api.agents().catch(() => agents)]);
+      [open, archived, agents, live] = await Promise.all([api.list(), api.archived(), api.agents().catch(() => agents), api.live().catch(() => live)]);
     } catch (err) {
       if (alive) listBox.replaceChildren(el("div", "failed", (err as Error).message));
       return;
     }
     if (!alive) return;
     // Redraw only when something changed, so a refresh never swaps a row out from under a click.
-    const key = JSON.stringify([open, archived, agents?.runs]);
+    if (tab === "live" && !hasLive()) tab = "open";
+    const key = JSON.stringify([open, archived, agents?.runs, live]);
     if (key !== lastKey || o.pickFirst) renderList();
     lastKey = key;
     followNote();
-    const notes = shownNotes();
+    followReport();
+    const notes = tab === "live" ? shownLive() : shownNotes();
     if (tab !== "sessions" && o.pickFirst && !pinned && !notes.some((n) => n.id === shownId)) {
-      const first = notes.find((n) => !n.problem);
+      const first = notes.find((n) => !("problem" in n && n.problem));
       // Wide enough for the list column beside the note (as the styles decide); else one at a time.
       if (first && panel.clientWidth >= 720) return void showNote(first.id);
       return showList();
@@ -171,15 +179,25 @@ export function makePanel(options: PanelOptions): Panel {
     return tab === "open" && statusFilter ? all.filter((n) => n.status === statusFilter) : all;
   };
 
+  const liveMatches = (r: LiveSummary) => matchesSearch(search, liveWords(r));
+  /** The live reports after search and the status chip. */
+  const shownLive = () => {
+    const all = (live?.reports ?? []).filter(liveMatches);
+    return statusFilter ? all.filter((r) => r.status === statusFilter) : all;
+  };
+
   /** Redraws the list column from what was loaded, without fetching. */
   function renderList() {
-    tabsBox.replaceChildren(tabs({ open: open.length, archived: archived.length, sessions: runs().length }));
+    tabsBox.replaceChildren(tabs({ open: open.length, archived: archived.length, sessions: runs().length, live: live?.reports.length ?? 0 }));
     const notesTab = tab !== "sessions";
     searchBox.hidden = !notesTab;
-    chipsBox.hidden = tab !== "open";
-    chooseBox.hidden = tab !== "open";
+    searchBox.placeholder = tab === "live" ? "Search reports" : "Search notes";
+    chipsBox.hidden = tab !== "open" && tab !== "live";
+    chooseBox.hidden = tab !== "open" && tab !== "live";
     listBox.replaceChildren();
+    sourceBox?.remove();
     if (!notesTab) return renderSessions();
+    if (tab === "live") return renderLive();
     if (tab === "open") renderChips();
     const notes = shownNotes();
     for (const id of [...chosen]) if (!open.some((n) => n.id === id && !n.problem)) chosen.delete(id);
@@ -204,7 +222,31 @@ export function makePanel(options: PanelOptions): Panel {
     showSelection();
   }
 
-  const pickable = () => (tab === "open" ? shownNotes().filter((n) => !n.problem) : []);
+  const pickable = (): { id: string }[] => (tab === "open" ? shownNotes().filter((n) => !n.problem) : tab === "live" ? shownLive() : []);
+
+  let sourceBox: HTMLElement | undefined;
+  /** The Live tab's list: where it reads, then the reports like notes (v1.1 step 5). */
+  function renderLive() {
+    sourceBox = el("div", "live-source");
+    if (live?.source) {
+      sourceBox.append(el("span", undefined, `Live app: ${live.source.label}`));
+      sourceBox.append(button("Refresh", "link", () => void api.live(true).then((l) => ((live = l), renderList()), () => undefined)));
+    }
+    tabsBox.after(sourceBox);
+    renderChips();
+    if (live?.error) listBox.append(el("div", "failed", live.error));
+    for (const id of [...chosen]) if (!(live?.reports ?? []).some((r) => r.id === id)) chosen.delete(id);
+    const reports = shownLive();
+    if (reports.length === 0 && !live?.error) listBox.append(el("div", "empty", search || statusFilter ? "No reports match." : "No reports from the live app yet."));
+    listBox.classList.toggle("selecting", selecting);
+    for (const r of reports) {
+      const row = liveRow(r);
+      row.addEventListener("click", (e) => (selecting ? pickRow(r.id, e) : void showReport(r.id)));
+      listBox.append(row);
+    }
+    mark();
+    showSelection();
+  }
 
   /** A click or tap on a row in select mode. */
   function pickRow(id: string, e: MouseEvent) {
@@ -234,7 +276,7 @@ export function makePanel(options: PanelOptions): Panel {
       if (selecting) r.setAttribute("aria-selected", String(on));
       else r.removeAttribute("aria-selected");
     }
-    if (tab === "open") renderChoose();
+    if (tab === "open" || tab === "live") renderChoose();
   }
 
   function setSelecting(on: boolean) {
@@ -310,8 +352,8 @@ export function makePanel(options: PanelOptions): Panel {
   /** All, then each status with its count among the notes the search leaves. */
   function renderChips() {
     chipsBox.replaceChildren();
-    const found = open.filter(matches);
-    const order = ["New", "In progress", "Ready to check", "Won't do"];
+    const found: { status: string }[] = tab === "live" ? (live?.reports ?? []).filter(liveMatches) : open.filter(matches);
+    const order = tab === "live" ? ["New", "In progress", "Ready to check", "Won't do", "Closed"] : ["New", "In progress", "Ready to check", "Won't do"];
     for (const { status: st, count } of statusChips(found, order, (n) => n.status, statusFilter)) {
       const on = statusFilter === st;
       const chip = button("", on ? "filter-chip on" : "filter-chip", () => {
@@ -332,7 +374,8 @@ export function makePanel(options: PanelOptions): Panel {
     if (notes.length === 0 && !selecting) return;
     const line = el("div", "select-line");
     const links = el("div", "select-links");
-    line.append(el("span", "chosen-count", selecting ? `${chosen.size} selected` : `${notes.length} note${notes.length === 1 ? "" : "s"}`), links);
+    const noun = tab === "live" ? "report" : "note";
+    line.append(el("span", "chosen-count", selecting ? `${chosen.size} selected` : `${notes.length} ${noun}${notes.length === 1 ? "" : "s"}`), links);
     chooseBox.append(line);
     if (!selecting) return void links.append(button("Select", "link", () => setSelecting(true)));
     // One link in one spot, so the pointer needn't move: Select all, then Deselect all once all are selected.
@@ -359,9 +402,10 @@ export function makePanel(options: PanelOptions): Panel {
         listError.textContent = "";
         send.disabled = true;
         try {
-          const r = await api.send(ids, def);
+          const r = tab === "live" ? await api.liveSend(ids, def) : await api.send(ids, def);
           agents = r.data;
-          options.toast(ids.length === 1 ? `Sent ${ids[0]} to ${def}.` : `Started ${ids.length} ${def} sessions, one per note.`);
+          const one = tab === "live" ? `report ${ids[0]}` : ids[0];
+          options.toast(ids.length === 1 ? `Sent ${one} to ${def}.` : `Started ${ids.length} ${def} sessions, one per ${noun}.`);
           setSelecting(false);
           renderList();
         } catch (err) {
@@ -375,7 +419,7 @@ export function makePanel(options: PanelOptions): Panel {
       button("Copy prompt", "", async () => {
         listError.textContent = "";
         try {
-          await navigator.clipboard.writeText((await api.prompt(ids)).prompt);
+          await navigator.clipboard.writeText((tab === "live" ? await api.livePrompt(ids) : await api.prompt(ids)).prompt);
           options.toast("Prompt copied.");
         } catch (err) {
           fail(err);
@@ -394,12 +438,15 @@ export function makePanel(options: PanelOptions): Panel {
     for (const r of list) {
       const item = el("div", "session-row");
       const top = el("div", "top");
-      top.append(el("span", "who", `${r.agent} · ${r.notes.join(", ")}`), el("span", `run-state r-${r.state}`, runLabels[r.state]));
+      top.append(el("span", "who", `${r.agent} · ${r.notes.map(itemName).join(", ")}`), el("span", `run-state r-${r.state}`, runLabels[r.state]));
       item.append(top);
       const sub = [when(r.startedAt), r.detail].filter(Boolean).join(" · ");
       item.append(el("div", "sub", sub));
       const row = el("div", "buttons start");
-      for (const id of r.notes) row.append(button(id, "link", () => ((tab = "open"), (pinned = true), renderList(), void showNote(id))));
+      for (const id of r.notes) {
+        const report = id.startsWith("live:") ? id.slice(5) : undefined;
+        row.append(button(itemName(id), "link", () => ((tab = report === undefined ? "open" : "live"), (pinned = true), renderList(), void (report === undefined ? showNote(id) : showReport(report)))));
+      }
       if (r.canStop) row.append(button("Stop", "", () => void api.stopRun(r.id).then(after, fail)));
       if (r.canOpen) row.append(button("Open in Claude", "", () => void api.openRun(r.id).then((x) => (options.toast(x.opened ? "Opened on the PC." : `Run on the PC: ${x.command}`), after(x.data)), fail)));
       item.append(row);
@@ -461,10 +508,10 @@ export function makePanel(options: PanelOptions): Panel {
     );
   }
 
-  /** "Claude is working · last activity" while the note's latest session works; nothing otherwise. */
-  function showProgress(n: NoteView) {
+  /** "Claude is working · last activity" while the note's (or report's) latest session works; nothing otherwise. */
+  function showProgress(n: { id: string }, ref = n.id) {
     if (!progressBox) return;
-    const run = runs().filter((r) => r.notes.includes(n.id)).sort((a, b) => b.id - a.id)[0];
+    const run = runs().filter((r) => r.notes.includes(ref)).sort((a, b) => b.id - a.id)[0];
     const live = run && (run.state === "working" || run.state === "queued" || run.state === "waiting");
     const text = !live ? "" : run.state === "queued" ? `${run.agent} is queued · starts when a session is free` : run.state === "waiting" ? `${run.agent} is waiting on the PC${run.detail ? ` · ${run.detail}` : ""}` : `${run.agent} is working${run.detail ? ` · ${run.detail}` : ""}`;
     if ((progressBox.textContent ?? "") === text) return;
@@ -487,7 +534,71 @@ export function makePanel(options: PanelOptions): Panel {
     note.replaceChildren(el("div", "empty", "Choose a note."));
   }
 
+  /** The shown report, to notice its agent's reply or a new status. */
+  let shownReport: LiveView | undefined;
+  let reportSign = "";
+  const reportSignOf = (r: Pick<LiveSummary, "status" | "replies" | "needsYou">) => `${r.status}|${r.replies}|${r.needsYou}`;
+
+  function followReport() {
+    if (tab !== "live" || !shownReport || shownId !== shownReport.id) return;
+    showProgress(shownReport, `live:${shownReport.id}`);
+    const now = live?.reports.find((r) => r.id === shownReport?.id);
+    if (!now || reportSignOf(now) === reportSign) return;
+    const t = turn;
+    void api.liveGet(now.id).then(
+      (v) => {
+        if (alive && t === turn && shownId === v.id && tab === "live") drawReport(v);
+      },
+      () => undefined,
+    );
+  }
+
+  async function showReport(id: string) {
+    const t = ++turn;
+    shownId = id;
+    shownNote = undefined;
+    header();
+    mark();
+    note.replaceChildren(el("div", "loading", "Loading…"));
+    note.scrollTop = 0;
+    let v: LiveView;
+    try {
+      v = await api.liveGet(id);
+    } catch (err) {
+      if (alive && t === turn) note.replaceChildren(el("div", "failed", (err as Error).message));
+      return;
+    }
+    if (!alive || t !== turn) return;
+    drawReport(v);
+  }
+
+  function drawReport(v: LiveView) {
+    const root = panel.getRootNode() as ShadowRoot;
+    const draft = shownReport?.id === v.id ? draftOf(note, root.activeElement ?? null) : undefined;
+    const r = renderReport(v, {
+      toast: options.toast,
+      agents: () => agents,
+      changed: (back) => {
+        drawReport(back);
+        void api.live(true).then((l) => ((live = l), renderList()), () => undefined);
+      },
+      sent: (d) => ((agents = d), renderList(), shownReport && showProgress(shownReport, `live:${shownReport.id}`)),
+      draft,
+    });
+    const keep = note.scrollTop;
+    const same = shownReport?.id === v.id;
+    note.replaceChildren(r.element);
+    if (same) note.scrollTop = keep;
+    shownReport = v;
+    reportSign = reportSignOf(v);
+    progressBox = r.progress;
+    showProgress(v, `live:${v.id}`);
+    if (draft?.focused) r.text.focus();
+  }
+
   async function showNote(id: string) {
+    if (tab === "live") return showReport(id);
+    shownReport = undefined;
     const t = ++turn;
     shownId = id;
     header();
