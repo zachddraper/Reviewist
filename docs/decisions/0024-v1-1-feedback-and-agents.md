@@ -1,5 +1,5 @@
 # 0024: v1.1: feedback from live apps, chat in the note, Live tab, agent on new issues
-- **Status:** proposed (the owner confirms with the v1.1 plan's pull request)
+- **Status:** accepted (the owner approved the plan, 2026-12-15)
 - **Date:** 2026-12-15
 - **Decided by:** the owner, case by case (2026-12-14 and 2026-12-15)
 
