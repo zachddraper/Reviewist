@@ -6,11 +6,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { findExecutable, runProgram } from "../../core/process.ts";
+import { agentLabel, ensureAgentLabel } from "./agent-workflow.ts";
 
 export type GhState = "ready" | "missing" | "signed-out";
 
 /** The tool, or the program named by REVIEWIST_GH (for tests; a .mjs file runs with Node). */
-function gh(): { file: string; pre: string[] } | undefined {
+export function gh(): { file: string; pre: string[] } | undefined {
   const own = process.env.REVIEWIST_GH;
   if (own) return /\.m?js$/.test(own) ? { file: process.execPath, pre: [own] } : { file: own, pre: [] };
   const found = findExecutable("gh");
@@ -41,7 +42,11 @@ export async function ghToken(): Promise<string> {
   return token;
 }
 
-/** Creates the issue and returns its address. The body goes through a file, never a command line. */
+/**
+ * Creates the issue and returns its address. The body goes through a file, never a command line.
+ * Dev issues carry the `reviewist` label, which starts the agent workflow where the developer set
+ * it up (v1.1 step 6). If the label can't be made (no permission), the issue goes without it.
+ */
 export async function createWithGh(repo: string, title: string, body: string, cwd: string): Promise<string> {
   const g = gh();
   if (!g) throw new GhError("GitHub's command-line tool isn't installed.");
@@ -49,7 +54,9 @@ export async function createWithGh(repo: string, title: string, body: string, cw
   const file = path.join(dir, "body.md");
   try {
     fs.writeFileSync(file, body, "utf8");
-    const r = await runProgram(g.file, [...g.pre, "issue", "create", "--repo", repo, "--title", title, "--body-file", file], { cwd, timeoutMs: 60_000 });
+    const base = [...g.pre, "issue", "create", "--repo", repo, "--title", title, "--body-file", file];
+    let r = (await ensureAgentLabel(repo, cwd)) ? await runProgram(g.file, [...base, "--label", agentLabel], { cwd, timeoutMs: 60_000 }) : undefined;
+    if (!r || r.code !== 0) r = await runProgram(g.file, base, { cwd, timeoutMs: 60_000 });
     const url = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+/.exec(r.stdout)?.[0];
     if (r.code !== 0 || !url) throw new GhError(`GitHub didn't create the issue: ${(r.stderr || r.stdout).trim().split("\n").slice(-3).join(" ") || `exit code ${r.code}`}`);
     return url;

@@ -61,6 +61,7 @@ test("GitHub's new issue page is filled in, with a long body cut to fit", () => 
   assert.equal(short.origin + short.pathname, "https://github.com/acme/app/issues/new");
   assert.equal(short.searchParams.get("title"), "Title & more");
   assert.equal(short.searchParams.get("body"), "Body");
+  assert.equal(short.searchParams.get("labels"), "reviewist");
   const long = new URL(newIssueUrl("acme/app", "T", "x".repeat(20_000), "FB-000001"));
   const body = long.searchParams.get("body") ?? "";
   assert.ok(body.length < 6200);
@@ -74,7 +75,12 @@ test("posts with GitHub's command-line tool, only when it's signed in", async ()
   assert.equal(await ghState(), "ready");
   const url = await createWithGh("acme/app", "A title", "A body with `ticks` and \"quotes\"", os.tmpdir());
   assert.equal(url, "https://github.com/acme/app/issues/12");
-  assert.deepEqual(JSON.parse(fs.readFileSync(log, "utf8")), { repo: "acme/app", title: "A title", body: "A body with `ticks` and \"quotes\"" });
+  assert.deepEqual(JSON.parse(fs.readFileSync(log, "utf8")), { repo: "acme/app", title: "A title", body: "A body with `ticks` and \"quotes\"", label: "reviewist" });
+  // Without permission to make the label, the issue still goes, unlabelled.
+  process.env.FAKE_GH_NO_LABEL = "1";
+  await createWithGh("acme/app", "A title", "B", os.tmpdir());
+  assert.equal(JSON.parse(fs.readFileSync(log, "utf8")).label, undefined);
+  delete process.env.FAKE_GH_NO_LABEL;
   process.env.FAKE_GH_SIGNED_OUT = "1";
   assert.equal(await ghState(), "signed-out");
 });
