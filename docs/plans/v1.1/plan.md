@@ -89,13 +89,10 @@ developer installs it as a dependency of their app from the GitHub release, like
 - The chat shows the session's progress as it works.
 
 ### Live tab
-- Reviewist reads reports through the app's own feedback route on the dev server it already
-  wraps, so it opens no database connection itself. When dev and live share one store, that is
-  all it needs. A per-app setting, `feedback.source`, can point it instead at the GitHub
-  repository, or at the live app's route with a reviewer key kept in Reviewist's home on the PC
-  (never in the project).
-- On dev, the handler trusts Reviewist as a reviewer only through a key the gateway adds to its
-  own requests, and only while the app runs in development.
+- Live reports are in the live app's store, apart from dev's, so Reviewist reads them through the
+  live app's feedback route with a reviewer key made in the live app and kept in Reviewist's home
+  on the PC (never in the project). It opens no database connection itself. The per-app setting
+  `feedback.source` holds the route, or the GitHub repository when reports go to issues.
 - The tab lists reports like notes, with the same search, statuses and Select mode. Reply and
   status changes go back to the store. Send to Claude starts a session in a worktree of the
   project; its chat is saved on the report as `internal` replies.
@@ -127,10 +124,10 @@ See [build-steps.md](build-steps.md). One thread, branch and pull request per st
 `dev`. Pauses (⏸) for the owner after the template and after the Live tab.
 
 ## Open (asked one at a time)
-1. How the Live tab reads reports. **Answered 2026-12-15:** through the app's own feedback route
-   on dev (no database connection of Reviewist's own); a live route with a reviewer key only
-   when dev and live keep reports apart.
-2. The template: React only for v1.1. Suggested: yes; other frameworks use the headless parts.
+1. How the Live tab reads reports. **Answered 2026-12-15:** through the live app's feedback route
+   with a reviewer key kept on the PC; no database connection of Reviewist's own.
+2. The template is React only for v1.1; other frameworks use the headless parts. **Answered
+   2026-12-15: yes.**
 3. Point-at in the template: reuse the overlay's mark mode (tap, or drag a box). Suggested: yes,
    moved into `capture` so both use one piece.
 

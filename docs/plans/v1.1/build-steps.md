@@ -25,8 +25,8 @@ check is green. UI goes through Figma first. Plan: [plan.md](plan.md).
    progress, "Needs you" on the note and the badge. Figma first.
    **Done when** a note sent to a stand-in Claude posts a plan, waits, resumes on "OK", and ends
    Ready to check; e2e on phone and desktop sizes.
-5. **Live tab.** ⏸ Figma first. Reading through the app's own route on dev (the gateway's
-   reviewer key), the `feedback.source` setting, reading and replying to reports,
+5. **Live tab.** ⏸ Figma first. Reading through the live app's route with a reviewer key
+   kept on the PC, the `feedback.source` setting, reading and replying to reports,
    Send to Claude on a report with an internal chat.
    **Done when** a report sent from the sample app shows in the Live tab, a reply reaches the
    user's inbox, and an internal reply never does. Pause: the owner tries it.
