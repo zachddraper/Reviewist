@@ -147,9 +147,12 @@ export async function handleNotes(
     if (!allowed.includes(what)) throw new HttpError(options.inApp && pcActions.includes(what as Action) ? 403 : 404, options.inApp && pcActions.includes(what as Action) ? "That's done in the inbox on the PC." : "Not found");
     if (req.method !== "POST") throw new HttpError(405, "Use POST.");
     const body = what === "close" ? {} : await readJson(req);
-    const changed = act(scope, n, what as Action, body);
+    let changed = act(scope, n, what as Action, body);
     // Waited for, so the note comes back with its session already working on the answer.
-    if (what === "reply" && options.onReply) await options.onReply(changed.id);
+    if (what === "reply" && options.onReply) {
+      await options.onReply(changed.id);
+      changed = noteIn(scope, changed.id, false);
+    }
     if (options.inApp && changed.archived) return sendJson(res, 200, { id: changed.id, status: "Closed", archived: true }), true;
     return sendJson(res, 200, view(scope.abbreviation, scope.projectDir, changed, { inApp: options.inApp })), true;
   } catch (err) {
