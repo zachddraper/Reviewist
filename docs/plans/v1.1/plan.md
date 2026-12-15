@@ -101,8 +101,13 @@ developer installs it as a dependency of their app from the GitHub release, like
 - `reviewist connect` offers to add `.github/workflows/reviewist-agent.yml` using
   `anthropics/claude-code-action@v1`, triggered by `issues: labeled` with the label `reviewist`.
   Issues Reviewist creates from dev get that label; package reports never do.
-- The action needs the Claude GitHub app and a repository secret (`ANTHROPIC_API_KEY` or
-  `CLAUDE_CODE_OAUTH_TOKEN`). Reviewist never stores either; connect says how to add them.
+- It's the developer's choice: connect asks, and off is the default. If they say yes, connect asks
+  for their Claude key there (`ANTHROPIC_API_KEY`, or a `CLAUDE_CODE_OAUTH_TOKEN` from
+  `claude setup-token`), typed in hidden, and saves it as the repository secret with GitHub's
+  command-line tool. Reviewist never writes the key to a file, its database or a log. Without
+  GitHub's command-line tool, connect says how to add the secret by hand. It also links the
+  Claude GitHub app's install page, which the developer approves themselves
+  ([decision 0026](../../decisions/0026-agent-workflow-key-at-setup.md)).
 - The action only runs for people with write access, opens a branch and never merges. Its prompt
   asks it to post its plan as a comment and wait for the developer's OK, as in the note chat.
 
