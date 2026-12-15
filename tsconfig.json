@@ -15,5 +15,5 @@
     "noEmit": true
   },
   "include": ["src", "e2e", "scripts"],
-  "exclude": ["src/**/client/**", "src/**/client.ts"]
+  "exclude": ["src/**/client/**", "src/**/client.ts", "src/**/client.tsx"]
 }

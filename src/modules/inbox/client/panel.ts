@@ -6,6 +6,7 @@
  */
 import { showPicture } from "../../../core/client/lightbox.ts";
 import type { AgentsData, RunInfo } from "../../agents/client.ts";
+import { matchesSearch, statusChips } from "../shared.ts";
 import type { NoteSummary, NoteView } from "../types.ts";
 import { api } from "./api.ts";
 import { button, closeIcon, el, statusClass } from "./dom.ts";
@@ -162,11 +163,7 @@ export function makePanel(options: PanelOptions): Panel {
   }
 
   const runs = (): RunInfo[] => agents?.runs ?? [];
-  const matches = (n: NoteSummary) => {
-    const q = search.trim().toLowerCase();
-    if (!q) return true;
-    return [n.id, n.title, n.status, n.page ?? "", ...n.tags].some((v) => v.toLowerCase().includes(q));
-  };
+  const matches = (n: NoteSummary) => matchesSearch(search, [n.id, n.title, n.status, n.page, ...n.tags]);
   /** The notes the tab shows after search; on Open, also the status chip. */
   const shownNotes = () => {
     const all = (tab === "archived" ? archived : open).filter(matches);
@@ -313,8 +310,7 @@ export function makePanel(options: PanelOptions): Panel {
     chipsBox.replaceChildren();
     const found = open.filter(matches);
     const order = ["New", "In progress", "Ready to check", "Won't do"];
-    const counts = order.map((st) => [st, found.filter((n) => n.status === st).length] as const).filter(([st, c]) => c > 0 || st === statusFilter);
-    for (const [st, count] of [["", found.length] as const, ...counts]) {
+    for (const { status: st, count } of statusChips(found, order, (n) => n.status, statusFilter)) {
       const on = statusFilter === st;
       const chip = button("", on ? "filter-chip on" : "filter-chip", () => {
         statusFilter = on && st ? "" : st;

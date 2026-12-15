@@ -1,6 +1,9 @@
 // Builds the feedback package's entries (v1.1). Run by `npm run build`. Writes:
 // - dist/feedback/index.js: `reviewist/feedback`, the browser part, as one ES module
 // - dist/feedback/server.js: `reviewist/feedback/server`, for the developer's server (any runtime)
+// - dist/feedback/react.js: `reviewist/feedback/react`, the optional React template (v1.1 step 3).
+//   It imports the browser part from ./index.js, so an app gets one copy of it, and React from
+//   the app itself (a peer dependency).
 // - dist/types/: their types, which package.json's "exports" point at
 // Each entry is bundled whole, with nothing left to install: a developer's app only adds
 // `reviewist` and imports these (decision 0025: updating is a version bump).
@@ -27,6 +30,24 @@ const shared: BuildOptions = {
 fs.rmSync(out, { recursive: true, force: true });
 await build({ ...shared, entryPoints: [path.join(feedback, "client.ts")], outfile: path.join(out, "index.js"), platform: "browser" });
 await build({ ...shared, entryPoints: [path.join(feedback, "server.ts")], outfile: path.join(out, "server.js"), platform: "neutral" });
+await build({
+  ...shared,
+  entryPoints: [path.join(root, "src/modules/feedback-template/client.tsx")],
+  outfile: path.join(out, "react.js"),
+  platform: "browser",
+  jsx: "automatic",
+  external: ["react", "react-dom", "react/jsx-runtime"],
+  // Next.js and other React frameworks run the template only in the browser.
+  banner: { js: '"use client";' },
+  plugins: [
+    {
+      name: "feedback-browser-part",
+      setup(b) {
+        b.onResolve({ filter: /\/feedback\/client\.ts$/ }, () => ({ path: "./index.js", external: true }));
+      },
+    },
+  ],
+});
 
 // Types, with imports that end in .js as published packages expect.
 fs.rmSync(types, { recursive: true, force: true });
