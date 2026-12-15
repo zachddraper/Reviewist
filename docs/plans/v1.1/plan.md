@@ -43,6 +43,7 @@ their inbox, and replies back. They never start changes.
 ## How it works
 
 ### Feedback package
+Built from the same pieces as Reviewist's overlay (capture, the note shape), not a second copy.
 Part of the `reviewist` package, as its own entry points, so one release carries both. The
 developer installs it as a dependency of their app from the GitHub release, like Reviewist itself
 ([0013](../../decisions/0013-updates-and-releases.md)).
@@ -60,7 +61,10 @@ developer installs it as a dependency of their app from the GitHub release, like
 - **Stores.** The developer's own database through a small `FeedbackStore` they write (create,
   list, get, reply, set status), or GitHub issues through `githubIssuesStore({ token, repo })`, or
   both. A GitHub key stays on the developer's server, never in the browser. GitHub issues get the
-  label `feedback`, never the label that starts the agent.
+  label `feedback`, never the label that starts the agent. Issues follow the `save-bug` skill's
+  layout (summary, steps, expected and actual, page, item marked, screen size, screenshot). GitHub
+  can't take an image through its API, so the screenshot goes in by a link the developer's store
+  gives (`screenshotUrl`), or the issue says where it's kept.
 - **Who sees what.** `identify(request)` is the developer's code and returns the user's id and
   whether they are a reviewer. A user gets only their own reports and only `public` replies. A
   reviewer gets every report. Enforced in the handler, not by hiding buttons.
@@ -68,6 +72,11 @@ developer installs it as a dependency of their app from the GitHub release, like
   left out. Marked HTML, code location and snippet are not captured (no source maps on live).
   Every input is checked for size and shape where it enters, with the same rules as notes, and
   report text is shown as text, never as markup.
+- **One mount point.** The template mounts in one provider component, outside page code, so the
+  app works the same with or without it. An `enabled` option lets the developer switch it on per
+  environment.
+- **Light on the machine.** The package opens no database connections and runs no process of its
+  own; every read and write goes through the developer's store functions.
 - **Statuses for users.** New, Being looked at, Fixed, Won't do. They map to Reviewist's
   statuses: New; In progress; Ready to check and Closed show as Fixed; Won't do.
 
@@ -80,9 +89,13 @@ developer installs it as a dependency of their app from the GitHub release, like
 - The chat shows the session's progress as it works.
 
 ### Live tab
-- A per-app setting names where the live reports are: the GitHub repository, or the live app's
-  feedback route with a reviewer key kept in Reviewist's home on the PC (never in the project).
-  See open question 1.
+- Reviewist reads reports through the app's own feedback route on the dev server it already
+  wraps, so it opens no database connection itself. When dev and live share one store, that is
+  all it needs. A per-app setting, `feedback.source`, can point it instead at the GitHub
+  repository, or at the live app's route with a reviewer key kept in Reviewist's home on the PC
+  (never in the project).
+- On dev, the handler trusts Reviewist as a reviewer only through a key the gateway adds to its
+  own requests, and only while the app runs in development.
 - The tab lists reports like notes, with the same search, statuses and Select mode. Reply and
   status changes go back to the store. Send to Claude starts a session in a worktree of the
   project; its chat is saved on the report as `internal` replies.
@@ -99,7 +112,7 @@ developer installs it as a dependency of their app from the GitHub release, like
 ## Modules
 | Module | Change |
 |---|---|
-| `capture` | Gains the page's error keeping (moved from `nextjs-errors`, which then uses it) and hiding text field values in screenshots, as switches. Used by the overlay and the feedback package |
+| `capture` | The click and tap capture (what was pointed at, where, on what screen size) is its own piece, shared by the overlay and the package, so a later tap-tracking feature can reuse it. Gains the page's error keeping (moved from `nextjs-errors`, which then uses it) and hiding text field values in screenshots, as switches. Used by the overlay and the feedback package |
 | `notes` | Replies gain `public` / `internal` and an author kind (developer, user, agent); a "Needs you" state. The note shape is shared with reports |
 | `feedback` (new) | The browser part, the server part and the stores; no UI |
 | `feedback-template` (new) | The optional React template; uses `inbox`'s list rules, not a second list |
@@ -114,12 +127,17 @@ See [build-steps.md](build-steps.md). One thread, branch and pull request per st
 `dev`. Pauses (⏸) for the owner after the template and after the Live tab.
 
 ## Open (asked one at a time)
-1. How the Live tab on dev reads reports saved in the app's own database. Suggested: the live
-   app's feedback route, with a reviewer key made in the live app and kept on the PC.
+1. How the Live tab reads reports. **Answered 2026-12-15:** through the app's own feedback route
+   on dev (no database connection of Reviewist's own); a live route with a reviewer key only
+   when dev and live keep reports apart.
 2. The template: React only for v1.1. Suggested: yes; other frameworks use the headless parts.
 3. Point-at in the template: reuse the overlay's mark mode (tap, or drag a box). Suggested: yes,
    moved into `capture` so both use one piece.
 
+## Not in this repo
+Moving an existing app's own feedback tool over to the package (its saved feedback, removing the
+old code) is done in that app's repository, in its own thread.
+
 ## After v1.1
-Email or push alerts from Reviewist, a template for frameworks other than React, a shared
+Tap tracking (reusing the capture piece), email or push alerts from Reviewist, a template for frameworks other than React, a shared
 reviewer list across apps.
