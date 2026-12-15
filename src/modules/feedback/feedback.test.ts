@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { feedbackApi, FeedbackError } from "./api.ts";
 import { githubIssuesStore } from "./github-store.ts";
 import { type FeedbackPerson, feedbackHandler } from "./handler.ts";
 import { issueBody, noMentions, readReportMeta } from "./issue.ts";
@@ -414,7 +415,8 @@ describe("the package's server part runs anywhere", () => {
   test("uses no Node and reaches other modules only through their shared parts", async () => {
     const { readdirSync, readFileSync } = await import("node:fs");
     const dir = new URL(".", import.meta.url);
-    const files = readdirSync(dir).filter((f) => f.endsWith(".ts") && !f.includes(".test.") && !f.startsWith("test-"));
+    // client.ts is the browser part, checked below.
+    const files = readdirSync(dir).filter((f) => f.endsWith(".ts") && !f.includes(".test.") && !f.startsWith("test-") && f !== "client.ts");
     const seen = new Set<string>();
     const visit = (url: URL) => {
       if (seen.has(url.href)) return;
@@ -428,5 +430,81 @@ describe("the package's server part runs anywhere", () => {
     };
     for (const f of files) visit(new URL(f, dir));
     assert.ok(seen.size > files.length, "follows imports into capture and notes");
+  });
+});
+
+describe("the package's browser part", () => {
+  test("reaches other modules only through their browser or shared parts, and uses no Node", async () => {
+    const { readFileSync } = await import("node:fs");
+    const seen = new Set<string>();
+    const visit = (url: URL) => {
+      if (seen.has(url.href)) return;
+      seen.add(url.href);
+      const src = readFileSync(url, "utf8");
+      for (const [, spec] of src.matchAll(/from "([^"]+)"/g)) {
+        if (spec === "modern-screenshot") continue;
+        assert.ok(spec!.startsWith("."), `${url.pathname} imports ${spec}`);
+        assert.ok(!/\/index\.ts$/.test(spec!), `${url.pathname} imports ${spec}`);
+        visit(new URL(spec!, url));
+      }
+    };
+    visit(new URL("./client.ts", import.meta.url));
+    assert.ok([...seen].some((f) => f.endsWith("/capture/client/point.ts")), "uses the capture module's pointing piece");
+  });
+
+  /** The browser part talking to the route directly, as one signed-in person. */
+  function wired(person: FeedbackPerson | null, store = memoryStore()) {
+    const handler = feedbackHandler({ store, identify: () => person, onError: () => {} });
+    const api = feedbackApi({
+      endpoint: "/api/feedback",
+      fetch: (async (input: string, init?: RequestInit) => handler(new Request(new URL(input, "https://app.example"), init))) as typeof fetch,
+    });
+    return { api, store };
+  }
+
+  test("send, mine, reply and get go through the route into the store", async () => {
+    const { api, store } = wired({ id: "u1", name: "Ann" });
+    const sent = await api.send({ kind: "bug", text: "The total is wrong", capture: { page: "/cart", device: "iPhone, Safari 27.2, 390x844", screenshot: "data:image/jpeg;base64,AAAA" } });
+    assert.equal(sent.status, "New");
+    assert.equal(store.saved.size, 1);
+    const saved = readReport([...store.saved.values()][0]);
+    assert.equal(saved.text, "The total is wrong");
+    assert.equal(saved.page, "/cart");
+    assert.equal(saved.user.id, "u1");
+    const mine = await api.mine();
+    assert.equal(mine.length, 1);
+    const replied = await api.reply(sent.id, "It happens every time");
+    assert.equal(replied.replies.at(-1)?.visibility, "public");
+    assert.equal((await api.get(sent.id)).replies.length, 1);
+  });
+
+  test("checks input before sending, and passes on what the route refuses", async () => {
+    const { api, store } = wired({ id: "u1" });
+    await assert.rejects(api.send({ kind: "bug", text: "  " }), FeedbackError);
+    await assert.rejects(api.send({ kind: "bug", text: "x", capture: { html: "<b>" } as never }), FeedbackError);
+    assert.equal(store.saved.size, 0);
+    await assert.rejects(api.all(), (e: unknown) => e instanceof FeedbackError && e.status === 403);
+    await assert.rejects(api.setStatus("1", "Closed"), (e: unknown) => e instanceof FeedbackError && e.status === 403);
+    const { api: signedOut } = wired(null);
+    await assert.rejects(signedOut.mine(), (e: unknown) => e instanceof FeedbackError && e.status === 401);
+  });
+
+  test("reviewers list everything and set statuses", async () => {
+    const store = memoryStore();
+    const { api: user } = wired({ id: "u1" }, store);
+    const { api: reviewer } = wired({ id: "dev", reviewer: true }, store);
+    const sent = await user.send({ kind: "change", text: "Bigger buttons" });
+    await reviewer.reply(sent.id, "Looking", { visibility: "internal" });
+    assert.equal((await reviewer.all()).length, 1);
+    const set = await reviewer.setStatus(sent.id, "In progress");
+    assert.equal(set.userStatus, "Being looked at");
+    const seen = await user.get(sent.id);
+    assert.equal(seen.status, "Being looked at");
+    assert.equal(seen.replies.length, 0, "an internal reply never reaches the user");
+  });
+
+  test("an unreachable route reads as offline", async () => {
+    const api = feedbackApi({ fetch: (async () => { throw new TypeError("network"); }) as typeof fetch });
+    await assert.rejects(api.mine(), (e: unknown) => e instanceof FeedbackError && e.status === 0);
   });
 });

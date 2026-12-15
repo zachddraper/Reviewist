@@ -1,0 +1,38 @@
+// Builds the feedback package's entries (v1.1). Run by `npm run build`. Writes:
+// - dist/feedback/index.js: `reviewist/feedback`, the browser part, as one ES module
+// - dist/feedback/server.js: `reviewist/feedback/server`, for the developer's server (any runtime)
+// - dist/types/: their types, which package.json's "exports" point at
+// Each entry is bundled whole, with nothing left to install: a developer's app only adds
+// `reviewist` and imports these (decision 0025: updating is a version bump).
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { build, type BuildOptions } from "esbuild";
+
+const root = path.resolve(fileURLToPath(import.meta.url), "../..");
+const feedback = path.join(root, "src/modules/feedback");
+const out = path.join(root, "dist/feedback");
+const types = path.join(root, "dist/types");
+
+const shared: BuildOptions = {
+  bundle: true,
+  format: "esm",
+  // Safari 15 is the oldest iPhone browser Reviewist supports.
+  target: ["es2020", "safari15", "chrome100", "firefox100", "node22"],
+  legalComments: "eof",
+  logLevel: "warning",
+};
+
+fs.rmSync(out, { recursive: true, force: true });
+await build({ ...shared, entryPoints: [path.join(feedback, "client.ts")], outfile: path.join(out, "index.js"), platform: "browser" });
+await build({ ...shared, entryPoints: [path.join(feedback, "server.ts")], outfile: path.join(out, "server.js"), platform: "neutral" });
+
+// Types, with imports that end in .js as published packages expect.
+fs.rmSync(types, { recursive: true, force: true });
+execFileSync(process.execPath, [path.join(root, "node_modules/typescript/bin/tsc"), "-p", path.join(root, "tsconfig.package.json")], { stdio: "inherit" });
+for (const file of fs.readdirSync(types, { recursive: true, withFileTypes: true })) {
+  if (!file.isFile() || !file.name.endsWith(".d.ts")) continue;
+  const full = path.join(file.parentPath, file.name);
+  fs.writeFileSync(full, fs.readFileSync(full, "utf8").replace(/(from\s+["']\.{1,2}\/[^"']*?)\.ts(["'])/g, "$1.js$2"));
+}

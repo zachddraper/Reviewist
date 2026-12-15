@@ -8,6 +8,17 @@
   "bin": {
     "reviewist": "dist/app/cli.js"
   },
+  "exports": {
+    "./feedback": {
+      "types": "./dist/types/modules/feedback/client.d.ts",
+      "default": "./dist/feedback/index.js"
+    },
+    "./feedback/server": {
+      "types": "./dist/types/modules/feedback/server.d.ts",
+      "default": "./dist/feedback/server.js"
+    },
+    "./package.json": "./package.json"
+  },
   "files": [
     "dist",
     "db/migrations"
@@ -16,7 +27,7 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && node scripts/build-overlay.ts",
+    "build": "tsc -p tsconfig.build.json && node scripts/build-overlay.ts && node scripts/build-package.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.client.json",
     "lint": "eslint .",
     "test": "node --test --test-concurrency=1 \"src/**/*.test.ts\"",

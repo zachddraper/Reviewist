@@ -3,11 +3,11 @@
  * sheet. It runs before the app's own code and lives in a shadow root, so the app's styles
  * and scripts and ours stay apart. Text from the page is only ever set as text, never as markup.
  */
-import { type Box, describeDevice, htmlOf, inspect, inspectArea, type PageCapture, screenshot, selectorOf } from "../../capture/client.ts";
+import { areaAround, type Box, boxAround, describeDevice, elementAt as findElementAt, htmlOf, inspect, inspectArea, keepErrors, markFor, type PageCapture, pointer, screenshot, selectorOf, slop, viewportNow } from "../../capture/client.ts";
 import { dropClosing, gap, grow, placePopover, shrink } from "../../../core/client/popover.ts";
 import { keepScrollInside } from "../../../core/client/scroll-lock.ts";
 import { type BadgeState, notesUi } from "../../inbox/client.ts";
-import { errorAt, errorPopup, issuesPill, collectErrors, watchNewErrors } from "../../nextjs-errors/client.ts";
+import { errorAt, errorPopup, issuesPill, watchNewErrors } from "../../nextjs-errors/client.ts";
 import type { PageError } from "../../capture/client.ts";
 import { clientProfiles } from "../../setup/client.ts";
 import { configGlobal, notesPath, type OverlayConfig, requestHeader, type UpdateNotice } from "../config.ts";
@@ -44,8 +44,6 @@ const overlayPath = "/__reviewist/overlay.js";
 const statusPath = "/__reviewist/status";
 
 const tags = ["Bug", "Idea", "Confusing", "Wording"] as const;
-/** How far a finger or mouse may move before a press becomes a drag. */
-const slop = 10;
 
 type Target = {
   kind: "item" | "box";
@@ -86,7 +84,7 @@ function boot(): void {
   const coarse = matchMedia("(pointer: coarse)").matches;
   const nextjs = config.profile === "nextjs";
   // Kept from before the app's own code runs, so its errors can go into a note.
-  if (nextjs) collectErrors();
+  if (nextjs) keepErrors();
 
   // ---- Host, kept attached ----------------------------------------------------------------
   const host = document.createElement("reviewist-overlay");
@@ -736,23 +734,7 @@ function boot(): void {
 
   // ---- Picking --------------------------------------------------------------------------------
   /** The app's element at a point in the window, looking through Reviewist's own. */
-  const elementAt = (x: number, y: number): Element | undefined =>
-    document.elementsFromPoint(x, y).find((e) => !isOurs(e) && e !== document.documentElement) ??
-    document.body ??
-    undefined;
-
-  const union = (els: Element[]): Box => {
-    let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
-    for (const e of els) {
-      const rect = e.getBoundingClientRect();
-      if (rect.width === 0 && rect.height === 0) continue;
-      l = Math.min(l, rect.left);
-      t = Math.min(t, rect.top);
-      r = Math.max(r, rect.right);
-      b = Math.max(b, rect.bottom);
-    }
-    return l === Infinity ? { x: 0, y: 0, width: 0, height: 0 } : { x: l, y: t, width: r - l, height: b - t };
-  };
+  const elementAt = (x: number, y: number): Element | undefined => findElementAt(x, y, isOurs);
 
   /** Where the mark is now, in window pixels. */
   const markBox = (t: Target): Box => {
@@ -760,7 +742,7 @@ function boot(): void {
       const a = t.anchor[0].getBoundingClientRect();
       return { x: a.left + t.offset.x, y: a.top + t.offset.y, width: t.offset.width, height: t.offset.height };
     }
-    return union(t.anchor);
+    return boxAround(t.anchor);
   };
 
   const drawMark = (box: Box, drawing = false) => {
@@ -792,26 +774,12 @@ function boot(): void {
   document.addEventListener("scroll", follow, { capture: true, passive: true, signal });
   window.addEventListener("resize", follow, { signal });
 
-  /** The smallest element that holds everything a box touches. */
-  const around = (box: Box): { common?: Element; found: Element[] } => {
-    const found: Element[] = [];
-    for (let i = 0; i <= 4; i++) {
-      for (let j = 0; j <= 4; j++) {
-        const e = elementAt(box.x + (box.width * i) / 4, box.y + (box.height * j) / 4);
-        if (e) found.push(e);
-      }
-    }
-    let common = found[0];
-    for (const e of found) while (common && !common.contains(e)) common = common.parentElement ?? undefined;
-    return { common: common === document.documentElement ? document.body ?? undefined : common, found };
-  };
-
   const capture = (t: Omit<Target, "shot" | "capturedAt">): Target => {
     const box = markBox(t as Target);
     return {
       ...t,
       shot: screenshot(box, (n) => isOurs(n)),
-      capturedAt: { viewport: `${Math.round(window.innerWidth)}x${Math.round(window.innerHeight)}`, box },
+      capturedAt: { viewport: viewportNow(), box },
     };
   };
 
@@ -831,7 +799,7 @@ function boot(): void {
   };
 
   const markBoxArea = (box: Box) => {
-    const { common: subject, found } = around(box);
+    const { common: subject, found } = areaAround(box, isOurs);
     if (!subject) return;
     const a = subject.getBoundingClientRect();
     setTarget(
@@ -886,98 +854,17 @@ function boot(): void {
     renderButton();
   }
 
-  /** Scrolls a part of the page under the shield that scrolls on its own, if there is one. */
-  const scrollUnder = (x: number, y: number, dx: number, dy: number): boolean => {
-    for (let e: Element | null | undefined = elementAt(x, y); e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
-      const s = getComputedStyle(e);
-      const canY = dy !== 0 && /(auto|scroll|overlay)/.test(s.overflowY) && e.scrollHeight > e.clientHeight;
-      const canX = dx !== 0 && /(auto|scroll|overlay)/.test(s.overflowX) && e.scrollWidth > e.clientWidth;
-      if (canY || canX) {
-        const before = [e.scrollLeft, e.scrollTop];
-        e.scrollBy(dx, dy);
-        if (e.scrollLeft !== before[0] || e.scrollTop !== before[1]) return true;
-      }
-    }
-    return false;
-  };
-
-  // Mouse: click picks an item; click and drag boxes an area. The wheel scrolls.
-  let down: { x: number; y: number } | undefined;
-  let dragging = false;
-  const boxFrom = (a: { x: number; y: number }, x: number, y: number): Box => ({
-    x: Math.min(a.x, x),
-    y: Math.min(a.y, y),
-    width: Math.abs(x - a.x),
-    height: Math.abs(y - a.y),
+  // Click and tap capture (capture module): click or tap picks an item, drag (or hold, then
+  // drag) boxes an area, a plain swipe scrolls.
+  const pointing = pointer({
+    holdMs,
+    ignore: (n) => isOurs(n),
+    signal,
+    still: () => state === "composing",
+    drawing: (box) => drawMark(box, true),
+    pointed: (p) => (p.kind === "box" ? markBoxArea(p.box) : markItem(p.x, p.y)),
   });
-  window.addEventListener("mousemove", (e) => {
-    if (!down || !shield) return;
-    if (!dragging && Math.hypot(e.clientX - down.x, e.clientY - down.y) > slop / 2) dragging = true;
-    if (dragging) drawMark(boxFrom(down, e.clientX, e.clientY), true);
-  }, { signal });
-  window.addEventListener("mouseup", (e) => {
-    if (!down || !shield) return;
-    const start = down;
-    down = undefined;
-    if (dragging) markBoxArea(boxFrom(start, e.clientX, e.clientY));
-    else markItem(start.x, start.y);
-  }, { signal });
-
-  function wireShield(s: HTMLElement) {
-    s.addEventListener("mousedown", (e) => {
-      if (e.button !== 0) return;
-      e.preventDefault();
-      down = { x: e.clientX, y: e.clientY };
-      dragging = false;
-    });
-    s.addEventListener("wheel", (e) => {
-      if (state === "composing" || scrollUnder(e.clientX, e.clientY, e.deltaX, e.deltaY)) e.preventDefault();
-    }, { passive: false });
-
-    // Touch: tap picks an item; hold, then drag, boxes an area; a plain drag scrolls.
-    let touch: { x: number; y: number; timer: number; held: boolean; moved: boolean; last?: { x: number; y: number } } | undefined;
-    s.addEventListener("touchstart", (e) => {
-      if (e.touches.length !== 1) {
-        if (touch) clearTimeout(touch.timer);
-        touch = undefined;
-        return;
-      }
-      const t = e.touches[0] as Touch;
-      const current = { x: t.clientX, y: t.clientY, timer: 0, held: false, moved: false };
-      current.timer = window.setTimeout(() => {
-        current.held = true;
-        navigator.vibrate?.(10);
-      }, holdMs);
-      touch = current;
-    }, { passive: true });
-    s.addEventListener("touchmove", (e) => {
-      // While a note is written the page doesn't scroll at all.
-      if (state === "composing" && e.cancelable) e.preventDefault();
-      if (!touch) return;
-      const t = e.touches[0] as Touch;
-      if (touch.held) {
-        e.preventDefault();
-        touch.last = { x: t.clientX, y: t.clientY };
-        drawMark(boxFrom(touch, t.clientX, t.clientY), true);
-      } else if (Math.hypot(t.clientX - touch.x, t.clientY - touch.y) > slop) {
-        clearTimeout(touch.timer);
-        touch.moved = true;
-      }
-    }, { passive: false });
-    const endTouch = (e: TouchEvent, cancelled: boolean) => {
-      if (!touch) return;
-      const t = touch;
-      touch = undefined;
-      clearTimeout(t.timer);
-      if (cancelled || t.moved) return;
-      if (e.cancelable) e.preventDefault(); // no click after the tap
-      const box = t.last ? boxFrom(t, t.last.x, t.last.y) : undefined;
-      if (box && box.width > slop && box.height > slop) markBoxArea(box);
-      else markItem(t.x, t.y);
-    };
-    s.addEventListener("touchend", (e) => endTouch(e, false), { passive: false });
-    s.addEventListener("touchcancel", (e) => endTouch(e, true));
-  }
+  const wireShield = (s: HTMLElement) => pointing.wire(s);
 
   // ---- Note sheet -----------------------------------------------------------------------------
   function makeSheet() {
@@ -1128,15 +1015,7 @@ function boot(): void {
       const page: PageCapture = {
         page: (location.pathname + location.search + location.hash).slice(0, 2048),
         device: describeDevice(navigator.userAgent, window.innerWidth, window.innerHeight, window.devicePixelRatio, navigator.maxTouchPoints),
-        mark: {
-          kind: t.kind,
-          x: t.capturedAt.box.x + window.scrollX,
-          y: t.capturedAt.box.y + window.scrollY,
-          width: t.capturedAt.box.width,
-          height: t.capturedAt.box.height,
-          viewport: t.capturedAt.viewport,
-          selector: selectorOf(t.subject).slice(0, 1000),
-        },
+        mark: markFor(t.kind, t.capturedAt.box, t.subject, selectorOf, t.capturedAt.viewport),
         components: t.inspected.components,
         // Next.js's own error popup is no part of the app, so its HTML is left out.
         html: t.error || t.subject.getRootNode() !== document ? undefined : htmlOf(t.subject, (e) => isOurs(e)) || undefined,

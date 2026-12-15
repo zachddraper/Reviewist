@@ -132,13 +132,39 @@ its version and what notes miss. Nothing is posted until you submit it.
 `reviewist help` lists every option. Reviewist keeps its database in `~/.reviewist`; set
 `REVIEWIST_HOME` to use another folder.
 
+### Feedback from live apps (v1.1, in progress)
+A library inside your own app lets its users report a bug or ask for a change from the live
+app, and talk with you about it ([the v1.1 plan](docs/plans/v1.1/plan.md)). Reviewist itself
+still runs only on dev. It has no interface of its own yet; your button and form call it:
+
+```ts
+// In the browser
+import { createFeedback } from "reviewist/feedback";
+const feedback = createFeedback({ endpoint: "/api/feedback", appVersion: "1.4.0" });
+const pointed = await feedback.pointAt();            // optional: tap an item or drag over an area
+const capture = await feedback.capture(pointed);      // page, device, recent errors, screenshot
+await feedback.send({ kind: "bug", text: "Paying does nothing", capture });
+const mine = await feedback.mine();                   // this user's reports and public replies
+
+// On your server, one route for GET and POST
+import { feedbackHandler, githubIssuesStore } from "reviewist/feedback/server";
+export const handler = feedbackHandler({
+  store: githubIssuesStore({ token: process.env.GITHUB_TOKEN!, repo: "you/your-app" }), // or your own store
+  identify: async (request) => ({ id: "user-id", name: "Ann", reviewer: false }),       // your sign-in
+});
+```
+
+Screenshots hide what was typed in fields (`hideText: false` shows it) and never show
+passwords. Each user only ever sees their own reports; reviewers see all of them.
+
 ## Developing
     npm run check              # type-check, lint and tests
     npm run test:e2e           # builds, then runs the full flows in e2e/ in Chromium
 
 The full flows need Playwright's Chromium once: `npx playwright install chromium`. Browser code is
 in `client/` folders and `client.ts` files. `scripts/build-overlay.ts` builds the overlay, with the notes
-panel, into one script.
+panel, into one script; `scripts/build-package.ts` builds the feedback package's entries
+(`reviewist/feedback`, `reviewist/feedback/server`) and their types.
 
 Trying Reviewist inside a linked app while working on it: turn on dev auto-update once with
 `reviewist settings set dev.autoUpdate true` and restart `npm run dev`. Each page load then
