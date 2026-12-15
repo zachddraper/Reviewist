@@ -6,8 +6,23 @@ export type NoteStatus = (typeof statuses)[number];
 export const tags = ["Bug", "Idea", "Confusing", "Wording"] as const;
 export type NoteTag = (typeof tags)[number];
 
+/**
+ * Who sees a reply: `public` replies reach the person who sent a report; `internal` ones only
+ * the developer and agents. Shared with the feedback package's reports (v1.1).
+ */
+export const visibilities = ["public", "internal"] as const;
+export type Visibility = (typeof visibilities)[number];
+
+/** Who wrote a reply: the developer (or a reviewer), the app user who reported, or an agent. */
+export const authorKinds = ["developer", "user", "agent"] as const;
+export type AuthorKind = (typeof authorKinds)[number];
+
 export type Reply = {
   by: string;
+  /** Who wrote it. Unset means the developer. Not yet kept in `NOTE.md` (v1.1 step 4). */
+  author?: AuthorKind;
+  /** Who sees it. Unset means internal: dev notes have no app user to see them. */
+  visibility?: Visibility;
   /** ISO time. */
   at: string;
   text: string;
@@ -87,6 +102,14 @@ export function isStatus(value: unknown): value is NoteStatus {
 
 export function isTag(value: unknown): value is NoteTag {
   return typeof value === "string" && (tags as readonly string[]).includes(value);
+}
+
+export function isVisibility(value: unknown): value is Visibility {
+  return typeof value === "string" && (visibilities as readonly string[]).includes(value);
+}
+
+export function isAuthorKind(value: unknown): value is AuthorKind {
+  return typeof value === "string" && (authorKinds as readonly string[]).includes(value);
 }
 
 /** Finds a status or tag typed in any case, such as "ready to check". */
