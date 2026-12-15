@@ -14,13 +14,18 @@ export type AgentInfo = {
   command?: string;
 };
 
-/** Queued: waiting for a free session (setting `agents.maxRunning`). */
-export type RunState = "queued" | "working" | "waiting" | "finished" | "failed" | "stopped";
+/**
+ * Queued: waiting for a free session (setting `agents.maxRunning`). Asking: the session posted
+ * its findings and plan in the note and ended its turn; it resumes when you reply (v1.1 step 4).
+ * Waiting: Claude Code itself is blocked, such as on a permission prompt.
+ */
+export type RunState = "queued" | "working" | "waiting" | "asking" | "finished" | "failed" | "stopped";
 
 export const runStateLabels: Record<RunState, string> = {
   queued: "Queued",
   working: "Working",
   waiting: "Waiting for you",
+  asking: "Needs you",
   finished: "Finished",
   failed: "Failed",
   stopped: "Stopped",

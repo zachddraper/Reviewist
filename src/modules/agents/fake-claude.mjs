@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // A stand-in for Claude Code's `claude` command in the agents tests. It keeps what it was
 // asked in FAKE_CLAUDE_DIR/state.json; tests set the session's state there.
+import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -13,12 +14,45 @@ state.calls.push({ args, cwd: process.cwd() });
 const save = () => fs.writeFileSync(file, JSON.stringify(state));
 const out = (s) => process.stdout.write(s + "\n");
 
+/**
+ * With FAKE_CLAUDE_ACT=1 the stand-in does what the prompt asks, with the Reviewist command it
+ * names (e2e only, since the command needs Reviewist's own database): the first turn posts a plan
+ * that asks, and a resumed turn makes the "change" once the developer said OK.
+ */
+function act(prompt, resumed) {
+  if (process.env.FAKE_CLAUDE_ACT !== "1") return;
+  const m = /^\s*(.+?) note show (\S+) (--app \S+)/m.exec(prompt);
+  if (!m) return;
+  const [, cli, id, app] = m;
+  const run = (rest, input) => execSync(`${cli} note ${rest} ${app}`, { input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
+  if (!resumed) {
+    run(`status ${id} 'In progress'`);
+    run(`reply ${id} --by Claude --ask --text -`, "Found it: the footer row doesn't wrap.\nPlan: let it wrap and add a gap. OK to go ahead?");
+    return;
+  }
+  const note = JSON.parse(run(`show ${id} --json`));
+  const answer = [...note.replies].reverse().find((r) => r.author !== "agent")?.text ?? "";
+  if (/\bok\b/i.test(answer)) {
+    run(`reply ${id} --by Claude --agent --text -`, "Done: the footer row wraps now. Check it at 360 px wide.");
+    run(`status ${id} 'Ready to check'`);
+  } else run(`reply ${id} --by Claude --ask --text -`, "New plan, as you asked. OK to go ahead?");
+}
+
 if (args[0] === "--version") out("2.1.346 (Claude Code)");
 else if (args[0] === "auth") out(JSON.stringify({ loggedIn: process.env.FAKE_CLAUDE_LOGGED_OUT !== "1" }));
 else if (args[0] === "--bg") {
   const name = args[args.indexOf("--name") + 1];
   state.sessions[name] = { state: "running", log: "Reading the note" };
+  act(args.at(-1), false);
+  if (process.env.FAKE_CLAUDE_ACT === "1") state.sessions[name].state = "completed";
   out(`Started ${name} in the background (id 7f3k2a)`);
+} else if (args[0] === "--resume") {
+  // claude --resume <session id> --bg --name <name> ... <prompt>
+  const name = args[args.indexOf("--name") + 1];
+  state.sessions[name] = { state: "running", log: "Reading your answer", resumed: args[1] };
+  act(args.at(-1), true);
+  if (process.env.FAKE_CLAUDE_ACT === "1") state.sessions[name].state = "completed";
+  out(`Resumed ${args[1]} in the background as ${name}`);
 } else if (args[0] === "agents") {
   // The documented shape: state is working, blocked, done, failed or stopped.
   const word = { running: "working", needs_permission: "blocked", completed: "done" };

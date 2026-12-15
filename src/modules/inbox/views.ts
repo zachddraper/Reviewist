@@ -2,7 +2,7 @@
  * What the inbox shows of a note: a summary for lists, and the whole note when it's opened.
  * Shared by the full inbox on the PC and the notes list in the app's pages.
  */
-import { isUnreadable, type Note, shownStatus, type UnreadableNote } from "../notes/index.ts";
+import { isUnreadable, type Note, needsYou, shownStatus, type UnreadableNote } from "../notes/index.ts";
 import { mayBeOutdated } from "./outdated.ts";
 import type { NoteSummary, NoteView } from "./types.ts";
 
@@ -10,7 +10,7 @@ export type { NoteSummary, NoteView } from "./types.ts";
 
 export function summarize(app: string, projectDir: string, n: Note | UnreadableNote): NoteSummary {
   if (isUnreadable(n)) {
-    return { id: n.id, app, title: "Can't be read", status: "New", tags: [], archived: n.archived, outdated: false, replies: 0, problem: n.problem };
+    return { id: n.id, app, title: "Can't be read", status: "New", tags: [], archived: n.archived, outdated: false, replies: 0, needsYou: false, problem: n.problem };
   }
   return {
     id: n.id,
@@ -24,6 +24,7 @@ export function summarize(app: string, projectDir: string, n: Note | UnreadableN
     archived: n.archived,
     outdated: mayBeOutdated(projectDir, n),
     replies: n.replies.length,
+    needsYou: needsYou(n),
   };
 }
 
@@ -41,6 +42,14 @@ export function view(app: string, projectDir: string, n: Note, options: { inApp:
     issue: n.issue,
     mark: n.mark,
     screenshot: n.screenshot !== undefined,
-    replyList: n.replies,
+    // What the panel shows of each reply; visibility is for reports, not dev notes.
+    replyList: n.replies.map((r) => ({
+      by: r.by,
+      at: r.at,
+      text: r.text,
+      ...(r.author ? { author: r.author } : {}),
+      ...(r.asks ? { asks: true } : {}),
+      ...(r.addition ? { addition: r.addition } : {}),
+    })),
   };
 }

@@ -117,8 +117,45 @@ function splitSnippet(text: string): { source: string; html?: string } {
   return { source: text };
 }
 
+/**
+ * The newest `format` this Reviewist writes in a note's front matter. A note without one is
+ * format 1. Format 2 (v1.1 step 4) adds who wrote a reply and whether it asks, in its heading.
+ * A note from a newer Reviewist is read as unreadable, so it's never overwritten.
+ */
+export const noteFormat = 2;
+
+/** Words in brackets after a reply's name, such as `(agent, asks)`. */
+const replyTags = ["agent", "user", "developer", "public", "internal", "asks"] as const;
+const tagGroup = new RegExp(`^(.*?)\\s+\\(((?:${replyTags.join("|")})(?:,\\s*(?:${replyTags.join("|")}))*)\\)$`);
+
+function replyMeta(reply: Reply): string[] {
+  const tags: string[] = [];
+  if (reply.author && reply.author !== "developer") tags.push(reply.author);
+  if (reply.visibility === "public") tags.push("public");
+  if (reply.asks) tags.push("asks");
+  return tags;
+}
+
+/** A name that would read as tags itself, such as "Bob (agent)", keeps its brackets apart. */
+const safeName = (by: string) => oneLine(by).replace(/\(([^)]*)\)$/, "[$1]") || "Someone";
+
 function replyHeading(reply: Reply): string {
-  return `### ${oneLine(reply.by)} · ${reply.at}`;
+  const tags = replyMeta(reply);
+  return `### ${safeName(reply.by)}${tags.length ? ` (${tags.join(", ")})` : ""} · ${reply.at}`;
+}
+
+/** The name and the tags in a reply heading's name part. */
+function readReplyName(text: string): Pick<Reply, "by" | "author" | "visibility" | "asks"> {
+  const m = tagGroup.exec(text.trim());
+  if (!m) return { by: text };
+  const tags = (m[2] as string).split(",").map((t) => t.trim());
+  const author = tags.find((t) => t === "agent" || t === "user" || t === "developer") as Reply["author"];
+  return {
+    by: m[1] as string,
+    ...(author && author !== "developer" ? { author } : {}),
+    ...(tags.includes("public") ? { visibility: "public" as const } : {}),
+    ...(tags.includes("asks") ? { asks: true } : {}),
+  };
 }
 
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -264,7 +301,7 @@ function parseReplies(text: string): Reply[] {
     const h = /^### (.*) · (\S+)\s*$/.exec(line);
     if (h) {
       push();
-      cur = { by: h[1] as string, at: h[2] as string, text: "" };
+      cur = { ...readReplyName(h[1] as string), at: h[2] as string, text: "" };
       buf = [];
     } else if (cur) {
       buf.push(line);
@@ -292,6 +329,10 @@ export function parseNote(raw: string, expectedId: string): ParsedNote {
   if (!front || typeof front !== "object" || Array.isArray(front)) throw new NoteFileError("The front matter must be a list of fields.");
   const f = front as Record<string, unknown>;
 
+  if (f.format !== undefined && (typeof f.format !== "number" || !Number.isInteger(f.format) || f.format < 1))
+    throw new NoteFileError(`"format" must be a whole number.`);
+  if (typeof f.format === "number" && f.format > noteFormat)
+    throw new NoteFileError(`It was written by a newer Reviewist (format ${f.format}). Update Reviewist to read it.`);
   if (f.name !== expectedId) throw new NoteFileError(`"name" is ${JSON.stringify(f.name)}, but the folder is ${expectedId}.`);
   if (typeof f.description !== "string" || f.description.trim() === "") throw new NoteFileError(`"description" is missing.`);
   if (!isStatus(f.status)) throw new NoteFileError(`"status" ${JSON.stringify(f.status)} isn't one Reviewist knows.`);
@@ -374,5 +415,16 @@ export function withReply(raw: string, reply: Reply): string {
     throw new NoteFileError("Replies isn't the last section, so a reply can't be added safely.");
   }
   next += `\n${renderReply(reply)}`;
-  return `---\n${frontText}\n---\n${next}`;
+  // A reply with tags needs format 2 to be read as meant; older notes are upgraded as they're written.
+  let front = frontText;
+  if (replyMeta(reply).length) {
+    const doc = parseDocument(frontText);
+    if (doc.errors.length > 0 || !isMap(doc.contents)) throw new NoteFileError("The front matter can't be read.");
+    const have = doc.get("format");
+    if (typeof have !== "number" || have < noteFormat) {
+      doc.set("format", noteFormat);
+      front = doc.toString({ flowCollectionPadding: false }).trimEnd();
+    }
+  }
+  return `---\n${front}\n---\n${next}`;
 }

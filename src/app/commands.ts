@@ -56,7 +56,8 @@ export const usage = `Usage: reviewist <command>
   note add --title TEXT [--text TEXT|-] [--tag Bug] [--page PATH]
   note list [--all]
   note show <id>
-  note reply <id> --by NAME --text TEXT|-
+  note reply <id> --by NAME --text TEXT|- [--agent] [--ask]
+                                                  --agent: written by an agent; --ask: waits for your answer
   note status <id> <New|In progress|Ready to check>
   archive clear [--app FB]                        Delete the app's closed notes for good (asks first)
 
@@ -118,7 +119,7 @@ function printNote(n: Note): void {
   if (n.appVersion) console.log(`App version: ${n.appVersion}`);
   if (n.commit) console.log(`Commit: ${n.commit}`);
   console.log(`Folder: ${n.folder}\n\n${n.text}`);
-  for (const r of n.replies) console.log(`\n-- ${r.by}, ${r.at}\n${r.text}`);
+  for (const r of n.replies) console.log(`\n-- ${r.by}${r.author === "agent" ? " (agent)" : ""}, ${r.at}${r.asks ? ", asks" : ""}\n${r.text}`);
 }
 
 const out = (json: boolean, value: unknown, human: () => void) => (json ? console.log(JSON.stringify(value, null, 2)) : human());
@@ -216,6 +217,8 @@ async function noteCommand(db: Database, args: string[]): Promise<void> {
       tag: { type: "string", multiple: true },
       page: { type: "string" },
       by: { type: "string" },
+      agent: { type: "boolean" },
+      ask: { type: "boolean" },
       all: { type: "boolean" },
     },
   });
@@ -253,8 +256,11 @@ async function noteCommand(db: Database, args: string[]): Promise<void> {
       const text = readText(values.text);
       if (!values.by) throw new UsageError("Say who is replying with --by, such as --by Claude.");
       if (!text) throw new UsageError("A reply needs --text.");
-      const note = addReply(dir, id(), { by: values.by, text }, abbr);
-      return out(json, note, () => console.log(`Replied on ${note.id}.`));
+      // An agent's question or plan waits for the developer: the note shows Needs you (v1.1 step 4).
+      const asks = values.ask === true;
+      const author = values.agent || asks ? ("agent" as const) : undefined;
+      const note = addReply(dir, id(), { by: values.by, text, ...(author ? { author } : {}), ...(asks ? { asks } : {}) }, abbr);
+      return out(json, note, () => console.log(asks ? `Asked on ${note.id}. It shows Needs you until someone answers.` : `Replied on ${note.id}.`));
     }
     case "status": {
       const wanted = positionals.slice(1).join(" ");

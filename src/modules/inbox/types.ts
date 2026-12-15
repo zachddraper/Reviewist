@@ -18,6 +18,8 @@ export type NoteSummary = {
   /** The marked file changed since the note's commit. Never changes the status. */
   outdated: boolean;
   replies: number;
+  /** An agent asked something in the note and waits for the developer's answer (v1.1 step 4). */
+  needsYou: boolean;
   /** Set when NOTE.md can't be read. The note is shown flagged and never changed. */
   problem?: string;
 };
@@ -40,6 +42,10 @@ export type NoteView = NoteSummary & {
     by: string;
     at: string;
     text: string;
+    /** Who wrote it; unset is the developer (v1.1 step 4). */
+    author?: "developer" | "user" | "agent";
+    /** An agent's question or plan waiting for an answer. */
+    asks?: boolean;
     /** A mark added with this reply. Its screenshot is at `notes/<id>/screenshot/<file>`. */
     addition?: { page?: string; device?: string; mark?: NoteView["mark"]; codeLocation?: string; screenshot?: string };
   }[];
@@ -64,4 +70,6 @@ export type BadgeData = {
   session: number;
   /** Every open note, to notice a change of status or a new reply. */
   notes: { id: string; status: string; replies: number }[];
+  /** Open notes where an agent waits for the developer's answer (v1.1 step 4). */
+  needsYou: number;
 };

@@ -104,8 +104,24 @@ ${menuTheme}
 .detail pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace;
   background: var(--rv-soft); border-radius: 8px; padding: 8px; }
 .replies { display: grid; gap: 8px; }
+.chat-title { color: var(--rv-muted); font: 500 12px/16px var(--rv-font); }
 .reply { background: var(--rv-soft); border-radius: 8px; padding: 8px 10px; }
-.reply .by { color: var(--rv-muted); font-size: 12px; line-height: 16px; }
+.reply .by { color: var(--rv-muted); font-size: 12px; line-height: 16px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.reply .by .name { color: var(--rv-text); font-weight: 500; }
+.reply .by .chip { background: var(--rv-bg); padding: 0 6px; font-weight: 500; }
+/* Chat in the note (v1.1 step 4): your replies tinted blue; an agent's question outlined in amber. */
+.reply.mine { background: var(--rv-mine); }
+.reply.asks { box-shadow: inset 0 0 0 1px rgba(245,158,11,.9); }
+.reply .waits, .progress { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; }
+.reply .waits { margin-top: 4px; color: var(--rv-amber-text); font-weight: 500; }
+.progress { color: var(--rv-muted); overflow-wrap: anywhere; }
+.progress:empty { display: none; }
+.amber-dot { width: 8px; height: 8px; border-radius: 50%; background: #f59e0b; flex: none; }
+.progress .amber-dot { animation: rv-pulse 1.2s ease-in-out infinite; }
+@keyframes rv-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .progress .amber-dot { animation: none; } }
+.chip.s-needs-you { color: var(--rv-amber-text); background: rgba(245,158,11,.16); }
+.row .chip.s-needs-you { background: none; }
 .reply .body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .added { margin-top: 8px; display: grid; gap: 6px; }
 .added-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--rv-muted); font-size: 12px; line-height: 16px; }
@@ -136,6 +152,7 @@ button.link { background: none; border: 0; padding: 0; height: auto; color: var(
 .run-state { font-weight: 500; }
 .r-working { color: #2f6fdb; }
 .r-waiting { color: #b26a00; }
+.r-asking { color: #b26a00; }
 .r-queued { color: var(--rv-muted); }
 .r-finished { color: #1f8a3e; }
 .r-failed { color: var(--rv-danger); }

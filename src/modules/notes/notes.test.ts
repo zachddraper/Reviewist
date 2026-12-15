@@ -21,6 +21,7 @@ import {
   type Note,
   noteCount,
   NoteError,
+  needsYou,
   reopenNote,
   resolveRef,
   setIssue,
@@ -252,4 +253,32 @@ test("keeps the error a note was saved from, and links it to its GitHub issue (s
   assert.equal(linked.issue, "https://github.com/acme/app/issues/12");
   assert.equal(linked.error, error);
   assert.match(fs.readFileSync(path.join(dir, "reviewist", "FB-000001", "NOTE.md"), "utf8"), /\nissue: https:\/\/github\.com\/acme\/app\/issues\/12\n/);
+});
+
+test("an agent's replies keep who wrote them and whether they ask; Needs you; format 2 (v1.1 step 4)", () => {
+  const dir = project();
+  createNote(dir, "FB", note());
+  setStatus(dir, "FB-1", "In progress");
+  const before = fs.readFileSync(path.join(dir, "reviewist", "FB-000001", "NOTE.md"), "utf8");
+  assert.doesNotMatch(before, /^format:/m, "a note with no tagged reply stays format 1");
+  const asked = addReply(dir, "FB-1", { by: "Claude", author: "agent", asks: true, text: "Plan: wrap it. OK to go ahead?" });
+  const raw = fs.readFileSync(path.join(asked.folder, "NOTE.md"), "utf8");
+  assert.match(raw, /^### Claude \(agent, asks\) · \S+$/m);
+  assert.match(raw, /^format: 2$/m, "upgraded as it's written");
+  assert.deepEqual([asked.replies[0]?.by, asked.replies[0]?.author, asked.replies[0]?.asks], ["Claude", "agent", true]);
+  assert.equal(needsYou(asked), true);
+  // A person's name that looks like tags keeps its brackets apart.
+  const named = addReply(dir, "FB-1", { by: "Bob (agent)", text: "OK" });
+  assert.deepEqual([named.replies[1]?.by, named.replies[1]?.author], ["Bob [agent]", undefined]);
+  assert.equal(needsYou(named), false, "answered");
+  const again = addReply(dir, "FB-1", { by: "Claude", author: "agent", asks: true, text: "New plan?" });
+  assert.equal(needsYou(again), true);
+  assert.equal(needsYou(setStatus(dir, "FB-1", "Ready to check")), false, "Ready to check never needs you");
+  // A note from a newer Reviewist is flagged, never rewritten.
+  const file = path.join(asked.folder, "NOTE.md");
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("format: 2", "format: 9"));
+  const later = findNote(dir, "FB-1");
+  assert.ok(isUnreadable(later));
+  assert.match(later.problem, /newer Reviewist/);
+  assert.throws(() => addReply(dir, "FB-1", { by: "x", text: "y" }));
 });

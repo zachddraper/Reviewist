@@ -95,6 +95,13 @@ export const definitions: readonly SettingDefinition[] = [
     choices: ["auto", "acceptEdits", "bypassPermissions"],
     perApp: true,
   },
+  {
+    key: "agents.waitForPlanOk",
+    description: "A session started by Send posts what it found and its plan in the note, then waits for your OK before changing code",
+    type: "boolean",
+    default: true,
+    perApp: true,
+  },
 ];
 
 export function findDefinition(key: string): SettingDefinition | undefined {
