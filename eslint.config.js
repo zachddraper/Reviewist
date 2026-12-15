@@ -8,7 +8,7 @@ export default tseslint.config(
   { languageOptions: { globals: globals.node } },
   {
     // Code that runs in the page.
-    files: ["src/**/client/**/*.{ts,tsx}", "src/**/client.ts"],
+    files: ["src/**/client/**/*.{ts,tsx}", "src/**/client.{ts,tsx}"],
     languageOptions: { globals: globals.browser },
   },
   ...tseslint.configs.recommended,

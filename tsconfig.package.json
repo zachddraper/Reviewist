@@ -3,6 +3,7 @@
   "compilerOptions": {
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": [],
+    "jsx": "react-jsx",
     "noEmit": false,
     "declaration": true,
     "emitDeclarationOnly": true,
@@ -10,5 +11,5 @@
     "outDir": "dist/types"
   },
   "include": [],
-  "files": ["src/modules/feedback/client.ts", "src/modules/feedback/server.ts"]
+  "files": ["src/modules/feedback/client.ts", "src/modules/feedback/server.ts", "src/modules/feedback-template/client.tsx"]
 }
