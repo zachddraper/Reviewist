@@ -20,9 +20,9 @@ how it was planned is in [the v1 plan](docs/plans/v1/plan.md).
 ## Running it
 Needs Node 22.18 or later, and git if the project uses it. Install a release from GitHub (each
 release on the [Releases](https://github.com/zachddraper/Reviewist/releases) page links its
-package; this is v1.0.0):
+package; this is v1.1.0):
 
-    npm install --global https://github.com/zachddraper/Reviewist/releases/download/v1.0.0/reviewist-1.0.0.tgz
+    npm install --global https://github.com/zachddraper/Reviewist/releases/download/v1.1.0/reviewist-1.1.0.tgz
     reviewist --version
 
 Or, to work on Reviewist itself, from this repo: `npm install`, `npm run build`, `npm link`.
@@ -133,6 +133,15 @@ you had if that fails; `reviewist update --skip` hides that version. After an up
 restarts its own server by itself, on the app's next page load, while your app's dev server keeps
 running. The `updates.check` setting turns the daily check off.
 
+Updating never leaves anything to clean up ([decision 0025](docs/decisions/0025-updates-need-no-cleanup.md)).
+Every file in your project is either Reviewist's or yours. Reviewist's files (reviewist/README.md
+and the agent workflow) carry a "Made by Reviewist" mark and are replaced on update; once you edit
+one, it's yours and Reviewist leaves it alone. Reviewist's database moves on by itself, notes and
+reports written by an older version still read, and they move to the new format the next time
+they change. The feedback package is a dependency of your app: updating it is `npm install` with
+the new release's package, and nothing of it is copied into your code. Each release is tested by
+updating a project connected with the release before it and checking nothing is left behind.
+
 If your app's framework isn't supported yet, `reviewist connect` (or `reviewist support`) gives
 a link to ask for it on GitHub: an existing request, or a new one filled in with the framework,
 its version and what notes miss. Nothing is posted until you submit it.
@@ -159,10 +168,14 @@ its version and what notes miss. Nothing is posted until you submit it.
 `reviewist help` lists every option. Reviewist keeps its database in `~/.reviewist`; set
 `REVIEWIST_HOME` to use another folder.
 
-### Feedback from live apps (v1.1, in progress)
+### Feedback from live apps
 A library inside your own app lets its users report a bug or ask for a change from the live
 app, and talk with you about it ([the v1.1 plan](docs/plans/v1.1/plan.md)). Reviewist itself
 still runs only on dev. Use the ready-made React template, or call it from your own button and form.
+
+Add it to the app like any dependency, from the same release (it's the `reviewist` package):
+
+    npm install https://github.com/zachddraper/Reviewist/releases/download/v1.1.0/reviewist-1.1.0.tgz
 
 **The template** (React 18 or newer) mounts in one place, around your app. It adds a Report
 button, a report sheet (Bug or Change, point at part of the screen, screenshot), each user's
