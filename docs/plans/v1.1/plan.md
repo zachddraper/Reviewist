@@ -1,7 +1,7 @@
 # Reviewist v1.1 plan
 
-Drafted 2026-12-15 from the workflow the owner agreed case by case (below). Waiting for the
-owner's OK before anything is built. See [decision 0024](../../decisions/0024-v1-1-feedback-and-agents.md).
+Drafted 2026-12-15 from the workflow the owner agreed case by case (below). All questions
+answered; waiting for the owner's OK before anything is built. See [decision 0024](../../decisions/0024-v1-1-feedback-and-agents.md).
 
 ## Goal
 Let a developer's app users report a bug or ask for a change from the live app, talk with the
@@ -123,13 +123,13 @@ developer installs it as a dependency of their app from the GitHub release, like
 See [build-steps.md](build-steps.md). One thread, branch and pull request per step, merged into
 `dev`. Pauses (⏸) for the owner after the template and after the Live tab.
 
-## Open (asked one at a time)
+## Questions settled with the owner
 1. How the Live tab reads reports. **Answered 2026-12-15:** through the live app's feedback route
    with a reviewer key kept on the PC; no database connection of Reviewist's own.
 2. The template is React only for v1.1; other frameworks use the headless parts. **Answered
    2026-12-15: yes.**
-3. Point-at in the template: reuse the overlay's mark mode (tap, or drag a box). Suggested: yes,
-   moved into `capture` so both use one piece.
+3. Point-at in the template reuses the overlay's mark mode (tap, or drag a box), moved into
+   `capture` so both use one piece. **Answered 2026-12-15: yes.**
 
 ## Not in this repo
 Moving an existing app's own feedback tool over to the package (its saved feedback, removing the
