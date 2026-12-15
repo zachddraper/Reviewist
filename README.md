@@ -135,7 +135,38 @@ its version and what notes miss. Nothing is posted until you submit it.
 ### Feedback from live apps (v1.1, in progress)
 A library inside your own app lets its users report a bug or ask for a change from the live
 app, and talk with you about it ([the v1.1 plan](docs/plans/v1.1/plan.md)). Reviewist itself
-still runs only on dev. It has no interface of its own yet; your button and form call it:
+still runs only on dev. Use the ready-made React template, or call it from your own button and form.
+
+**The template** (React 18 or newer) mounts in one place, around your app. It adds a Report
+button, a report sheet (Bug or Change, point at part of the screen, screenshot), each user's
+My reports with your replies, and a review page for your reviewers. Phone and desktop, light
+and dark follow the device. Removing it is deleting the provider and the dependency:
+
+```tsx
+// app/layout.tsx (or your app's root)
+import { FeedbackProvider } from "reviewist/feedback/react";
+
+<FeedbackProvider
+  endpoint="/api/feedback"
+  enabled={process.env.NODE_ENV === "production"}   // off: only your app renders
+  offset={{ bottom: 84 }}                            // room for your own tab bar
+  avoid={["nav.tab-bar"]}                            // your fixed bars: the button sits above them
+  pieces={{ inbox: true, pointAt: true, screenshot: true, button: true }}
+  theme={{ mode: "auto", accent: "#2f6fdb", radius: 12 }}
+>
+  {children}
+</FeedbackProvider>
+
+// Your reviewers' page, on a route of your own (the server decides who sees reports):
+import { FeedbackReview } from "reviewist/feedback/react";
+export default function Page() { return <FeedbackReview />; }
+```
+
+`useFeedback().open()` opens the sheet from your own button (set `pieces.button` to false to
+hide ours), and `<FeedbackInbox />` puts a user's reports on a page such as their account.
+Every color is a theme setting (`theme.light`, `theme.dark`).
+
+**Without the template**, your button and form call the browser part:
 
 ```ts
 // In the browser
@@ -164,7 +195,7 @@ passwords. Each user only ever sees their own reports; reviewers see all of them
 The full flows need Playwright's Chromium once: `npx playwright install chromium`. Browser code is
 in `client/` folders and `client.ts` files. `scripts/build-overlay.ts` builds the overlay, with the notes
 panel, into one script; `scripts/build-package.ts` builds the feedback package's entries
-(`reviewist/feedback`, `reviewist/feedback/server`) and their types.
+(`reviewist/feedback`, `reviewist/feedback/server`, `reviewist/feedback/react`) and their types.
 
 Trying Reviewist inside a linked app while working on it: turn on dev auto-update once with
 `reviewist settings set dev.autoUpdate true` and restart `npm run dev`. Each page load then
