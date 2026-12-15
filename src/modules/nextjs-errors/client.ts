@@ -4,46 +4,9 @@
  * bugs. Everything here reads Next.js's dev tools, which are Next.js internals: an update can
  * break it, and then Reviewist simply offers and fills in less. Text read here is data only.
  */
-import type { PageError } from "../capture/client.ts";
-
-declare global {
-  interface Window {
-    /** Errors the page threw, kept from the first overlay load across overlay reloads. */
-    __reviewistErrors?: SeenError[];
-  }
-}
-
-export type SeenError = PageError & { at: number };
-
-/** Most errors kept. */
-const keep = 20;
+import { latestError, type PageError, seenErrors } from "../capture/client.ts";
 
 const portal = () => document.querySelector("nextjs-portal")?.shadowRoot ?? undefined;
-
-const clean = (message: string) => message.replace(/^Uncaught\s+/, "").replace(/^(\w*Error):\s*/, "").trim();
-
-/**
- * Starts keeping the errors the page throws. Call before the app's own code runs; it is kept
- * once per page, so a reloaded overlay finds what the first one saw.
- */
-export function collectErrors(): void {
-  if (window.__reviewistErrors) return;
-  const list: SeenError[] = (window.__reviewistErrors = []);
-  const add = (value: unknown, fallback: string) => {
-    const err = value instanceof Error ? value : undefined;
-    const message = clean(err?.message ?? (typeof value === "string" ? value : fallback)).slice(0, 4000);
-    if (!message) return;
-    const stack = err?.stack?.slice(0, 20_000);
-    if (list.some((e) => e.message === message && e.stack === stack)) return;
-    list.push({ message, ...(err && err.name !== "Error" ? { kind: err.name } : {}), ...(stack ? { stack } : {}), at: Date.now() });
-    if (list.length > keep) list.shift();
-  };
-  window.addEventListener("error", (e) => add(e.error, e.message));
-  window.addEventListener("unhandledrejection", (e) => add(e.reason, "Unhandled promise rejection"));
-}
-
-/** Errors seen so far, newest last. */
-export const seenErrors = (): readonly SeenError[] => window.__reviewistErrors ?? [];
 
 /** How many issues Next.js's badge shows, or 0. */
 export function issueCount(): number {
@@ -79,13 +42,6 @@ export function readPopup(): PageError | undefined {
   const own = [...seenErrors()].reverse().find((e) => e.message === message);
   const stack = own?.stack ?? (frames.length ? `${kind ?? "Error"}: ${message}\n${frames.join("\n")}` : undefined);
   return { message, ...(kind ? { kind } : {}), ...(location ? { location } : {}), ...(stack ? { stack: stack.slice(0, 20_000) } : {}) };
-}
-
-/** The newest error the page threw, for a note marked on the Issues pill with the popup shut. */
-export function latestError(): PageError | undefined {
-  const e = seenErrors().at(-1);
-  if (!e) return undefined;
-  return { message: e.message, ...(e.kind ? { kind: e.kind } : {}), ...(e.stack ? { stack: e.stack } : {}), ...(e.location ? { location: e.location } : {}) };
 }
 
 /**
