@@ -5,10 +5,10 @@
  */
 export { claudeChecks, newestTranscript, nextTurnName, parseSessions, resumeTarget, stateFrom, stopClaude, trustsFolder } from "./claude-code.ts";
 export { agentGuide, projectReadme, readmeMarker, writeProjectReadme } from "./guide.ts";
-export { buildPrompt, resumePrompt, reviewistCommand } from "./prompt.ts";
-export { getRun, listRuns } from "./runs.ts";
+export { buildLivePrompt, buildPrompt, liveResumePrompt, resumePrompt, reviewistCommand } from "./prompt.ts";
+export { getRun, liveIdOf, liveRef, listRuns } from "./runs.ts";
 export type { Run } from "./runs.ts";
-export { agentsData, answerNote, checksFor, chooseNotes, maxNotesPerSend, followQueue, openRun, promptFor, refreshRuns, startQueued, runInfo, runLog, sendNotes, stopRun } from "./service.ts";
+export { agentsData, answerNote, answerReport, markReport, promptForReports, reportsAsking, sendReports, checksFor, chooseNotes, maxNotesPerSend, followQueue, openRun, promptFor, refreshRuns, startQueued, runInfo, runLog, sendNotes, stopRun } from "./service.ts";
 export { addAgent, AgentError, defaultAgent, findAgent, listAgents, removeAgent, setDefaultAgent } from "./store.ts";
 export type { Agent } from "./store.ts";
 export { agentTypeLabels, runStateLabels } from "./types.ts";

@@ -36,7 +36,7 @@ export type FeedbackApi = {
   /** One report the signed-in user may see. */
   get(id: string): Promise<FeedbackReport>;
   /** A reply on a report. Users' replies are always public; reviewers say which. */
-  reply(id: string, text: string, options?: { visibility?: Visibility }): Promise<FeedbackReport>;
+  reply(id: string, text: string, options?: { visibility?: Visibility; by?: string; author?: "developer" | "agent" }): Promise<FeedbackReport>;
   /** Reviewers only: every user's reports. */
   all(): Promise<ReviewerReport[]>;
   /** Reviewers only. */
@@ -108,7 +108,9 @@ export function feedbackApi(options: FeedbackApiOptions = {}): FeedbackApi {
     },
     async reply(id, text, opts = {}) {
       const input = checked(() => parseReply({ id, text, ...(opts.visibility ? { visibility: opts.visibility } : {}) }));
-      return one(await call("POST", {}, { action: "reply", ...input }));
+      // Who wrote it counts only with the reviewer key (Reviewist's Live tab); the route ignores it otherwise.
+      const who = { ...(opts.by ? { by: opts.by } : {}), ...(opts.author ? { author: opts.author } : {}) };
+      return one(await call("POST", {}, { action: "reply", ...input, ...who }));
     },
     async all() {
       return many<ReviewerReport>(await call("GET", { view: "all" }));

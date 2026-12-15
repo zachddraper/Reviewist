@@ -508,3 +508,42 @@ describe("the package's browser part", () => {
     await assert.rejects(api.mine(), (e: unknown) => e instanceof FeedbackError && e.status === 0);
   });
 });
+
+describe("the reviewer key (Live tab, v1.1 step 5)", () => {
+  const key = "rvk_" + "a".repeat(43);
+  function keyed(store = memoryStore()) {
+    const handle = feedbackHandler({ store, reviewerKey: key, identify: (r) => people[r.headers.get("x-who") ?? ""] ?? null, onError: () => {} });
+    return { store, api: feedbackApi({ endpoint: "https://app.example/api/feedback", fetch: (u, i) => handle(new Request(u as string, i)), headers: { authorization: `Bearer ${key}` } }), handle };
+  }
+
+  test("a short key is refused when the route is made", () => {
+    assert.throws(() => feedbackHandler({ store: memoryStore(), identify: () => null, reviewerKey: "rvk_short" }), /at least 32/);
+  });
+
+  test("the key reads every report and writes internal replies as an agent", async () => {
+    const { store, api } = keyed();
+    await store.create({ schemaVersion: reportSchemaVersion, kind: "bug", text: "Broken", status: "New", user: { id: "u-ann" }, createdAt: "2026-12-15T10:00:00Z", replies: [] });
+    const all = await api.all();
+    assert.equal(all.length, 1);
+    const r = await api.reply(all[0]!.id, "Found it", { visibility: "internal", by: "Claude", author: "agent" });
+    assert.deepEqual({ by: r.replies[0]!.by, author: r.replies[0]!.author, visibility: r.replies[0]!.visibility }, { by: "Claude", author: "agent", visibility: "internal" });
+    await assert.rejects(api.reply(all[0]!.id, "Hi", { visibility: "public", author: "agent" }), /internal/);
+    await assert.rejects(api.send({ kind: "bug", text: "x" }), (e: FeedbackError) => e.status === 403);
+  });
+
+  test("a wrong key is a 401, and without a key it's the developer's identify", async () => {
+    const { handle } = keyed();
+    const wrong = await handle(new Request("https://app.example/api/feedback?view=all", { headers: { authorization: `Bearer rvk_${"b".repeat(43)}` } }));
+    assert.equal(wrong.status, 401);
+    const user = await handle(new Request("https://app.example/api/feedback?view=all", { headers: { "x-who": "ann" } }));
+    assert.equal(user.status, 403);
+  });
+
+  test("by and author are ignored for everyone but the key", async () => {
+    const { call, send } = setup();
+    const id = (await send("ann")).data.report.id;
+    const r = await call("rev", "POST", { action: "reply", id, text: "Looking", visibility: "internal", by: "Claude", author: "agent" });
+    assert.equal(r.data.report.replies[0].by, "Dev");
+    assert.equal(r.data.report.replies[0].author, "developer");
+  });
+});

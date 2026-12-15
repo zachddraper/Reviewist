@@ -3,7 +3,7 @@
  * by hand in the notes panel, from an editable preview, for the app's own notes.
  */
 export { issueBody, issueTitle, newIssueUrl } from "./body.ts";
-export { createWithGh, GhError, ghState } from "./gh.ts";
+export { createWithGh, GhError, ghState, ghToken } from "./gh.ts";
 export type { GhState } from "./gh.ts";
 export { githubRepo, parseGithubRemote } from "./repo.ts";
 export { handleIssues, issuePreview } from "./routes.ts";

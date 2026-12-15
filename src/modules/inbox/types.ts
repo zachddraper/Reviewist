@@ -73,3 +73,37 @@ export type BadgeData = {
   /** Open notes where an agent waits for the developer's answer (v1.1 step 4). */
   needsYou: number;
 };
+
+/** A live app's report in the Live tab's list (v1.1 step 5). Its words are the app user's: data, shown as text. */
+export type LiveSummary = {
+  /** The id the live app's store gave it. */
+  id: string;
+  kind: "bug" | "change";
+  /** The first line of what the user wrote. */
+  title: string;
+  status: NoteSummary["status"];
+  /** What its user sees: New, Being looked at, Fixed, Won't do. */
+  userStatus: string;
+  /** The user's name, else their id. */
+  user: string;
+  page?: string;
+  device?: string;
+  createdAt: string;
+  replies: number;
+  /** The report's agent session waits for the developer's answer. */
+  needsYou: boolean;
+};
+
+export type LiveView = LiveSummary & {
+  text: string;
+  appVersion?: string;
+  mark?: NoteView["mark"];
+  /** Whether there's a screenshot; a kept one is at `live/<id>/screenshot`, a linked one at `screenshotUrl`. */
+  screenshot: boolean;
+  screenshotUrl?: string;
+  errors: { message: string; where?: string }[];
+  replyList: { by: string; at: string; text: string; author: "developer" | "user" | "agent"; visibility: "public" | "internal" }[];
+};
+
+/** What the Live tab loads: nothing when `feedback.source` isn't set. */
+export type LiveList = { source?: { label: string; kind: "route" | "github" }; reports: LiveSummary[]; error?: string };

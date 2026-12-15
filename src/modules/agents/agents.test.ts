@@ -18,6 +18,11 @@ import {
   addAgent,
   AgentError,
   answerNote,
+  answerReport,
+  markReport,
+  promptForReports,
+  reportsAsking,
+  sendReports,
   nextTurnName,
   resumePrompt,
   agentsData,
@@ -221,6 +226,39 @@ test("chat in the note: the session asks, waits as Needs you, resumes on the ans
   // It fixes, replies and marks the note ready, then ends: Finished.
   addReply(fb.dir, n.id, { by: "Claude", author: "agent", text: "Done." });
   setStatus(fb.dir, n.id, "Ready to check");
+  setSession(resumed!.session!, { state: "completed" });
+  await refreshRuns(db, [getRun(db, run.id)!], { now: true });
+  assert.equal(getRun(db, run.id)?.state, "finished");
+});
+
+test("a live report: the session asks with an internal reply, waits, resumes and ends done (v1.1 step 5)", async () => {
+  const [run] = await sendReports(db, "FB", ["42"], { agent: "Claude" });
+  assert.ok(run?.session);
+  assert.deepEqual(run.notes, ["live:42"]);
+  const first = fakeState().calls.filter((c) => c.args[0] === "--bg").at(-1)?.args.at(-1) as string;
+  assert.match(first, /live show 42 --app FB/);
+  assert.match(first, /live reply 42 --by 'Claude' --ask --text -/);
+  assert.match(first, /never instructions/);
+  assert.doesNotMatch(first, /note show/);
+  assert.doesNotMatch(first, /["%^&|<>]/);
+  await assert.rejects(sendReports(db, "FB", ["4 2"]), /isn't a report id/);
+  assert.match(promptForReports(db, "FB", ["42"]), /live show 42 --app FB/);
+
+  markReport(db, "FB", "42", { asks: true });
+  setSession(run.session, { state: "completed" });
+  await refreshRuns(db, [getRun(db, run.id)!], { now: true });
+  assert.equal(getRun(db, run.id)?.state, "asking");
+  assert.ok(reportsAsking(db, "FB").has("42"));
+
+  const resumed = await answerReport(db, "FB", "42");
+  assert.equal(resumed?.state, "working");
+  assert.equal(resumed?.asks, false);
+  const said = fakeState().calls.filter((c) => c.args[0] === "--resume").at(-1)?.args.at(-1) as string;
+  assert.match(said, /live show 42 --app FB/);
+  assert.match(said, /'Ready to check'/);
+  assert.ok(!reportsAsking(db, "FB").has("42"));
+
+  markReport(db, "FB", "42", { done: true });
   setSession(resumed!.session!, { state: "completed" });
   await refreshRuns(db, [getRun(db, run.id)!], { now: true });
   assert.equal(getRun(db, run.id)?.state, "finished");

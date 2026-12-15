@@ -13,8 +13,8 @@ import { getSetting } from "../settings/index.ts";
 import { type App, findAppByAbbreviation, listApps } from "../setup/index.ts";
 import { attachInConsole, claudeChecks, claudeLog, claudeSessions, lastActivity, nextTurnName, openInDesktop, resumeClaude, resumeTarget, sessionName, startClaude, stopClaude } from "./claude-code.ts";
 import { exitOf, startCustom, tail } from "./custom.ts";
-import { buildPrompt, resumePrompt, reviewistCommand } from "./prompt.ts";
-import { createRun, getRun, isEnded, listRuns, type Run, updateRun } from "./runs.ts";
+import { buildLivePrompt, buildPrompt, liveResumePrompt, resumePrompt, reviewistCommand } from "./prompt.ts";
+import { createRun, getRun, isEnded, liveIdOf, liveRef, listRuns, type Run, updateRun } from "./runs.ts";
 import { AgentError, defaultAgent, findAgent, listAgents } from "./store.ts";
 import type { AgentsData, Check, RunInfo, RunState } from "./types.ts";
 
@@ -91,6 +91,69 @@ export async function sendNotes(db: Database, refs: readonly string[], options: 
   return runs.map((r) => getRun(db, r.id) as Run);
 }
 
+/** A report id from a live app's store, as the feedback route takes it. */
+const reportIdPattern = /^[A-Za-z0-9_.:-]{1,200}$/;
+
+function chooseReports(db: Database, appAbbreviation: string, reports: readonly string[]): { app: App; ids: string[] } {
+  const app = findAppByAbbreviation(db, appAbbreviation);
+  if (!app) throw new AgentError(`No connected app uses ${appAbbreviation.toUpperCase()}.`);
+  if (reports.length === 0) throw new AgentError("Choose at least one report.");
+  if (reports.length > maxNotesPerSend) throw new AgentError(`Send at most ${maxNotesPerSend} reports at once.`);
+  const ids = [...new Set(reports.map(String))];
+  for (const id of ids) if (!reportIdPattern.test(id)) throw new AgentError(`${id} isn't a report id.`);
+  return { app, ids };
+}
+
+/**
+ * Starts one session per live report (v1.1 step 5), like `sendNotes`. The reports stay in the
+ * live app's store; each run names its report as `live:<id>`.
+ */
+export async function sendReports(db: Database, appAbbreviation: string, reports: readonly string[], options: { agent?: string } = {}): Promise<Run[]> {
+  const { app, ids } = chooseReports(db, appAbbreviation, reports);
+  const agent = options.agent ? findAgent(db, options.agent) : defaultAgent(db, app.id);
+  if (!agent) throw new AgentError(options.agent ? `There's no agent called ${options.agent}.` : "Set up an agent first: reviewist agents add Claude --type claude-code");
+  await canStart(app, agent);
+  const runs: Run[] = [];
+  for (const id of ids) {
+    const run = createRun(db, { appId: app.id, agentId: agent.id, agentName: agent.name, agentType: agent.type, notes: [liveRef(id)], runDir: "", state: "queued" });
+    runs.push(updateRun(db, run.id, { detail: "Waiting for a free session" }));
+  }
+  await startQueued(db);
+  return runs.map((r) => getRun(db, r.id) as Run);
+}
+
+/** Copy prompt for live reports: one prompt for a session already open. */
+export function promptForReports(db: Database, appAbbreviation: string, reports: readonly string[], options: { agent?: string } = {}): string {
+  const { app, ids } = chooseReports(db, appAbbreviation, reports);
+  const by = (options.agent ? findAgent(db, options.agent) : defaultAgent(db, app.id))?.name ?? "Agent";
+  return ids.map((report) => buildLivePrompt({ appName: app.name, abbreviation: app.abbreviation, report, by, inWorktree: false })).join("\n\n---\n\n");
+}
+
+/**
+ * What an agent said on a live report through `reviewist live` (v1.1 step 5): its latest run
+ * records whether its last reply asks, and whether the report is done.
+ */
+export function markReport(db: Database, appAbbreviation: string, reportId: string, change: { asks?: boolean; done?: boolean }): Run | undefined {
+  const app = findAppByAbbreviation(db, appAbbreviation);
+  const run = app && listRuns(db, app.id, 200).find((r) => r.notes.includes(liveRef(reportId)));
+  return run && updateRun(db, run.id, change);
+}
+
+/** The latest session for each live report of an app that waits for the developer (Needs you). */
+export function reportsAsking(db: Database, appAbbreviation: string): Set<string> {
+  const app = findAppByAbbreviation(db, appAbbreviation);
+  const out = new Set<string>();
+  if (!app) return out;
+  const seen = new Set<string>();
+  for (const r of listRuns(db, app.id, 500)) {
+    const id = r.notes.length === 1 ? liveIdOf(r.notes[0] as string) : undefined;
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    if (r.state === "asking") out.add(id);
+  }
+  return out;
+}
+
 /** Throws AgentError when this agent can't work on this app now. */
 async function canStart(app: App, agent: { type: string }): Promise<void> {
   if (!isRepository(app.projectDir)) throw new AgentError(`${app.name} isn't a git repository. Sending needs git, for the session's own worktree.`);
@@ -151,7 +214,11 @@ async function launch(db: Database, queued: Run): Promise<Run> {
   const promptFile = path.join(runDir, "prompt.md");
   // Only Claude Code sessions can be resumed with the developer's answer, so only they wait for an OK.
   const waitForOk = agent.type === "claude-code" && getSetting(db, "agents.waitForPlanOk", app.id) === true;
-  const prompt = buildPrompt({ appName: app.name, abbreviation: app.abbreviation, notes: ids, by: agent.name, inWorktree: true, cli, waitForOk });
+  const report = ids.length === 1 ? liveIdOf(ids[0] as string) : undefined;
+  const prompt =
+    report === undefined
+      ? buildPrompt({ appName: app.name, abbreviation: app.abbreviation, notes: ids, by: agent.name, inWorktree: true, cli, waitForOk })
+      : buildLivePrompt({ appName: app.name, abbreviation: app.abbreviation, report, by: agent.name, inWorktree: true, cli, waitForOk });
   fs.writeFileSync(promptFile, prompt);
   updateRun(db, run.id, { runDir });
 
@@ -205,6 +272,8 @@ function customEnd(r: Run): Partial<Run> {
 
 /** Notes all Ready to check or closed: the session did its job. */
 function notesDone(app: App, run: Run): boolean {
+  // A live report's run is done when its agent set the report Ready to check.
+  if (run.notes.some((id) => liveIdOf(id) !== undefined)) return run.done;
   return run.notes.every((id) => {
     try {
       const n = findNote(app.projectDir, id, app.abbreviation);
@@ -217,6 +286,7 @@ function notesDone(app: App, run: Run): boolean {
 
 /** A note of the run waits for the developer's answer (its last reply asks). */
 function notesAsk(app: App, run: Run): boolean {
+  if (run.notes.some((id) => liveIdOf(id) !== undefined)) return run.asks && !run.done;
   return run.notes.some((id) => {
     try {
       const n = findNote(app.projectDir, id, app.abbreviation);
@@ -324,10 +394,20 @@ export async function stopRun(db: Database, id: number): Promise<Run> {
  * for an answer (Needs you), or ended without finishing the note, resumes with a prompt that
  * says to read the note again. Resolves undefined when no session takes the answer.
  */
-export async function answerNote(db: Database, appAbbreviation: string, noteId: string): Promise<Run | undefined> {
+export function answerNote(db: Database, appAbbreviation: string, noteId: string): Promise<Run | undefined> {
+  return answerItem(db, appAbbreviation, noteId);
+}
+
+/** The developer answered on a live report (v1.1 step 5): as `answerNote`, for its session. */
+export function answerReport(db: Database, appAbbreviation: string, reportId: string): Promise<Run | undefined> {
+  return answerItem(db, appAbbreviation, liveRef(reportId));
+}
+
+async function answerItem(db: Database, appAbbreviation: string, ref: string): Promise<Run | undefined> {
   const app = findAppByAbbreviation(db, appAbbreviation);
   if (!app) return undefined;
-  const latest = listRuns(db, app.id, 200).find((r) => r.notes.includes(noteId));
+  const report = liveIdOf(ref);
+  const latest = listRuns(db, app.id, 200).find((r) => r.notes.includes(ref));
   if (!latest || latest.agentType !== "claude-code" || !latest.session) return undefined;
   if (latest.state !== "asking" && latest.state !== "finished") {
     await refreshRuns(db, [latest], { now: true });
@@ -346,7 +426,10 @@ export async function answerNote(db: Database, appAbbreviation: string, noteId: 
         cwd: target.cwd,
         sessionId: target.sessionId,
         session,
-        prompt: resumePrompt({ abbreviation: app.abbreviation, note: noteId, by: run.agentName, cli }),
+        prompt:
+          report === undefined
+            ? resumePrompt({ abbreviation: app.abbreviation, note: ref, by: run.agentName, cli })
+            : liveResumePrompt({ abbreviation: app.abbreviation, report, by: run.agentName, cli }),
         permissionMode: String(getSetting(db, "agents.permissionMode", app.id)),
         allowedCommand: cli,
       });
@@ -354,7 +437,7 @@ export async function answerNote(db: Database, appAbbreviation: string, noteId: 
       return updateRun(db, run.id, { state: "failed", detail: (err as Error).message });
     }
     lastLook.set(run.id, Date.now());
-    return updateRun(db, run.id, { state: "working", session, detail: "Reading your answer" });
+    return updateRun(db, run.id, { state: "working", session, detail: "Reading your answer", asks: false });
   } finally {
     resuming.delete(run.id);
   }
