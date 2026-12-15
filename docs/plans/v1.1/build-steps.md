@@ -1,7 +1,9 @@
 # v1.1 build steps
 
 Each step: its own thread, a branch from `dev`, a pull request to `dev` merged when the light
-check is green. UI goes through Figma first. Plan: [plan.md](plan.md).
+check is green. UI goes through Figma first. Every step follows the plan's "Updates never need
+cleaning up" rule and tests updating from the previous release where it changes what Reviewist
+puts in an app. Plan: [plan.md](plan.md).
 
 1. **Report shape and the server part.** The report and reply shapes (shared with notes, with
    `public`/`internal`), input checks, the GitHub issue layout from the `save-bug` skill, `FeedbackStore`, `feedbackHandler` with `identify` and the
