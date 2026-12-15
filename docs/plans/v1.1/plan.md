@@ -106,6 +106,27 @@ developer installs it as a dependency of their app from the GitHub release, like
 - The action only runs for people with write access, opens a branch and never merges. Its prompt
   asks it to post its plan as a comment and wait for the developer's OK, as in the note chat.
 
+## Updates never need cleaning up
+The owner's rule (2026-12-15, [decision 0025](../../decisions/0025-updates-need-no-cleanup.md)):
+updating Reviewist, the package or the template never leaves anything for the developer to tidy.
+- **Two kinds of thing in an app.** Everything Reviewist puts in a project or app is either
+  Reviewist's (replaced whole on update, never edited by the developer) or the developer's (never
+  touched by an update). Nothing is half of each.
+- **The template is a package, not copied code.** The developer configures it (options, theme,
+  slots) and mounts it in one place; its code stays in `reviewist/feedback/react`. As much as
+  possible lives centrally in the package, so updating is a version bump and removing it is
+  deleting the one mount and the dependency.
+- **The developer's part is small and stable.** Their store functions, `identify`, the mount
+  and its options. These are a public API: changing them needs a major version, with the old
+  shape still accepted until then.
+- **Saved data upgrades itself.** Notes and reports carry a format version, and Reviewist reads
+  every older version and upgrades it when it next writes. Nothing asks for a migration by hand.
+- **Files Reviewist writes** (such as the GitHub workflow, the notes folder's README) carry a
+  "managed by Reviewist" mark and are replaced on update. If the developer edited one, it is left
+  alone and Reviewist says so, never overwrites it.
+- **Each step tests it.** A step that changes what Reviewist puts in an app also tests updating
+  from the previous release and checks nothing is left behind.
+
 ## Modules
 | Module | Change |
 |---|---|
