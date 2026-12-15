@@ -46,6 +46,18 @@ ${menuTheme}
 .tab .tab-count { color: var(--rv-faint); font-weight: 400; font-variant-numeric: tabular-nums; }
 .tab:hover { color: var(--rv-text); }
 .tab.on { background: var(--rv-hover); color: var(--rv-text); }
+/* Four tabs (with Live) scroll sideways in the 300 px column rather than wrap. */
+.tabs { overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { flex: none; }
+/* The Live tab (v1.1 step 5): where it reads, who sees a reply. */
+.live-source { display: flex; gap: 8px; align-items: baseline; padding: 0 6px 8px; color: var(--rv-muted); font-size: 12px; line-height: 16px; }
+.live-source span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip.internal { color: var(--rv-amber-text); }
+.who-sees { display: inline-flex; justify-self: start; gap: 2px; padding: 2px; border: 1px solid var(--rv-border); border-radius: 8px; }
+.who-sees .seg { border: 0; border-radius: 6px; padding: 5px 10px; min-height: 28px; background: none; color: var(--rv-muted); cursor: pointer; font: 500 13px/18px var(--rv-font); }
+.who-sees .seg.on { background: var(--rv-hover); color: var(--rv-text); }
+@media (pointer: coarse) { .who-sees .seg { min-height: 40px; } }
 /* Search, status chips and choosing several notes (decision 0018). */
 .side { display: flex; flex-direction: column; }
 .side > [hidden] { display: none; }

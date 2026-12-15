@@ -70,7 +70,7 @@ export type BadgeData = {
   session: number;
   /** Every open note, to notice a change of status or a new reply. */
   notes: { id: string; status: string; replies: number }[];
-  /** Open notes where an agent waits for the developer's answer (v1.1 step 4). */
+  /** Open notes, and live reports (v1.1 step 5), where an agent waits for the developer's answer (v1.1 step 4). */
   needsYou: number;
 };
 

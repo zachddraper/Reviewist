@@ -3,7 +3,7 @@ import { appApi, requestHeader } from "../paths.ts";
 import type { AgentsData } from "../../agents/client.ts";
 import type { IssuePreview } from "../../github-issues/client.ts";
 import type { UpdateState } from "../../updates/client.ts";
-import type { BadgeData, NoteSummary, NoteView } from "../types.ts";
+import type { BadgeData, LiveList, LiveView, NoteSummary, NoteView } from "../types.ts";
 
 async function call<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const headers: Record<string, string> = { [requestHeader]: "1" };
@@ -46,5 +46,13 @@ export const api = {
     call<{ url?: string; open?: string }>(`issues/${encodeURIComponent(id)}`, { method: "POST", body: { title, body } }),
   /** A release on offer, read only: installing it is `reviewist update --install` on the PC (decision 0018). */
   updates: () => call<Pick<UpdateState, "current" | "install" | "available">>("updates"),
+  // The live app's reports (v1.1 step 5).
+  live: (fresh = false) => call<LiveList>(`live${fresh ? "?fresh" : ""}`),
+  liveGet: (id: string) => call<LiveView>(`live/${encodeURIComponent(id)}`),
+  liveReply: (id: string, text: string, visibility: "public" | "internal") => call<LiveView>(`live/${encodeURIComponent(id)}/reply`, { method: "POST", body: { text, visibility } }),
+  liveStatus: (id: string, status: string) => call<LiveView>(`live/${encodeURIComponent(id)}/status`, { method: "POST", body: { status } }),
+  liveSend: (reports: string[], agent?: string) => call<{ runs: number[]; data: AgentsData }>("live/send", { method: "POST", body: { reports, agent } }),
+  livePrompt: (reports: string[], agent?: string) => call<{ prompt: string }>("live/prompt", { method: "POST", body: { reports, agent } }),
+  liveScreenshot: (id: string) => `${appApi}live/${encodeURIComponent(id)}/screenshot`,
   screenshot: (id: string, file?: string) => `${appApi}${at(id)}/screenshot${file ? `/${encodeURIComponent(file)}` : ""}`,
 };

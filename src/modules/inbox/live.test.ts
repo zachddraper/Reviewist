@@ -9,8 +9,7 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import { openDatabase } from "../../core/db/index.ts";
 import { type Gateway, startGateway } from "../../core/gateway/index.ts";
-import { feedbackApi, feedbackHandler, type FeedbackApi } from "../feedback/index.ts";
-import { memoryStore } from "../feedback/test-store.ts";
+import { feedbackApi, feedbackHandler, type FeedbackApi, type FeedbackStore } from "../feedback/index.ts";
 import { ensureNotesFolder } from "../notes/index.ts";
 import { setSetting } from "../settings/index.ts";
 import { appNoteRoutes, forgetLiveList, forgetReviewerKey, LiveError, type LiveList, type LiveView, newReviewerKey, parseSource, readReviewerKey, saveReviewerKey } from "./index.ts";
@@ -19,7 +18,27 @@ const tmp = (prefix: string) => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 process.env.REVIEWIST_HOME = tmp("rv-live-home-");
 
 const key = newReviewerKey();
-const store = memoryStore();
+/** The live app's own database, as a developer's store would keep reports. */
+const saved = new Map<string, Record<string, unknown>>();
+const store: FeedbackStore = {
+  async create(report) {
+    const id = String(saved.size + 1);
+    saved.set(id, JSON.parse(JSON.stringify({ ...report, id })));
+    return id;
+  },
+  async list(q) {
+    return [...saved.values()].filter((r) => q.userId === undefined || (r.user as { id: string }).id === q.userId);
+  },
+  async get(id) {
+    return saved.get(id);
+  },
+  async reply(id, reply) {
+    (saved.get(id)?.replies as unknown[]).push(reply);
+  },
+  async setStatus(id, status) {
+    (saved.get(id) as { status: string }).status = status;
+  },
+};
 const db = openDatabase(":memory:");
 let live: http.Server;
 let livePort = 0;

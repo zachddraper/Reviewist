@@ -132,6 +132,8 @@ its version and what notes miss. Nothing is posted until you submit it.
 | `reviewist agents add`, `reviewist agents remove`, `reviewist agents default`, `reviewist agents check` | Set up the agents Send uses |
 | `reviewist send`, `reviewist runs`, `reviewist prompt` | Send notes to an agent, follow its sessions, or get the prompt for a session already open |
 | `reviewist guide` | The short guide for agents |
+| `reviewist live key`, `reviewist live set`, `reviewist live forget` | Make a reviewer key, set where the Live tab reads the live app's reports, or forget it |
+| `reviewist live list`, `reviewist live show`, `reviewist live reply`, `reviewist live status` | Live reports by command; agents use these on a report sent to them (their replies are internal) |
 | `reviewist update`, `reviewist update --install`, `reviewist update --skip` | Check for, install or skip a release |
 | `reviewist support` | Ask for a framework to be supported |
 | `reviewist settings`, `reviewist settings get`, `reviewist settings set`, `reviewist settings reset` | See and change settings |
@@ -195,6 +197,25 @@ export const handler = feedbackHandler({
 
 Screenshots hide what was typed in fields (`hideText: false` shows it) and never show
 passwords. Each user only ever sees their own reports; reviewers see all of them.
+
+**The Live tab.** The notes panel on dev also shows the live app's reports, in a **Live** tab
+with the same search, status chips and Select as Open. Reviewist reads them through your live
+app's feedback route with a reviewer key, and opens no database connection of its own:
+
+    reviewist live key                                   # prints a new key, once
+    # in the live app: REVIEWIST_REVIEWER_KEY=<that key>, and
+    #   feedbackHandler({ store, identify, reviewerKey: process.env.REVIEWIST_REVIEWER_KEY })
+    reviewist live set https://your-app.example.com/api/feedback    # asks for the key, not shown
+
+The key is kept in Reviewist's home on the PC (`live-keys/`), never in the project;
+`reviewist live forget` and `reviewist disconnect` remove it. When reports go to GitHub issues
+instead, `reviewist live set github:you/your-app` reads them as the person signed in to GitHub's
+command-line tool (`gh auth login`), with no key of its own. The setting is `feedback.source`.
+
+In a report, the reply box starts on **Internal** (you and agents only); **Reply to <user>**
+sends a public reply to their inbox. Status changes show to the user as New, Being looked at,
+Fixed or Won't do. **Send to Claude** works as on a note: its findings, plan and summary are
+internal replies on the report, which its user never sees, and **OK, go ahead** resumes it.
 
 ## Developing
     npm run check              # type-check, lint and tests

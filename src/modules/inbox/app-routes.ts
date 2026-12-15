@@ -12,7 +12,7 @@ import type { Database } from "../../core/db/index.ts";
 import { requestHeader } from "../../core/gateway/index.ts";
 import { HttpError, sendJson } from "../../core/http.ts";
 import { isUnreadable, listNotes, needsYou, parseId, shownStatus } from "../notes/index.ts";
-import { answerNote } from "../agents/index.ts";
+import { answerNote, reportsAsking } from "../agents/index.ts";
 import { handleAppExtras } from "./app-extras.ts";
 import { handleLive } from "./live-routes.ts";
 import { type AppScope, handleNotes, imageFromOwnPage, noteIn, summaries } from "./note-api.ts";
@@ -98,7 +98,10 @@ export function appNoteRoutes(scope: AppScope, options: { sessionAfter?: () => n
     }
     if (rest === "badge") {
       if (req.method !== "GET") return sendJson(res, 405, { error: "Use GET." }), true;
-      return sendJson(res, 200, badgeData(scope, options.sessionAfter?.() ?? 0)), true;
+      const badge = badgeData(scope, options.sessionAfter?.() ?? 0);
+      // A live report whose agent waits for the developer counts too (v1.1 step 5).
+      if (options.db) badge.needsYou += reportsAsking(options.db, scope.abbreviation).size;
+      return sendJson(res, 200, badge), true;
     }
     if (rest === "updates") {
       if (req.method !== "GET") return sendJson(res, 405, { error: "Use GET." }), true;
