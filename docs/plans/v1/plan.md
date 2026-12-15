@@ -262,4 +262,4 @@ Nothing yet. The package and how it's installed, version numbers and rolling bac
 [0013](../../decisions/0013-updates-and-releases.md).
 
 ## After v1
-Browser extension, more ready-made agent types, more framework profiles.
+Next: the [v1.1 plan](../v1.1/plan.md) (feedback from live apps, chat in the note, Live tab, agent on new issues). Later: browser extension, more ready-made agent types, more framework profiles.
