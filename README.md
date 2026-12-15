@@ -109,6 +109,23 @@ Notes by command (agents use the same commands):
     reviewist note status FB-42 "Ready to check"
     reviewist settings
 
+**Agent on GitHub issues (optional).** When you run `reviewist connect` in a terminal on a
+project whose git remote is on GitHub, it asks whether to start a Claude agent on GitHub when you
+send a note to an issue. No is the default. On yes it asks for your Claude key (an Anthropic API
+key, or a token from `claude setup-token`) without showing it, saves it straight to the
+repository's secrets with GitHub's command-line tool (`ANTHROPIC_API_KEY` or
+`CLAUDE_CODE_OAUTH_TOKEN`), and writes `.github/workflows/reviewist-agent.yml`, which runs
+Claude's GitHub Action. Reviewist never keeps the key. Without the command-line tool it says how
+to add the secret by hand. Then commit and push the workflow to the default branch, and install
+the [Claude GitHub app](https://github.com/apps/claude) on the repository.
+
+Issues created from the notes panel carry the `reviewist` label, which starts the workflow;
+reports from the feedback package never do. Claude posts what it found and its plan in the
+issue and waits: reply `@claude OK` to let it go ahead on a branch with a pull request. It only
+runs for people with write access and never merges. Reviewist keeps the workflow current when it
+updates; once you edit the file, it's yours and Reviewist leaves it alone. To set it up later,
+run `reviewist connect` again.
+
 ### Updates
 Once a day Reviewist looks for a new release. The notes panel and the terminal then say so, with
 a link to what changed. `reviewist update --install` installs it, and goes back to the version

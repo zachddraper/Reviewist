@@ -8,6 +8,7 @@ import type { Database } from "../core/db/index.ts";
 import { devUpdater } from "../core/dev-update/index.ts";
 import { type GatewayOptions, startGateway } from "../core/gateway/index.ts";
 import { followQueue, writeProjectReadme } from "../modules/agents/index.ts";
+import { agentWorkflowPath, writeAgentWorkflow } from "../modules/github-issues/index.ts";
 import { appNoteRoutes, lastNoteNumber } from "../modules/inbox/index.ts";
 import { bundleVersion, noteRoutes, overlayScript, type UpdateNotice } from "../modules/overlay/index.ts";
 import { getSetting } from "../modules/settings/index.ts";
@@ -54,6 +55,9 @@ export async function serve(db: Database, options: ServeOptions, restart: (why: 
   if (!app) throw new Error("This project isn't connected any more. Run: reviewist connect");
   // Keeps reviewist/README.md in step with this version's guide, after an update too.
   writeProjectReadme(app.projectDir);
+  // And the GitHub agent workflow, where the developer set it up and hasn't edited it (decision 0025).
+  if (writeAgentWorkflow(app.projectDir, { onlyIfPresent: true }) === "written")
+    say(`Updated ${agentWorkflowPath} for this version of Reviewist. Commit and push it to keep the agent workflow current.`);
   const profile = profileFor(db, app);
 
   const started: { gateway?: Awaited<ReturnType<typeof startGateway>> } = {};

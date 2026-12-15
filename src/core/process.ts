@@ -39,8 +39,11 @@ function launch(file: string, args: readonly string[]): { file: string; args: st
 
 export type RunResult = { code: number; stdout: string; stderr: string };
 
-/** Runs a program to the end and collects its output. Never throws for a non-zero exit. */
-export function runProgram(file: string, args: readonly string[], options: { cwd?: string; timeoutMs?: number; env?: NodeJS.ProcessEnv } = {}): Promise<RunResult> {
+/**
+ * Runs a program to the end and collects its output. Never throws for a non-zero exit.
+ * `input` is written to its standard input, which keeps secrets off the command line.
+ */
+export function runProgram(file: string, args: readonly string[], options: { cwd?: string; timeoutMs?: number; env?: NodeJS.ProcessEnv; input?: string } = {}): Promise<RunResult> {
   return new Promise((resolve) => {
     let l;
     try {
@@ -48,7 +51,7 @@ export function runProgram(file: string, args: readonly string[], options: { cwd
     } catch (err) {
       return resolve({ code: -1, stdout: "", stderr: (err as Error).message });
     }
-    execFile(
+    const child = execFile(
       l.file,
       l.args,
       { cwd: options.cwd, env: options.env, shell: l.shell, timeout: options.timeoutMs ?? 20_000, windowsHide: true, maxBuffer: 4 * 1024 * 1024, encoding: "utf8" },
@@ -57,6 +60,10 @@ export function runProgram(file: string, args: readonly string[], options: { cwd
         resolve({ code, stdout: String(stdout ?? ""), stderr: String(stderr ?? (err ? err.message : "")) || (err && code === -1 ? err.message : "") });
       },
     );
+    if (options.input !== undefined) {
+      child.stdin?.on("error", () => {});
+      child.stdin?.end(options.input);
+    }
   });
 }
 

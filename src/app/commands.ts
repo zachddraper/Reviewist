@@ -56,6 +56,7 @@ import {
   sourceLabel,
 } from "../modules/inbox/index.ts";
 import { markReport } from "../modules/agents/index.ts";
+import { setUpAgentWorkflow } from "../modules/github-issues/index.ts";
 import { reviewistHome } from "../core/home.ts";
 import type { ReviewerReport } from "../modules/feedback/index.ts";
 import { getSetting, listSettings, parseValue, resetSetting, setSetting } from "../modules/settings/index.ts";
@@ -66,7 +67,8 @@ import { reviewistRoot } from "./serve.ts";
 
 export const usage = `Usage: reviewist <command>
 
-  connect [folder] [--abbreviation FB] [--yes]   Connect a project (default: this folder)
+  connect [folder] [--abbreviation FB] [--yes]   Connect a project (default: this folder); in a terminal
+                                                  it also offers the GitHub agent workflow
   dev [--port N] -- <dev command>                 Run the dev server behind Reviewist
   apps                                            List connected apps
   disconnect [folder] [--app FB] [--yes]          Undo connect; asks before deleting the notes
@@ -189,6 +191,13 @@ async function connectCommand(db: Database, args: string[]): Promise<void> {
   console.log(`Connected ${app.name} as ${app.abbreviation}. Notes go in ${app.projectDir}/reviewist (ignored by git).`);
   if (readme !== "kept") console.log("reviewist/README.md tells agents and people how to use the notes.");
   console.log(`The "dev" script now starts through Reviewist: ${"reviewist dev -- " + app.devCommand}`);
+  // The GitHub agent workflow is the developer's choice, off by default (decision 0026): only asked in a terminal.
+  if (interactive)
+    await setUpAgentWorkflow(app.projectDir, {
+      confirm: async (q) => /^y/i.test(await ask(q)),
+      askKey: askHidden,
+      say: (line) => console.log(line),
+    });
 }
 
 async function disconnectCommand(db: Database, args: string[]): Promise<void> {
@@ -484,19 +493,37 @@ async function archiveCommand(db: Database, args: string[]): Promise<void> {
   }
 }
 
-/** Reads a line without showing it, for a key. Off a terminal, the first line of standard input. */
+/**
+ * Reads a line without showing it, for a key. Off a terminal, the first line of standard input.
+ * In a terminal it reads in raw mode, so nothing typed is echoed (readline's own echo can't be
+ * turned off reliably).
+ */
 async function askHidden(question: string): Promise<string> {
-  if (!process.stdin.isTTY) return fs.readFileSync(0, "utf8").split(/\r?\n/)[0]?.trim() ?? "";
+  const input = process.stdin;
+  if (!input.isTTY) return fs.readFileSync(0, "utf8").split(/\r?\n/)[0]?.trim() ?? "";
   process.stdout.write(question);
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
-  // Nothing typed is echoed.
-  (rl as unknown as { _writeToOutput: (s: string) => void })._writeToOutput = () => {};
-  try {
-    return (await rl.question("")).trim();
-  } finally {
-    rl.close();
-    process.stdout.write("\n");
-  }
+  return new Promise((resolve, reject) => {
+    let typed = "";
+    const done = (value: string | Error) => {
+      input.off("data", onData);
+      input.setRawMode(false);
+      input.pause();
+      process.stdout.write("\n");
+      if (value instanceof Error) reject(value);
+      else resolve(value.trim());
+    };
+    const onData = (chunk: Buffer) => {
+      for (const ch of chunk.toString("utf8")) {
+        if (ch === "\r" || ch === "\n") return done(typed);
+        if (ch === "\u0003") return done(new UsageError("Stopped."));
+        if (ch === "\u007f" || ch === "\b") typed = typed.slice(0, -1);
+        else if (ch >= " ") typed += ch;
+      }
+    };
+    input.setRawMode(true);
+    input.resume();
+    input.on("data", onData);
+  });
 }
 
 function printReport(r: ReviewerReport, shot?: string): void {
