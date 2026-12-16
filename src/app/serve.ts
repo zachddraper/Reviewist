@@ -23,6 +23,11 @@ export type ServeOptions = {
   cwd: string;
   /** The app's own address, which the gateway takes over. */
   appPort: number;
+  /**
+   * Nobody chose the port (it's the framework's default): if it's taken, use the next free one,
+   * as Next.js does on its own (decision 0032). A port the developer chose stays an error.
+   */
+  nextFreePort?: boolean;
   host?: string;
   /** Where the app's dev server listens. */
   devPort: number;
@@ -33,6 +38,8 @@ export type ServeOptions = {
 };
 
 export type Serving = {
+  /** Where the gateway listens: `appPort`, or the next free port after it. */
+  port: number;
   /** The dev server started again: count notes from now. Returns the new starting number. */
   devRestarted(): number;
   sessionAfter(): number;
@@ -92,8 +99,8 @@ export async function serve(db: Database, options: ServeOptions, restart: (why: 
     restart(why);
   };
 
-  const gateway = await startGateway({
-    listen: { port: appPort, host },
+  const start = (port: number) => startGateway({
+    listen: { port, host },
     target: { port: devPort },
     devRequestPaths: profile.devRequestPaths,
     // Settings are read on each page load, so a change shows on the next reload.
@@ -120,20 +127,20 @@ export async function serve(db: Database, options: ServeOptions, restart: (why: 
       return restartByHand ? { update: { state: "idle", restart: true, bundle: bundleVersion() } } : {};
     },
     routes,
-  }).catch((err: NodeJS.ErrnoException) => {
-    if (err.code === "EADDRINUSE") throw new Error(`Port ${appPort} is already in use. Is the app already running?`);
-    throw err;
   });
+  const gateway = await listenFrom(appPort, options.nextFreePort === true, start);
+  if (gateway.port !== appPort) say(`Port ${appPort} is in use, so the app is on port ${gateway.port} instead.`);
   started.gateway = gateway;
   recordPort(db, app.id, gateway.port);
   releases.start();
   // Queued agent sessions (agents.maxRunning) start as others finish, even with no panel open.
   const queue = setInterval(() => void followQueue(db).catch(() => {}), 10_000);
   queue.unref();
-  say(`${app.name} (${app.abbreviation}, ${profile.label}) on http://localhost:${appPort}. Notes go to ${app.projectDir}/reviewist`);
+  say(`${app.name} (${app.abbreviation}, ${profile.label}) on http://localhost:${gateway.port}. Notes go to ${app.projectDir}/reviewist`);
   if (autoUpdate()) say("Dev auto-update is on: page loads pull and build new commits on the Reviewist folder's branch.");
 
   return {
+    port: gateway.port,
     devRestarted() {
       sessionAfter = lastNoteNumber(app.projectDir);
       return sessionAfter;
@@ -145,4 +152,25 @@ export async function serve(db: Database, options: ServeOptions, restart: (why: 
       await gateway.close();
     },
   };
+}
+
+/** How many ports after a taken default port are tried before giving up. */
+const portsToTry = 20;
+
+/**
+ * Starts listening on `port`. If it's taken and `tryNext` is set, tries the ports after it, one
+ * at a time, as Next.js does with its default port.
+ */
+export async function listenFrom<T>(port: number, tryNext: boolean, start: (port: number) => Promise<T>): Promise<T> {
+  const last = Math.min(tryNext ? port + portsToTry : port, 65535);
+  for (let p = port; ; p++) {
+    try {
+      return await start(p);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EADDRINUSE") throw err;
+      if (p < last) continue;
+      if (!tryNext) throw new Error(`Port ${port} is already in use. Is the app already running? Stop it, or choose another port.`, { cause: err });
+      throw new Error(`Ports ${port} to ${p} are all in use. Stop something using them, or choose a port with --port.`, { cause: err });
+    }
+  }
 }
