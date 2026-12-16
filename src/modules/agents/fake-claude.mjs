@@ -45,19 +45,24 @@ else if (args[0] === "--bg") {
   const name = args[args.indexOf("--name") + 1];
   state.sessions[name] = { state: "running", log: "Reading the note" };
   act(args.at(-1), false);
-  if (process.env.FAKE_CLAUDE_ACT === "1") state.sessions[name].state = "completed";
+  if (process.env.FAKE_CLAUDE_ACT === "1") state.sessions[name].state = "idle";
   out(`Started ${name} in the background (id 7f3k2a)`);
 } else if (args[0] === "--resume") {
-  // claude --resume <session id> --bg --name <name> ... <prompt>
-  const name = args[args.indexOf("--name") + 1];
-  state.sessions[name] = { state: "running", log: "Reading your answer", resumed: args[1] };
+  // claude --resume <session id> --bg <prompt>. As the real one, it continues the session only
+  // when it's stopped and given no other flags; otherwise it starts a copy under a new name.
+  const names = Object.keys(state.sessions);
+  const own = names.find((_, i) => `0b8e6c1e-2f4a-4c8d-9a7b-${String(i).padStart(12, "0")}` === args[1]);
+  const copy = !own || state.sessions[own].state !== "stopped" || args.length !== 4;
+  const name = copy ? `copy-${names.length}` : own;
+  state.sessions[name] = { state: "running", log: "Reading your answer", resumed: args[1], ...(copy ? { copy: true } : {}) };
   act(args.at(-1), true);
-  if (process.env.FAKE_CLAUDE_ACT === "1") state.sessions[name].state = "completed";
-  out(`Resumed ${args[1]} in the background as ${name}`);
+  if (process.env.FAKE_CLAUDE_ACT === "1") state.sessions[name].state = "idle";
+  out(copy ? `note: started a copy as ${name}` : `backgrounded · ${name}`);
 } else if (args[0] === "agents") {
-  // The documented shape: state is working, blocked, done, failed or stopped.
-  const word = { running: "working", needs_permission: "blocked", completed: "done" };
-  out(JSON.stringify(Object.entries(state.sessions).map(([name, s], i) => ({ id: "7f3k2a" + i, name, state: word[s.state] ?? s.state, sessionId: `0b8e6c1e-2f4a-4c8d-9a7b-${String(i).padStart(12, "0")}`, cwd: process.cwd(), ...(s.state === "stopped" ? {} : { pid: 4242 }) }))));
+  // The real shape: state is working, blocked, done, failed or stopped. A turn that ended
+  // leaves the process alive as blocked with status idle, waiting for its next prompt.
+  const word = { running: "working", needs_permission: "blocked", completed: "done", idle: "blocked" };
+  out(JSON.stringify(Object.entries(state.sessions).map(([name, s], i) => ({ id: "7f3k2a" + i, name, state: word[s.state] ?? s.state, ...(s.state === "idle" ? { status: "idle" } : {}), sessionId: `0b8e6c1e-2f4a-4c8d-9a7b-${String(i).padStart(12, "0")}`, cwd: process.cwd(), ...(s.state === "stopped" ? {} : { pid: 4242 }) }))));
 } else if (args[0] === "logs") out(`\u001b[2m╭──╮\u001b[0m\n> ${state.sessions[args[1]]?.log ?? ""}\n`);
 else if (args[0] === "stop") {
   const name = Object.keys(state.sessions).find((n, i) => n === args[1] || args[1] === "7f3k2a" + i);

@@ -11,7 +11,7 @@ import { isRunning, stopTree } from "../../core/process.ts";
 import { findNote, isUnreadable, needsYou, NoteError, parseId, resolveRef } from "../notes/index.ts";
 import { getSetting } from "../settings/index.ts";
 import { type App, findAppByAbbreviation, listApps } from "../setup/index.ts";
-import { attachInConsole, claudeChecks, claudeLog, claudeSessions, lastActivity, nextTurnName, openInDesktop, resumeClaude, resumeTarget, sessionName, startClaude, stopClaude } from "./claude-code.ts";
+import { attachInConsole, claudeChecks, claudeLog, claudeSessions, lastActivity, openInDesktop, resumeClaude, resumeTarget, sessionName, startClaude, stopClaude } from "./claude-code.ts";
 import { exitOf, startCustom, tail } from "./custom.ts";
 import { buildLivePrompt, buildPrompt, liveResumePrompt, resumePrompt, reviewistCommand } from "./prompt.ts";
 import { createRun, getRun, isEnded, liveIdOf, liveRef, listRuns, type Run, updateRun } from "./runs.ts";
@@ -327,7 +327,7 @@ export async function refreshRuns(db: Database, runs: Run[] = listRuns(db, undef
     for (const r of list) {
       let state: RunState | undefined = states?.get(r.session as string)?.state;
       // A turn that ended with a question in the note waits for the developer: Needs you.
-      if (state === "finished" && notesAsk(app, r)) state = "asking";
+      if ((state === "finished" || state === "waiting") && notesAsk(app, r)) state = "asking";
       else if (state === "finished" || state === "stopped") state = notesDone(app, r) ? "finished" : state;
       if (states && !state) state = notesDone(app, r) ? "finished" : notesAsk(app, r) && r.state !== "working" ? "asking" : r.state;
       const change: Partial<Run> = {};
@@ -420,24 +420,24 @@ async function answerItem(db: Database, appAbbreviation: string, ref: string): P
     const target = await resumeTarget(run.session as string, app.projectDir, run.worktree);
     if (!target) return updateRun(db, run.id, { state: "failed", detail: "Claude Code didn't list the session, so it can't take your answer." });
     const cli = reviewistCommand();
-    const session = nextTurnName(run.session as string);
     try {
+      // Claude Code can't take a message into a background session from outside: a session whose
+      // turn ended keeps its process alive, and resuming it then only starts a copy. Stopping it
+      // keeps the conversation, and the resume continues that same session with the answer.
+      if (target.running) await stopClaude(run.session as string, app.projectDir, target.id);
       await resumeClaude({
         cwd: target.cwd,
         sessionId: target.sessionId,
-        session,
         prompt:
           report === undefined
             ? resumePrompt({ abbreviation: app.abbreviation, note: ref, by: run.agentName, cli })
             : liveResumePrompt({ abbreviation: app.abbreviation, report, by: run.agentName, cli }),
-        permissionMode: String(getSetting(db, "agents.permissionMode", app.id)),
-        allowedCommand: cli,
       });
     } catch (err) {
       return updateRun(db, run.id, { state: "failed", detail: (err as Error).message });
     }
     lastLook.set(run.id, Date.now());
-    return updateRun(db, run.id, { state: "working", session, detail: "Reading your answer", asks: false });
+    return updateRun(db, run.id, { state: "working", detail: "Reading your answer", asks: false });
   } finally {
     resuming.delete(run.id);
   }
