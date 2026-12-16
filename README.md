@@ -70,7 +70,8 @@ Won't do, Send to an agent, Copy prompt and Create GitHub issue. "May be outdate
 whose file changed since its commit. Closed notes are under **Archived**, where they can be
 reopened, and the app's agent sessions under **Sessions**. Show me opens the note's page with its
 mark on it, beside the original screenshot. With a note open, Space or a press on the badge adds
-a new mark to that note. A click on the app outside the panel closes it, unless a reply or an
+a new mark to that note. In every reply box (a note, a live report, and the feedback template's
+reports), Enter sends and Shift+Enter is a new line; on a phone the keyboard's return key sends. A click on the app outside the panel closes it, unless a reply or an
 issue form is unsent. Clear an app's archive with `reviewist archive clear`.
 
 ### Agents

@@ -1,6 +1,7 @@
 /** Small shared pieces: status chip, segmented control, switch, screenshot with its popup, replies. */
 import { type ReactNode, useEffect, useState } from "react";
 import type { FeedbackReport, ReportReply } from "../../feedback/client.ts";
+import { sendsOnEnter } from "../../../core/client/enter-sends.ts";
 import { safePicture, when } from "../format.ts";
 import { CloseIcon } from "./icons.tsx";
 
@@ -124,9 +125,12 @@ export function ReplyBox(p: { onSend(text: string): Promise<void>; children?: Re
       {p.children}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="send">
-        <textarea className="field" rows={1} placeholder="Write a reply" aria-label="Reply" value={text} onChange={(e) => setText(e.target.value)}
+        <textarea className="field" rows={1} placeholder="Write a reply" aria-label="Reply" enterKeyHint="send" value={text} onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void send();
+            // Enter sends and Shift+Enter is a new line, as in Reviewist's own reply boxes.
+            if (!sendsOnEnter({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.nativeEvent.keyCode })) return;
+            e.preventDefault();
+            void send();
           }} />
         <button type="button" className="btn primary" disabled={!text.trim() || busy} onClick={() => void send()}>
           Send

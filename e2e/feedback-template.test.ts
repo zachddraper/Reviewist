@@ -199,8 +199,8 @@ for (const [name, size] of [["phone", phone], ["desktop", desktop]] as const) {
     await p.locator(".review .row .chip", { hasText: "In progress" }).waitFor({ state: "attached" });
     await press(p, "text=Internal note", touch);
     await p.fill(".reply-box textarea", "Repro'd on iOS only");
-
-    await press(p, ".reply-box .btn.primary", touch);
+    // Enter sends.
+    await p.press(".reply-box textarea", "Enter");
     await p.locator(".reply .tag", { hasText: "Internal" }).waitFor();
     await press(p, "text=Visible to the user", touch);
     await p.fill(".reply-box textarea", "Thanks! A fix is on the way.");

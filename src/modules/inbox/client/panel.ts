@@ -4,6 +4,7 @@
  * and its agent sessions. Since decision 0018 it is the only inbox. Setting up agents, installing
  * updates and clearing the archive are commands on the PC.
  */
+import { enterHint, enterSends } from "../../../core/client/enter-sends.ts";
 import { showPicture } from "../../../core/client/lightbox.ts";
 import type { AgentsData, RunInfo } from "../../agents/client.ts";
 import { matchesSearch, statusChips } from "../shared.ts";
@@ -747,12 +748,14 @@ export function makePanel(options: PanelOptions): Panel {
       ),
     );
     text.addEventListener("input", () => busy(false));
+    // Enter sends the reply (a disabled Reply, with no text or while sending, does nothing).
+    if (!n.archived) enterSends(text, () => reply.click());
     // The full inbox's actions too (decision 0017): status, agents and a GitHub issue.
     const changed = (v: NoteView) => (render(v), void load());
     if (!n.archived) actions.prepend(statusMenu(n, { toast: options.toast, changed }, (work) => void run(work)));
     if (actions.childElementCount) d.append(actions);
     d.append(noteTools(n, { toast: options.toast, changed }), text, buttons, error);
-    if (!n.archived && !matchMedia("(pointer: coarse)").matches) d.append(el("div", "keys", "Space adds a new mark to this note"));
+    if (!n.archived && !matchMedia("(pointer: coarse)").matches) d.append(el("div", "keys", `${enterHint} · Space adds a new mark to this note`));
     if (canReopen) d.append(el("div", "line", n.archived ? "Write why, then Reopen. It goes back to New." : "To reopen, write why in the reply box."));
     const keep = note.scrollTop;
     const same = shownNote?.id === n.id;
