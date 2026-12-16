@@ -337,10 +337,19 @@ export async function refreshRuns(db: Database, runs: Run[] = listRuns(db, undef
         if (line) change.detail = line;
       }
       if (Object.keys(change).length) updateRun(db, r.id, change);
+      // An answer that came while this turn was still running goes to the session once it ends.
+      const queued = answersWaiting.get(r.id);
+      if (queued && (state === "asking" || state === "finished")) {
+        answersWaiting.delete(r.id);
+        await answerItem(db, app.abbreviation, queued, { queued: true });
+      } else if (queued && (state === "stopped" || state === "failed")) answersWaiting.delete(r.id);
     }
   }
   await startQueued(db);
 }
+
+/** Answers that came while their session's turn was still running, by run: the note or report they answer. */
+const answersWaiting = new Map<number, string>();
 
 export function runInfo(r: Run, apps: Map<number, App>): RunInfo {
   return {
@@ -403,17 +412,23 @@ export function answerReport(db: Database, appAbbreviation: string, reportId: st
   return answerItem(db, appAbbreviation, liveRef(reportId));
 }
 
-async function answerItem(db: Database, appAbbreviation: string, ref: string): Promise<Run | undefined> {
+async function answerItem(db: Database, appAbbreviation: string, ref: string, options: { queued?: boolean } = {}): Promise<Run | undefined> {
   const app = findAppByAbbreviation(db, appAbbreviation);
   if (!app) return undefined;
   const report = liveIdOf(ref);
   const latest = listRuns(db, app.id, 200).find((r) => r.notes.includes(ref));
   if (!latest || latest.agentType !== "claude-code" || !latest.session) return undefined;
-  if (latest.state !== "asking" && latest.state !== "finished") {
+  if (!options.queued && latest.state !== "asking" && latest.state !== "finished") {
     await refreshRuns(db, [latest], { now: true });
   }
   const run = getRun(db, latest.id) as Run;
-  if (run.state !== "asking" && !(run.state === "finished" && !notesDone(app, run))) return undefined;
+  // The session is still in its turn (it may have just posted its question): the answer waits
+  // and goes to it once the turn ends, since Claude Code can't take it mid-turn.
+  if (!options.queued && (run.state === "working" || run.state === "waiting")) {
+    answersWaiting.set(run.id, ref);
+    return undefined;
+  }
+  if (!options.queued && run.state !== "asking" && !(run.state === "finished" && !notesDone(app, run))) return undefined;
   if (resuming.has(run.id)) return undefined;
   resuming.add(run.id);
   try {
@@ -449,6 +464,9 @@ const resuming = new Set<number>();
 /** Starts queued sessions when there's room; for a running Reviewist to call every few seconds. */
 export async function followQueue(db: Database): Promise<void> {
   if (listRuns(db, undefined, 500).some((r) => r.state === "queued")) await refreshRuns(db);
+  // Sessions holding an answer for when their turn ends are followed even with no inbox open.
+  const waiting = [...answersWaiting.keys()].map((id) => getRun(db, id)).filter((r): r is Run => !!r && !isEnded(r.state));
+  if (waiting.length) await refreshRuns(db, waiting);
 }
 
 /**

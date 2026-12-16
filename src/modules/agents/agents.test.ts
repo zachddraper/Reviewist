@@ -190,9 +190,6 @@ test("chat in the note: the session asks, waits as Needs you, resumes on the ans
   assert.doesNotMatch(first, /'Ready to check'/, "the first turn doesn't fix");
   assert.doesNotMatch(first, /["%^&|<>]/);
 
-  // An answer before the session asked starts nothing.
-  assert.equal(await answerNote(db, "FB", n.id), undefined);
-
   // The session posts its plan as a question and ends its turn.
   addReply(fb.dir, n.id, { by: "Claude", author: "agent", asks: true, text: "Plan: wrap the row. OK to go ahead?" });
   assert.equal(needsYou(findNote(fb.dir, n.id) as never), true);
@@ -224,15 +221,27 @@ test("chat in the note: the session asks, waits as Needs you, resumes on the ans
   assert.doesNotMatch(said, /OK, go ahead/, "the answer is read from the note, never passed on the command line");
   assert.doesNotMatch(said, /["%^&|<>]/);
 
-  // A second answer while it works starts nothing more.
+  // It asks again, and the developer answers before its turn has ended: the answer waits.
+  addReply(fb.dir, n.id, { by: "Claude", author: "agent", asks: true, text: "Anything else?" });
+  addReply(fb.dir, n.id, { by: "Owner", text: "One more thing." });
+  const resumes = () => fakeState().calls.filter((c) => c.args[0] === "--resume").length;
+  const before = resumes();
   assert.equal(await answerNote(db, "FB", n.id), undefined);
+  assert.equal(resumes(), before, "nothing is resumed mid-turn");
+  // Once the turn ends, the waiting answer goes to the same session.
+  setSession(run.session, { state: "idle" });
+  await refreshRuns(db, [getRun(db, run.id)!], { now: true });
+  assert.equal(resumes(), before + 1, "the answer is delivered when the turn ends");
+  assert.equal(getRun(db, run.id)?.state, "working");
+  assert.equal(fakeState().sessions[run.session]?.copy, undefined);
 
-  // It fixes, replies and marks the note ready, then ends: Finished.
+  // It fixes, replies and marks the note ready, then ends: Finished, with nothing more resumed.
   addReply(fb.dir, n.id, { by: "Claude", author: "agent", text: "Done." });
   setStatus(fb.dir, n.id, "Ready to check");
-  setSession(resumed!.session!, { state: "completed" });
+  setSession(run.session, { state: "completed" });
   await refreshRuns(db, [getRun(db, run.id)!], { now: true });
   assert.equal(getRun(db, run.id)?.state, "finished");
+  assert.equal(resumes(), before + 1);
 });
 
 test("a live report: the session asks with an internal reply, waits, resumes and ends done (v1.1 step 5)", async () => {
