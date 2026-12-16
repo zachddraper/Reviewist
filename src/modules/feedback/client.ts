@@ -8,7 +8,7 @@
  * what was typed in fields is hidden in screenshots, password fields are always blank, and no
  * marked HTML, code location or snippet is taken.
  */
-import { boxAround, describeDevice, keepErrors, markFor, pointAt, recentErrors, screenshot, selectorOf, type Box, type PointResult } from "../capture/client.ts";
+import { boxAround, deviceNow, keepErrors, markFor, pageNow, pointAt, recentErrors, screenshot, selectorOf, type Box, type PointResult } from "../capture/client.ts";
 import { type FeedbackApi, feedbackApi, type FeedbackApiOptions } from "./api.ts";
 import { feedbackLimits, type ReportCapture } from "./shared.ts";
 
@@ -58,8 +58,8 @@ export function createFeedback(options: FeedbackOptions = {}): Feedback {
 
   async function capture(opts: CaptureOptions = {}): Promise<ReportCapture> {
     const out: ReportCapture = {
-      page: (location.pathname + location.search + location.hash).slice(0, 2048),
-      device: describeDevice(navigator.userAgent, window.innerWidth, window.innerHeight, window.devicePixelRatio, navigator.maxTouchPoints),
+      page: pageNow(),
+      device: deviceNow(),
     };
     if (options.appVersion) out.appVersion = options.appVersion.slice(0, feedbackLimits.appVersion);
     const box = opts.box ?? (opts.element ? boxAround([opts.element]) : undefined);
