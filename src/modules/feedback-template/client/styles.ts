@@ -19,14 +19,15 @@ export const templateStyles = `
 .report-button:active { opacity: .85; }
 
 .scrim { position: fixed; inset: 0; z-index: 2147483647; background: var(--rvf-scrim); touch-action: none; }
-.sheet { position: fixed; z-index: 2147483647; left: 0; right: 0; bottom: 0; max-height: 85vh; max-height: 85dvh; display: flex; flex-direction: column; overflow: hidden;
+/* One fixed size, set by the Report tab, whichever tab is open; content scrolls inside. */
+.sheet { position: fixed; z-index: 2147483647; left: 0; right: 0; bottom: 0; height: calc(441px + env(safe-area-inset-bottom, 0px)); max-height: 85vh; max-height: 85dvh; display: flex; flex-direction: column; overflow: hidden;
   background: var(--rvf-bg); color: var(--rvf-text); border: 1px solid var(--rvf-border); border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px);
   box-shadow: 0 1px 1px rgba(0,0,0,.02), 0 4px 8px -4px rgba(0,0,0,.04), 0 16px 24px -8px rgba(0,0,0,.06); }
 .grabber { display: flex; justify-content: center; padding: 8px 0 2px; flex: none; }
 .grabber span { width: 36px; height: 4px; border-radius: 2px; background: var(--rvf-muted); opacity: .4; }
 @media (min-width: 640px) {
   .scrim, .grabber { display: none; }
-  .sheet { left: auto; right: calc(var(--rvf-side) + env(safe-area-inset-right, 0px)); bottom: calc(var(--rvf-bottom) + 52px + env(safe-area-inset-bottom, 0px)); width: 380px;
+  .sheet { left: auto; right: calc(var(--rvf-side) + env(safe-area-inset-right, 0px)); bottom: calc(var(--rvf-bottom) + 52px + env(safe-area-inset-bottom, 0px)); width: 380px; height: 427px;
     max-height: min(640px, calc(100vh - var(--rvf-bottom) - 76px)); border-radius: var(--rvf-radius); padding-bottom: 0; }
   .left .sheet { right: auto; left: calc(var(--rvf-side) + env(safe-area-inset-left, 0px)); }
 }
@@ -86,6 +87,7 @@ textarea.field { min-height: 120px; resize: vertical; }
 .chip.s-progress { color: #b26a00; }
 .chip.s-done { color: #1f8a3e; }
 .empty, .failed { padding: 24px 16px; text-align: center; color: var(--rvf-muted); margin: 0; }
+.scroll.center { display: flex; flex-direction: column; justify-content: center; }
 .failed { color: var(--rvf-danger); }
 
 .report { display: flex; flex-direction: column; gap: 12px; padding: 4px 16px 16px; }
