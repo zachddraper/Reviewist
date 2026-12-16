@@ -887,6 +887,7 @@ function boot(): void {
     const text = el("textarea");
     text.placeholder = to ? "What does this add?" : "What's wrong, or what would be better?";
     text.setAttribute("aria-label", "Note");
+    text.enterKeyHint = "done"; // the phone keyboard's return key saves the note, as Enter does
     const tagBox = el("div", "tags");
     tagBox.setAttribute("role", "group");
     tagBox.setAttribute("aria-label", "Tags");

@@ -71,7 +71,8 @@ whose file changed since its commit. Closed notes are under **Archived**, where 
 reopened, and the app's agent sessions under **Sessions**. Show me opens the note's page with its
 mark on it, beside the original screenshot. With a note open, Space or a press on the badge adds
 a new mark to that note. In every reply box (a note, a live report, and the feedback template's
-reports), Enter sends and Shift+Enter is a new line; on a phone the keyboard's return key sends. A click on the app outside the panel closes it, unless a reply or an
+reports), in the new-note box and in the template's Report box, Enter sends or saves and
+Shift+Enter is a new line; on a phone the keyboard's return key does the same. A click on the app outside the panel closes it, unless a reply or an
 issue form is unsent. Clear an app's archive with `reviewist archive clear`.
 
 ### Agents
