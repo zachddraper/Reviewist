@@ -87,7 +87,7 @@ export function FeedbackProvider(props: FeedbackProviderProps) {
     [feedback, pieces, props.theme, open, close, isOpen],
   );
 
-  const host = useFloatingHost(!!feedback);
+  const host = useFloatingHost(!!feedback, isOpen);
   const root = useShadowRoot(host, props.theme);
   const placement = { ...(props.offset ? { offset: props.offset } : {}), ...(props.side ? { side: props.side } : {}), ...(props.avoid ? { avoid: props.avoid } : {}) };
   return (

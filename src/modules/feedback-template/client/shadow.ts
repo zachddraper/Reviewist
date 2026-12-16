@@ -42,8 +42,25 @@ export function useShadowRoot(host: HTMLElement | null, theme: Theme | undefined
   return root;
 }
 
-/** A host that floats over the page, added to the body while the template is on. */
-export function useFloatingHost(on: boolean): HTMLElement | null {
+/**
+ * Puts the host in the browser's top layer while `up`, so an open sheet or popover is above
+ * everything on the page, whatever z-index or order other floating things (such as a dev tool's
+ * badge) use. A manual popover changes only the stacking: no light dismiss, no backdrop, and the
+ * host's own inline style keeps its size and place. Browsers without popovers keep the z-index.
+ */
+export function raise(host: HTMLElement, up: boolean): void {
+  if (typeof host.showPopover !== "function") return;
+  if (up) {
+    if (!host.hasAttribute("popover")) host.setAttribute("popover", "manual");
+    if (!host.matches(":popover-open")) host.showPopover();
+  } else if (host.hasAttribute("popover")) {
+    if (host.matches(":popover-open")) host.hidePopover();
+    host.removeAttribute("popover");
+  }
+}
+
+/** A host that floats over the page, added to the body while the template is on; raised to the top while `raised`. */
+export function useFloatingHost(on: boolean, raised = false): HTMLElement | null {
   const [host, setHost] = useState<HTMLElement | null>(null);
   useEffect(() => {
     if (!on) return;
@@ -57,5 +74,8 @@ export function useFloatingHost(on: boolean): HTMLElement | null {
       setHost(null);
     };
   }, [on]);
+  useEffect(() => {
+    if (host?.isConnected) raise(host, raised);
+  }, [host, raised]);
   return host;
 }
