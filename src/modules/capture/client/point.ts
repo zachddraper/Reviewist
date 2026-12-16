@@ -26,8 +26,55 @@ export type PointerOptions = {
   pointed: (p: Pointed) => void;
   /** While true, the page under the shield doesn't scroll, such as while a note is written. */
   still?: () => boolean;
+  /** Outline the item under the mouse before it's clicked, on screens with a mouse. Default true. */
+  hover?: boolean;
   signal: AbortSignal;
 };
+
+/** How far the hover outline sits outside the item, in px: it lands at `hoverGap` and grows to `hoverLift`. */
+const hoverGap = 3;
+const hoverLift = 5;
+
+/**
+ * The hover outline: drawn above the page as its own element, so it never changes the app's
+ * elements or styles. A red outline with a soft shadow that makes the item look lifted off the
+ * page. Matches "Pointing on desktop" in Figma.
+ */
+export function hoverOutline(): { el: HTMLElement; show(box: Box): void; hide(): void } {
+  const el = document.createElement("div");
+  el.setAttribute("data-reviewist-hover", "");
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  el.setAttribute("style", [
+    "position: fixed", "display: none", "pointer-events: none", "box-sizing: border-box",
+    "border: 2px solid #e5484d", "border-radius: 10px", "background: rgba(229,72,77,.08)",
+    "box-shadow: 0 10px 28px rgba(0,0,0,.22), 0 2px 6px rgba(0,0,0,.12)",
+    still ? "" : "transition: left .12s ease-out, top .12s ease-out, width .12s ease-out, height .12s ease-out",
+  ].filter(Boolean).join("; "));
+  const place = (box: Box, gap: number) => Object.assign(el.style, {
+    left: `${box.x - gap}px`, top: `${box.y - gap}px`, width: `${box.width + gap * 2}px`, height: `${box.height + gap * 2}px`,
+  });
+  let showing = false;
+  return {
+    el,
+    show(box) {
+      if (!showing) {
+        // Lands just outside the item, then grows a little: the lift.
+        showing = true;
+        el.style.display = "block";
+        if (still) return void place(box, hoverLift);
+        el.style.transitionDuration = "0s";
+        place(box, hoverGap);
+        void el.offsetWidth;
+        el.style.transitionDuration = "";
+      }
+      place(box, hoverLift);
+    },
+    hide() {
+      showing = false;
+      el.style.display = "none";
+    },
+  };
+}
 
 /** The topmost element of the page at a point, looking through the ignored ones. */
 export function elementAt(x: number, y: number, ignore: (node: Node) => boolean): Element | undefined {
@@ -112,6 +159,32 @@ export function pointer(options: PointerOptions): { wire(shield: HTMLElement): v
     return false;
   };
 
+  // Hover: on a screen with a mouse, the item under it is outlined before it's clicked.
+  const canHover = (options.hover ?? true) && matchMedia("(hover: hover) and (pointer: fine)").matches;
+  let hover: { shield: HTMLElement; outline: ReturnType<typeof hoverOutline>; x: number; y: number } | undefined;
+  let hoverFrame = 0;
+  const hideHover = () => hover?.outline.hide();
+  const showHover = () => {
+    if (hoverFrame || !hover) return;
+    hoverFrame = requestAnimationFrame(() => {
+      hoverFrame = 0;
+      if (!hover || !hover.shield.isConnected || down || still()) return hideHover();
+      const at = elementAt(hover.x, hover.y, ignore);
+      const box = at && at !== document.body ? boxAround([at]) : undefined;
+      if (box && box.width > 0 && box.height > 0) hover.outline.show(box);
+      else hideHover();
+    });
+  };
+  if (canHover) {
+    // The page can move under a still mouse: keep the outline on what's under it now.
+    document.addEventListener("scroll", showHover, { capture: true, passive: true, signal });
+    window.addEventListener("resize", showHover, { signal });
+    signal.addEventListener("abort", () => {
+      cancelAnimationFrame(hoverFrame);
+      hover?.outline.el.remove();
+    });
+  }
+
   // Mouse: click picks an item; click and drag boxes an area. The wheel scrolls.
   let down: { x: number; y: number; shield: HTMLElement } | undefined;
   let dragging = false;
@@ -129,9 +202,22 @@ export function pointer(options: PointerOptions): { wire(shield: HTMLElement): v
   }, { signal });
 
   function wire(s: HTMLElement) {
+    if (canHover) {
+      const outline = hoverOutline();
+      s.append(outline.el);
+      s.addEventListener("mousemove", (e) => {
+        hover = { shield: s, outline, x: e.clientX, y: e.clientY };
+        showHover();
+      });
+      s.addEventListener("mouseleave", () => {
+        if (hover?.shield === s) hover = undefined;
+        outline.hide();
+      });
+    }
     s.addEventListener("mousedown", (e) => {
       if (e.button !== 0) return;
       e.preventDefault();
+      hideHover();
       down = { x: e.clientX, y: e.clientY, shield: s };
       dragging = false;
     });

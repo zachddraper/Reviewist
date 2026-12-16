@@ -4,7 +4,7 @@ export { deviceNow, pageNow } from "./client/here.ts";
 export { keepErrors, latestError, recentErrors, seenErrors } from "./client/errors.ts";
 export type { SeenError } from "./client/errors.ts";
 export { htmlOf } from "./client/html.ts";
-export { areaAround, boxAround, boxFrom, elementAt, markFor, pointAt, pointer, slop, viewportNow } from "./client/point.ts";
+export { areaAround, boxAround, boxFrom, elementAt, hoverOutline, markFor, pointAt, pointer, slop, viewportNow } from "./client/point.ts";
 export type { Pointed, PointerOptions, PointResult } from "./client/point.ts";
 export { inspect, inspectArea } from "./client/react.ts";
 export type { Inspected } from "./client/react.ts";

@@ -44,7 +44,7 @@ Every page of the app now has Reviewist's button:
 
 | | Phone | Desktop |
 |---|---|---|
-| Mark one item | Button, then tap | Button, then click |
+| Mark one item | Button, then tap | Button, then click (the item under the mouse is outlined first) |
 | Box an area | Button, then hold and drag | Button, then click and drag |
 | Without the button | Long-press (not on links, images or text fields) | Right-click, then Feedback. Shift + right-click opens the browser's menu |
 

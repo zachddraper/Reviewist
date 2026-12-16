@@ -203,3 +203,24 @@ test("point-at picks an item with a click and an area with a drag", async () => 
   assert.equal(await p.evaluate(`window.picked`), undefined);
   await p.context().close();
 });
+
+test("point-at outlines the item under the mouse before it's clicked, without touching the page", async () => {
+  const p = await open();
+  const target = await p.locator("#target").boundingBox();
+  assert.ok(target);
+  const before = await p.evaluate(`document.querySelector("#target").outerHTML`);
+  await p.evaluate(`void (window.picked = fb.pointAt())`);
+  await p.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 3 });
+  const hover = p.locator("[data-reviewist-hover]");
+  await hover.waitFor({ state: "visible" });
+  await p.waitForTimeout(200);
+  const box = await hover.boundingBox();
+  assert.ok(box);
+  assert.ok(box.x < target.x && box.y < target.y && box.x + box.width > target.x + target.width, "the outline sits just outside the item");
+  assert.equal(await p.evaluate(`document.querySelector("#target").outerHTML`), before, "the app's element is unchanged");
+  await p.mouse.down();
+  assert.equal(await hover.isVisible(), false, "hidden once pressed");
+  await p.mouse.up();
+  assert.equal(await p.locator("[data-reviewist-hover]").count(), 0, "gone with the shield");
+  await p.context().close();
+});

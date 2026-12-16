@@ -60,7 +60,12 @@ test("desktop: click an item, write a note, and it lands in the project with wha
   await o.locator("button.button").click();
   const h1 = await page.locator("#title").boundingBox();
   assert.ok(h1);
+  // With a mouse, the item under it is outlined before it's clicked.
+  await page.mouse.move(h1.x + 5, h1.y + 5, { steps: 3 });
+  const hover = o.locator("[data-reviewist-hover]");
+  await hover.waitFor({ state: "visible" });
   await page.mouse.click(h1.x + 5, h1.y + 5);
+  assert.equal(await hover.isVisible(), false, "the hover outline gives way to the mark");
   // Without components, the item itself is outlined.
   const mark = await o.locator(".mark").boundingBox();
   assert.ok(mark && Math.abs(mark.x - (h1.x - 3)) < 2 && Math.abs(mark.width - (h1.width + 6)) < 2, JSON.stringify({ mark, h1 }));
