@@ -89,7 +89,8 @@ session in a worktree of its own. It never merges.
 and its plan in the note, then waits: the note and the badge show **Needs you** (amber). Answer
 in the note: **OK, go ahead** (or any reply) resumes that same session with your answer. Once it
 has made the change it replies with what it did and how to check it, and marks the note Ready to
-check. While it works, the chat ends with its live progress. To let sessions fix straight away
+check. While it works, the chat ends with its live progress. A reply you send while it's still working waits and
+goes to the same session as soon as its turn ends. To let sessions fix straight away
 without asking first, run `reviewist settings set agents.waitForPlanOk false` (custom agents
 always do). The note and the **Sessions** tab show its state and last activity;
 **Open in Claude** opens a Claude Code session on the PC without stopping it (`claude attach` while
@@ -207,7 +208,8 @@ import { FeedbackReview } from "reviewist/feedback/react";
 export default function Page() { return <FeedbackReview />; }
 ```
 
-`useFeedback().open()` opens the sheet from your own button (set `pieces.button` to false to
+While the sheet or popover is open it stays above everything else on the page, including
+Reviewist's own badge on dev. `useFeedback().open()` opens the sheet from your own button (set `pieces.button` to false to
 hide ours), and `<FeedbackInbox />` puts a user's reports on a page such as their account.
 Every color is a theme setting (`theme.light`, `theme.dark`).
 
