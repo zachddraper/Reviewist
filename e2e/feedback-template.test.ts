@@ -254,3 +254,24 @@ test("dark mode follows the device, and enabled off leaves only the app", async 
   assert.equal(await off.p.locator("#pay").count(), 1);
   await off.c.close();
 });
+
+test("phone: the open sheet is above a dev tool's badge kept last on the page, and the badge is back once it closes", async () => {
+  const { p, c } = await open("ann", phone);
+  await p.locator(".report-button").waitFor();
+  // A stand-in for Reviewist's own R badge: the highest z-index, and always the page's last element.
+  await p.evaluate(`(() => {
+    const b = document.createElement("dev-badge");
+    b.setAttribute("style", "all: initial; position: fixed; left: 16px; bottom: 120px; width: 36px; height: 36px; z-index: 2147483647; background: #000; display: block;");
+    document.documentElement.append(b);
+  })()`);
+  const onTop = () => p.evaluate("document.elementFromPoint(34, 844 - 138)?.localName");
+  assert.equal(await onTop(), "dev-badge");
+  await p.tap(".report-button");
+  await p.locator(".sheet").waitFor();
+  assert.equal(await onTop(), "div", "the sheet's host covers the badge");
+  assert.ok(await p.evaluate("document.querySelector('[data-reviewist-feedback]').matches(':popover-open')"));
+  await p.tap(".icon-btn[aria-label=Close]");
+  await p.locator(".sheet").waitFor({ state: "detached" });
+  assert.equal(await onTop(), "dev-badge");
+  await c.close();
+});
