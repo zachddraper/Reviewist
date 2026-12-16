@@ -6,6 +6,7 @@
 import { areaAround, type Box, boxAround, describeDevice, elementAt as findElementAt, htmlOf, inspect, inspectArea, keepErrors, markFor, type PageCapture, pointer, screenshot, selectorOf, slop, viewportNow } from "../../capture/client.ts";
 import { dropClosing, gap, grow, placePopover, shrink } from "../../../core/client/popover.ts";
 import { keepScrollInside } from "../../../core/client/scroll-lock.ts";
+import { sendsOnEnter } from "../../../core/client/enter-sends.ts";
 import { type BadgeState, notesUi } from "../../inbox/client.ts";
 import { errorAt, errorPopup, issuesPill, watchNewErrors } from "../../nextjs-errors/client.ts";
 import type { PageError } from "../../capture/client.ts";
@@ -984,7 +985,7 @@ function boot(): void {
         return;
       }
       // Enter saves and closes note-taking; Shift+Enter is a new line.
-      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      if (sendsOnEnter(e)) {
         e.preventDefault();
         takeSlashTags();
         save.disabled = text.value.trim() === "";

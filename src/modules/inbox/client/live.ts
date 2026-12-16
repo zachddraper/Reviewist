@@ -3,6 +3,7 @@
  * report says comes from an app user: it's only ever shown as text. Replies say who sees them,
  * and the reply box starts on Internal, so nothing reaches a user by accident.
  */
+import { enterHint, enterSends } from "../../../core/client/enter-sends.ts";
 import { showPicture } from "../../../core/client/lightbox.ts";
 import type { AgentsData } from "../../agents/client.ts";
 import type { LiveSummary, LiveView } from "../types.ts";
@@ -202,8 +203,11 @@ export function renderReport(v: LiveView, o: ReportOptions): { element: HTMLElem
     );
   buttons.append(send);
   text.addEventListener("input", () => busy(false));
+  // Enter sends with the chosen visibility (a disabled Reply, with no text or while sending, does nothing).
+  enterSends(text, () => send.click());
   showChoice();
   d.append(who, text, buttons, error);
+  if (!matchMedia("(pointer: coarse)").matches) d.append(el("div", "keys", enterHint));
   busy(false);
   return { element: d, progress, text };
 }

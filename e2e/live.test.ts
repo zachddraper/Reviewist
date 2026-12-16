@@ -151,8 +151,11 @@ for (const size of [
     await detail.getByRole("button", { name: "Reply to Ann" }).last().click();
     await detail.locator(".reply", { hasText: "Thanks, we're on it." }).waitFor();
     await detail.getByRole("radio", { name: "Internal" }).click();
-    await detail.locator("textarea").fill("Probably the save handler.");
-    await detail.getByRole("button", { name: "Reply", exact: true }).click();
+    // Shift+Enter is a new line and Enter sends.
+    await detail.locator("textarea").fill("Probably");
+    await detail.locator("textarea").press("Shift+Enter");
+    await detail.locator("textarea").pressSequentially("the save handler.");
+    await detail.locator("textarea").press("Enter");
     await detail.locator(".reply", { hasText: "Probably the save handler." }).locator(".chip.internal").waitFor();
 
     // Send to Claude: it marks the report in progress and asks with its plan, internally.
