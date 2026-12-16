@@ -2,6 +2,7 @@
 import { useState } from "react";
 import type { Feedback, PointResult, ReportKind } from "../../feedback/client.ts";
 import { feedbackLimits } from "../../feedback/client.ts";
+import { sendsOnEnter } from "../../../core/client/enter-sends.ts";
 import { Segmented, Switch } from "./bits.tsx";
 import type { Pieces } from "./context.ts";
 import { AimIcon, CheckIcon, CloseIcon } from "./icons.tsx";
@@ -65,7 +66,13 @@ export function ReportForm(p: {
       <Segmented label="Kind of report" options={kinds} value={draft.kind} onChange={(kind) => setDraft({ ...draft, kind })} />
       <textarea className="field" aria-label={draft.kind === "bug" ? "What went wrong?" : "What would you like changed?"}
         placeholder={draft.kind === "bug" ? "What went wrong?" : "What would you like changed?"} maxLength={feedbackLimits.text}
-        value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
+        enterKeyHint="send" value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })}
+        onKeyDown={(e) => {
+          // Enter sends the report and Shift+Enter is a new line, as in the reply box.
+          if (!sendsOnEnter({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.nativeEvent.keyCode })) return;
+          e.preventDefault();
+          void send();
+        }} />
       {p.pieces.pointAt &&
         (draft.mark ? (
           <div className="marked tint">

@@ -157,7 +157,9 @@ for (const [name, size] of [["phone", phone], ["desktop", desktop]] as const) {
     await p.locator(".marked").waitFor();
     assert.match(await p.locator(".marked .what").innerText(), /Marked: button “Pay now”/);
     await shot(p, `${name}-marked`);
-    await press(p, ".sheet .btn.primary", touch);
+    // On a keyboard, Enter in the message box sends the report; on a phone, the Send button.
+    if (touch) await press(p, ".sheet .btn.primary", touch);
+    else await p.press(".sheet .form textarea", "Enter");
     await p.locator(".sent").waitFor();
     await shot(p, `${name}-sent`);
 
