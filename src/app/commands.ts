@@ -11,6 +11,7 @@ import {
   agentsData,
   agentTypeLabels,
   checksFor,
+  listAgents,
   listRuns,
   promptFor,
   removeAgent,
@@ -77,7 +78,7 @@ export const usage = `Usage: reviewist <command>
   note list [--all]
   note show <id>
   note reply <id> --by NAME --text TEXT|- [--agent] [--ask]
-                                                  --agent: written by an agent; --ask: waits for your answer
+                                                  --agent: written by an agent (as is a reply by an agent's name); --ask: waits for your answer
   note status <id> <New|In progress|Ready to check>
   archive clear [--app FB]                        Delete the app's closed notes for good (asks first)
 
@@ -296,7 +297,11 @@ async function noteCommand(db: Database, args: string[]): Promise<void> {
       if (!text) throw new UsageError("A reply needs --text.");
       // An agent's question or plan waits for the developer: the note shows Needs you (v1.1 step 4).
       const asks = values.ask === true;
-      const author = values.agent || asks ? ("agent" as const) : undefined;
+      // A reply by the name of an agent set up on this PC is that agent's, even without --agent,
+      // so it never shows as the developer's.
+      const by = values.by;
+      const byAgent = listAgents(db).some((a) => a.name.trim().toLowerCase() === by.trim().toLowerCase());
+      const author = values.agent || asks || byAgent ? ("agent" as const) : undefined;
       const note = addReply(dir, id(), { by: values.by, text, ...(author ? { author } : {}), ...(asks ? { asks } : {}) }, abbr);
       return out(json, note, () => console.log(asks ? `Asked on ${note.id}. It shows Needs you until someone answers.` : `Replied on ${note.id}.`));
     }
