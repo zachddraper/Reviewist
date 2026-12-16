@@ -1,5 +1,6 @@
 /** Public API of the capture module in the browser: what the page can tell about a marked item. */
 export { describeDevice } from "./client/device.ts";
+export { deviceNow, pageNow } from "./client/here.ts";
 export { keepErrors, latestError, recentErrors, seenErrors } from "./client/errors.ts";
 export type { SeenError } from "./client/errors.ts";
 export { htmlOf } from "./client/html.ts";

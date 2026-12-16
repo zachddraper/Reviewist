@@ -223,3 +223,13 @@ test("a note about an error points at where it was thrown, with its stack mapped
   assert.match(named.fields.codeLocation ?? "", /^File: src\/order-card\.tsx, line 3,/);
   assert.equal(named.fields.error, "Boom");
 });
+
+test("the overlay and the feedback package read the page and device through capture alone", () => {
+  // One core for marking and capture (decision 0030): neither keeps its own copy.
+  for (const file of ["../overlay/client/main.ts", "../feedback/client.ts"]) {
+    const source = fs.readFileSync(new URL(file, import.meta.url), "utf8");
+    assert.doesNotMatch(source, /location\.pathname|navigator\.userAgent/, file);
+    assert.match(source, /pageNow\(\)/, file);
+    assert.match(source, /deviceNow\(\)/, file);
+  }
+});

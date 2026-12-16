@@ -3,7 +3,7 @@
  * sheet. It runs before the app's own code and lives in a shadow root, so the app's styles
  * and scripts and ours stay apart. Text from the page is only ever set as text, never as markup.
  */
-import { areaAround, type Box, boxAround, describeDevice, elementAt as findElementAt, htmlOf, inspect, inspectArea, keepErrors, markFor, type PageCapture, pointer, screenshot, selectorOf, slop, viewportNow } from "../../capture/client.ts";
+import { areaAround, type Box, boxAround, deviceNow, elementAt as findElementAt, htmlOf, inspect, inspectArea, keepErrors, markFor, type PageCapture, pageNow, pointer, screenshot, selectorOf, slop, viewportNow } from "../../capture/client.ts";
 import { dropClosing, gap, grow, placePopover, shrink } from "../../../core/client/popover.ts";
 import { keepScrollInside } from "../../../core/client/scroll-lock.ts";
 import { sendsOnEnter } from "../../../core/client/enter-sends.ts";
@@ -1020,8 +1020,8 @@ function boot(): void {
       takeSlashTags();
       const chosen = tagButtons.filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.textContent ?? "");
       const page: PageCapture = {
-        page: (location.pathname + location.search + location.hash).slice(0, 2048),
-        device: describeDevice(navigator.userAgent, window.innerWidth, window.innerHeight, window.devicePixelRatio, navigator.maxTouchPoints),
+        page: pageNow(),
+        device: deviceNow(),
         mark: markFor(t.kind, t.capturedAt.box, t.subject, selectorOf, t.capturedAt.viewport),
         components: t.inspected.components,
         // Next.js's own error popup is no part of the app, so its HTML is left out.
