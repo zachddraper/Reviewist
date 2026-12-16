@@ -148,34 +148,21 @@ export async function startClaude(options: {
 }
 
 /**
- * Resumes a session in the background with a new prompt, in the folder it worked in
- * (`claude --resume <session id> --bg`, documented for Claude Code 2.1.257 and newer). Each turn
- * gets a name of its own, so the turn being followed is never mixed up with an earlier one.
+ * Continues a stopped background session with a new prompt, in the folder it worked in
+ * (`claude --resume <session id> --bg`). It passes no other flags: the session keeps its own
+ * name, permission mode and allowed tools, and Claude Code starts a copy under a new id when a
+ * resume passes flags, or when the session's process is still alive (so stop it first).
  */
-export async function resumeClaude(options: {
-  cwd: string;
-  sessionId: string;
-  session: string;
-  prompt: string;
-  permissionMode: string;
-  allowedCommand: string;
-}): Promise<void> {
+export async function resumeClaude(options: { cwd: string; sessionId: string; prompt: string }): Promise<void> {
   const claude = claudeProgram();
   if (!claude) throw new Error(`${missing().text}. ${missing().fix}`);
-  const args = ["--resume", options.sessionId, "--bg", "--name", options.session, "--permission-mode", options.permissionMode];
-  if (options.permissionMode === "acceptEdits") args.push("--allowedTools", `Bash(${options.allowedCommand} note:*)`);
+  const args = ["--resume", options.sessionId, "--bg"];
   args.push(/\.(cmd|bat)$/i.test(claude) ? options.prompt.replace(/\s*\n\s*/g, " ") : options.prompt);
   const r = await runProgram(claude, args, { cwd: options.cwd, timeoutMs: 60_000 });
   if (r.code !== 0) {
     const said = (r.stderr || r.stdout).trim().split(/\r?\n/).slice(-3).join(" ");
     throw new Error(`Claude Code didn't resume: ${said || `exit code ${r.code}`}`);
   }
-}
-
-/** The name of a session's next turn: reviewist-fb-12, then reviewist-fb-12-t2, -t3 and so on. */
-export function nextTurnName(session: string): string {
-  const m = /^(.*)-t(\d+)$/.exec(session);
-  return m ? `${m[1]}-t${Number(m[2]) + 1}` : `${session}-t2`;
 }
 
 /** Maps the state words `claude agents --json` uses (state, or status while it runs) to the inbox's own. */
@@ -216,7 +203,10 @@ export function parseSessions(text: string, names: readonly string[]): Map<strin
     if (!name) continue;
     const word = [o.state, o.status, o.phase].find((v): v is string => typeof v === "string");
     const info: SessionInfo = {};
-    const state = word ? stateFrom(word) : undefined;
+    // A background session whose turn ended stays alive as state blocked, status idle: it's
+    // waiting for its next prompt, not for a permission answer, so its turn is finished.
+    const idle = typeof o.status === "string" && /^idle$/i.test(o.status);
+    const state = idle && typeof o.state === "string" && /block/i.test(o.state) ? "finished" : word ? stateFrom(word) : undefined;
     if (state) info.state = state;
     if (typeof o.id === "string" && /^[\w-]+$/.test(o.id)) info.id = o.id;
     if (typeof o.sessionId === "string" && uuid.test(o.sessionId)) info.sessionId = o.sessionId;
@@ -231,7 +221,10 @@ export function parseSessions(text: string, names: readonly string[]): Map<strin
 export async function claudeSessions(projectDir: string, names: readonly string[]): Promise<Map<string, SessionInfo> | undefined> {
   const claude = claudeProgram();
   if (!claude) return undefined;
-  const r = await runProgram(claude, ["agents", "--json", "--all", "--cwd", projectDir], { cwd: projectDir });
+  // Not filtered with --cwd: Claude Code puts a session's worktree at the repository's root,
+  // which is outside the project folder when the app sits inside a bigger repository. Each
+  // session's name is Reviewist's own (it holds the run id), so the name finds it.
+  const r = await runProgram(claude, ["agents", "--json", "--all"], { cwd: projectDir });
   if (r.code !== 0) return undefined;
   return parseSessions(r.stdout, names);
 }
@@ -291,11 +284,11 @@ export function lastActivity(log: string): string | undefined {
 }
 
 /** Stops a background session. `claude stop` takes the session's short id, so it's looked up by name. */
-export async function stopClaude(session: string, cwd: string): Promise<void> {
+export async function stopClaude(session: string, cwd: string, id?: string): Promise<void> {
   const claude = claudeProgram();
   if (!claude) return;
-  const id = (await claudeSessions(cwd, [session]))?.get(session)?.id;
-  await runProgram(claude, ["stop", id ?? session], { cwd });
+  const short = id ?? (await claudeSessions(cwd, [session]))?.get(session)?.id;
+  await runProgram(claude, ["stop", short ?? session], { cwd });
 }
 
 /**
