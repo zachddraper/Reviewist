@@ -54,6 +54,9 @@ component, file and line with the source around it. If the PC can't be reached, 
 the device and is sent later. Phones reach the app on the PC's own address, such as its Tailscale
 address with the app's port.
 
+If the app's usual port (such as 3000) is already taken, Reviewist uses the next free one
+(3001, 3002 and so on) and prints the address. A port you choose with `--port` or `PORT` is never changed.
+
 ### Notes panel
 The notes panel inside the app is the inbox. Reviewist's button is the R badge. A small circle at its top right counts the notes made since
 the dev server started, and turns blue when a note changes, such as an agent marking it Ready to
