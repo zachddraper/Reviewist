@@ -143,6 +143,18 @@ for (const [name, size] of [["phone", phone], ["desktop", desktop]] as const) {
 
     await press(p, ".report-button", touch);
     await p.locator(".sheet").waitFor();
+    // One fixed size for both tabs: My reports (empty here) keeps the Report tab's height, message centered.
+    const sheetHeight = async () => (await p.locator(".sheet").boundingBox())?.height;
+    const reportHeight = await sheetHeight();
+    assert.equal(reportHeight, touch ? 441 : 427);
+    await press(p, ".tab >> nth=1", touch);
+    const empty = p.locator(".sheet .empty", { hasText: "No reports yet" });
+    await empty.waitFor();
+    assert.equal(await sheetHeight(), reportHeight);
+    const [e, sc] = [await empty.boundingBox(), await p.locator(".sheet .scroll").boundingBox()];
+    assert.ok(e && sc && Math.abs(e.y + e.height / 2 - (sc.y + sc.height / 2)) <= 1, "the empty message is centered");
+    await shot(p, `${name}-mine-empty`);
+    await press(p, ".tab >> nth=0", touch);
     await p.fill(".sheet textarea", "The Pay now button does nothing");
     await shot(p, `${name}-sheet`);
     await press(p, "text=Point at it", touch);

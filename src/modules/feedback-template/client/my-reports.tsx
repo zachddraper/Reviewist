@@ -65,7 +65,7 @@ export function MyReports(p: { feedback: Feedback; mine: ReturnType<typeof useMi
     );
   }
   return (
-    <div className="scroll">
+    <div className={reports?.length ? "scroll" : "scroll center"}>
       {error && <p className="failed" role="alert">{error}</p>}
       {!error && !reports && <p className="empty">Loading…</p>}
       {reports?.length === 0 && <p className="empty">No reports yet. What you send shows here, with the developer's replies.</p>}
