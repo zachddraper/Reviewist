@@ -52,12 +52,18 @@ function howToWork(thing: string, addNote: string): string {
 - Find the root cause and name it, not only the symptom.
 - Where you can, add a test that fails before the fix and passes after it.
 - Check the fix in the running app, the same way you reproduced the problem (start the app from
-  your branch if you need to).
+  your branch if you need to).${thing === "note" ? shotsRule : ""}
 - Stay in scope: fix only this ${thing}. Add anything else you notice as a new note:
   ${addNote}
 - If it's unclear what's wanted, ask in the ${thing} instead of guessing.
 - Follow the project's own instructions (CLAUDE.md and the like).`;
 }
+
+/** Before and after pictures go with a note's reply (decision 0034); live reports can't carry them. */
+const shotsRule = `
+- If you can take screenshots (a browser tool, for example), save one before and one after the
+  fix as before.png and after.png in a temporary folder, never in the repository, and attach them
+  to your reply with --screenshot.`;
 
 /** The shape of the reply once the work is done. */
 const doneReply = `  Reproduced: how (or that you couldn't, and why)
@@ -96,8 +102,9 @@ ${rules}
 For each note:
 1. Mark it in progress:  ${cli} note status ${first} 'In progress' ${app}
 2. Reproduce it, find the cause, fix it and check the fix, as above.
-3. Reply in this shape, short and plain. Pass the text on standard input:
-   ${cli} note reply ${first} --by '${p.by}' --agent --text - ${app}
+3. Reply in this shape, short and plain, with your screenshots if you have them. Pass the text
+   on standard input:
+   ${cli} note reply ${first} --by '${p.by}' --agent --text - ${app} [--screenshot before.png --screenshot after.png]
 ${doneReply}
 4. Mark it ready:  ${cli} note status ${first} 'Ready to check' ${app}
 
@@ -144,8 +151,9 @@ export function resumePrompt(p: { abbreviation: string; note: string; by: string
   ${cli} note show ${id} ${app}
 
 - If they OK'd your plan: make the change and its test, check it in the running app the way you
-  reproduced the problem, and commit on this branch. Then reply in this shape, and mark it ready:
-  ${cli} note reply ${id} --by '${p.by}' --agent --text - ${app}
+  reproduced the problem, and commit on this branch. Then reply in this shape, with your before and
+  after screenshots if you have them, and mark it ready:
+  ${cli} note reply ${id} --by '${p.by}' --agent --text - ${app} [--screenshot before.png --screenshot after.png]
 ${doneReply}
   ${cli} note status ${id} 'Ready to check' ${app}
 - If they asked something or want a different plan: answer, or post the new plan, as a question

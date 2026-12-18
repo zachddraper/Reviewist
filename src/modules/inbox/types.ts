@@ -48,6 +48,8 @@ export type NoteView = NoteSummary & {
     asks?: boolean;
     /** A mark added with this reply. Its screenshot is at `notes/<id>/screenshot/<file>`. */
     addition?: { page?: string; device?: string; mark?: NoteView["mark"]; codeLocation?: string; screenshot?: string };
+    /** Pictures attached to the reply, such as before and after (decision 0034), at `notes/<id>/screenshot/<file>`. */
+    screenshots?: { file: string; caption: string }[];
   }[];
 };
 

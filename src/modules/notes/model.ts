@@ -33,6 +33,16 @@ export type Reply = {
   asks?: boolean;
   /** A new mark added to the note with this reply, from the app's pages. */
   addition?: Addition;
+  /** Pictures attached to the reply, such as an agent's before and after screenshots (decision 0034). */
+  screenshots?: ReplyScreenshot[];
+};
+
+/** A picture kept in the note's folder with a reply. */
+export type ReplyScreenshot = {
+  /** File name inside the note's folder, such as reply-1.png. */
+  file: string;
+  /** A short caption, such as Before. */
+  caption: string;
 };
 
 /** A mark added to an existing note: where it was made and what it showed. */

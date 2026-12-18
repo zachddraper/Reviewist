@@ -140,6 +140,10 @@ ${menuTheme}
 .added-head span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .added img { max-height: 24vh; }
 .added pre { margin: 0; }
+.shots { margin-top: 8px; display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.shots figure { margin: 0; display: grid; gap: 4px; min-width: 0; }
+.shots figcaption { color: var(--rv-muted); font-size: 12px; line-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.detail .shots img { width: 100%; max-height: 24vh; object-fit: contain; cursor: zoom-in; }
 button.link { background: none; border: 0; padding: 0; height: auto; color: var(--rv-text); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .detail .keys { color: var(--rv-muted); font-size: 12px; line-height: 16px; }
 .detail textarea { min-height: 64px; }

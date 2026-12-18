@@ -7,7 +7,7 @@
  * of our headings are escaped so they can't start a section.
  */
 import { Document, isMap, isSeq, parseDocument } from "yaml";
-import { type Addition, isStatus, isTag, type Mark, type Note, type NoteFields, type NoteStatus, type Reply } from "./model.ts";
+import { type Addition, isStatus, isTag, type Mark, type Note, type NoteFields, type NoteStatus, type Reply, type ReplyScreenshot } from "./model.ts";
 
 export type ParsedNote = Omit<Note, "folder" | "archived">;
 
@@ -175,9 +175,36 @@ function renderAddition(a: Addition): string {
   return parts.join("\n");
 }
 
+/** Starts the part of a reply that holds its pictures (decision 0034). */
+const screenshotsHeading = "#### Screenshots";
+
+/** A caption kept to one short line that can't end the image's alt text. */
+export function screenshotCaption(caption: string): string {
+  return oneLine(caption).replace(/[[\]()\\]/g, "").slice(0, 40).trim() || "Screenshot";
+}
+
+function renderScreenshots(shots: readonly ReplyScreenshot[]): string {
+  return `${screenshotsHeading}\n\n${shots.map((s) => `![${screenshotCaption(s.caption)}](${encodeURI(s.file)})`).join("\n")}\n`;
+}
+
 export function renderReply(reply: Reply): string {
-  const body = `${replyHeading(reply)}\n\n${escapeText(reply.text)}\n`;
+  let body = `${replyHeading(reply)}\n\n${escapeText(reply.text)}\n`;
+  if (reply.screenshots?.length) body += `\n${renderScreenshots(reply.screenshots)}`;
   return reply.addition ? `${body}\n${renderAddition(reply.addition)}` : body;
+}
+
+/** Takes the reply's pictures out of its lines (they come before any added mark). */
+function takeScreenshots(lines: string[]): { lines: string[]; screenshots?: ReplyScreenshot[] } {
+  const at = lines.findIndex((l) => l.trim() === screenshotsHeading);
+  if (at < 0) return { lines };
+  let end = lines.findIndex((l, i) => i > at && l.trim() === additionHeading);
+  if (end < 0) end = lines.length;
+  const screenshots: ReplyScreenshot[] = [];
+  for (const l of lines.slice(at + 1, end)) {
+    const m = /^!\[([^\]]*)\]\(([^)]+)\)\s*$/.exec(l.trim());
+    if (m) screenshots.push({ caption: m[1] as string, file: decodeURI(m[2] as string) });
+  }
+  return { lines: [...lines.slice(0, at), ...lines.slice(end)], ...(screenshots.length ? { screenshots } : {}) };
 }
 
 /** Splits a reply's lines into its text and the added mark, ignoring headings in code. */
@@ -294,8 +321,9 @@ function parseReplies(text: string): Reply[] {
   let buf: string[] = [];
   const push = () => {
     if (!cur) return;
-    const { text, addition } = parseReplyBody(buf);
-    replies.push({ ...cur, text, ...(addition ? { addition } : {}) });
+    const { lines, screenshots } = takeScreenshots(buf);
+    const { text, addition } = parseReplyBody(lines);
+    replies.push({ ...cur, text, ...(screenshots ? { screenshots } : {}), ...(addition ? { addition } : {}) });
   };
   for (const line of text.split("\n")) {
     const h = /^### (.*) · (\S+)\s*$/.exec(line);

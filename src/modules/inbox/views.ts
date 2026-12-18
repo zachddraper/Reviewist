@@ -50,6 +50,7 @@ export function view(app: string, projectDir: string, n: Note, options: { inApp:
       ...(r.author ? { author: r.author } : {}),
       ...(r.asks ? { asks: true } : {}),
       ...(r.addition ? { addition: r.addition } : {}),
+      ...(r.screenshots?.length ? { screenshots: r.screenshots } : {}),
     })),
   };
 }

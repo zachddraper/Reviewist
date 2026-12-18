@@ -77,8 +77,9 @@ export const usage = `Usage: reviewist <command>
   note add --title TEXT [--text TEXT|-] [--tag Bug] [--page PATH]
   note list [--all]
   note show <id>
-  note reply <id> --by NAME --text TEXT|- [--agent] [--ask]
-                                                  --agent: written by an agent (as is a reply by an agent's name); --ask: waits for your answer
+  note reply <id> --by NAME --text TEXT|- [--agent] [--ask] [--screenshot FILE]...
+                                                  --agent: written by an agent (as is a reply by an agent's name); --ask: waits for your answer;
+                                                  --screenshot: a PNG or JPEG shown with the reply, captioned by its file name (before.png: Before)
   note status <id> <New|In progress|Ready to check>
   archive clear [--app FB]                        Delete the app's closed notes for good (asks first)
 
@@ -259,6 +260,7 @@ async function noteCommand(db: Database, args: string[]): Promise<void> {
       agent: { type: "boolean" },
       ask: { type: "boolean" },
       all: { type: "boolean" },
+      screenshot: { type: "string", multiple: true },
     },
   });
   const app = appFrom(db, values.app);
@@ -302,7 +304,8 @@ async function noteCommand(db: Database, args: string[]): Promise<void> {
       const by = values.by;
       const byAgent = listAgents(db).some((a) => a.name.trim().toLowerCase() === by.trim().toLowerCase());
       const author = values.agent || asks || byAgent ? ("agent" as const) : undefined;
-      const note = addReply(dir, id(), { by: values.by, text, ...(author ? { author } : {}), ...(asks ? { asks } : {}) }, abbr);
+      const pictures = (values.screenshot ?? []).map(readPicture);
+      const note = addReply(dir, id(), { by: values.by, text, ...(author ? { author } : {}), ...(asks ? { asks } : {}) }, abbr, pictures);
       return out(json, note, () => console.log(asks ? `Asked on ${note.id}. It shows Needs you until someone answers.` : `Replied on ${note.id}.`));
     }
     case "status": {
@@ -316,6 +319,18 @@ async function noteCommand(db: Database, args: string[]): Promise<void> {
     default:
       throw new UsageError(usage);
   }
+}
+
+/** A picture for `note reply --screenshot`: its bytes, and a caption from its file name. */
+function readPicture(file: string): { bytes: Uint8Array; caption: string } {
+  let bytes: Uint8Array;
+  try {
+    bytes = fs.readFileSync(file);
+  } catch {
+    throw new UsageError(`Can't read the screenshot ${file}.`);
+  }
+  const name = path.parse(file).name.replace(/[-_]+/g, " ").trim();
+  return { bytes, caption: name ? name[0]!.toUpperCase() + name.slice(1) : "Screenshot" };
 }
 
 function settingsCommand(db: Database, args: string[]): void {
