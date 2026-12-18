@@ -88,7 +88,9 @@ session in a worktree of its own. It never merges.
 **How agents work.** An agent reproduces the problem before changing code, names its root cause,
 adds a test where it can, checks the fix in the running app and fixes only that note (anything
 else it notices becomes a new note). When a note is unclear it asks. Its plan and its reply say
-**Reproduced**, **Cause**, **Plan** or **Changed**, **Check** and **Risks**.
+**Reproduced**, **Cause**, **Plan** or **Changed**, **Check** and **Risks**. When it can take screenshots, its
+reply shows one from before the fix and one from after (`note reply --screenshot`, up to four
+PNG or JPEG pictures, captioned by their file names).
 
 **Chat in the note.** A Claude Code session first reproduces and looks into the note and posts what it found
 and its plan in the note, then waits: the note and the badge show **Needs you** (amber). Answer
@@ -117,6 +119,7 @@ Notes by command (agents use the same commands):
     reviewist note show FB-42
     reviewist note reply FB-42 --by Claude --text "Fixed in OrderCard"
     reviewist note reply FB-42 --by Claude --ask --text "Plan: ... OK to go ahead?"   # waits: Needs you
+    reviewist note reply FB-42 --by Claude --text - --screenshot before.png --screenshot after.png
     reviewist note status FB-42 "Ready to check"
     reviewist settings
 

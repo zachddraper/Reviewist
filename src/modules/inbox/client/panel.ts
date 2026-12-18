@@ -656,6 +656,20 @@ export function makePanel(options: PanelOptions): Panel {
           waits.append(el("span", "amber-dot"), el("span", undefined, "Waiting for your OK"));
           item.append(waits);
         }
+        if (r.screenshots?.length) {
+          const shots = el("div", "shots");
+          for (const s of r.screenshots) {
+            const fig = el("figure");
+            const img = el("img");
+            img.src = api.screenshot(n.id, s.file);
+            img.alt = `${s.caption}, from ${r.by}`;
+            img.loading = "lazy";
+            img.addEventListener("click", () => showPicture(img.getRootNode() as ShadowRoot, img.src, img.alt));
+            fig.append(el("figcaption", undefined, s.caption), img);
+            shots.append(fig);
+          }
+          item.append(shots);
+        }
         const a = r.addition;
         if (a) {
           const added = el("div", "added");

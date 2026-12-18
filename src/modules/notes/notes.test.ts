@@ -189,6 +189,30 @@ test("a new mark added to a note keeps its place, screenshot and tags, and later
   assert.throws(() => addToNote(dir, "FB-1", { by: "Owner", text: "x", addition: {} }), /closed/);
 });
 
+test("a reply keeps its before and after screenshots, and refuses files that aren't pictures (decision 0034)", () => {
+  const dir = project();
+  createNote(dir, "FB", note());
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+  const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 2]);
+  const n = addReply(dir, "FB-1", { by: "Claude", author: "agent", text: "Fixed.\n#### Screenshots\nnot a heading" }, undefined, [
+    { bytes: png, caption: "Before" },
+    { bytes: jpg, caption: "After ](x.png) [" },
+  ]);
+  const r = n.replies[0];
+  assert.equal(r?.text, "Fixed.\n#### Screenshots\nnot a heading");
+  assert.deepEqual(r?.screenshots, [
+    { file: "reply-1.png", caption: "Before" },
+    { file: "reply-2.jpg", caption: "After x.png" },
+  ]);
+  assert.ok(fs.existsSync(path.join(n.folder, "reply-2.jpg")));
+  const later = addToNote(dir, "FB-1", { by: "Owner", text: "Also here.", addition: { page: "/" } });
+  assert.deepEqual(later.replies[0]?.screenshots?.map((s) => s.file), ["reply-1.png", "reply-2.jpg"]);
+  assert.equal(addReply(dir, "FB-1", { by: "Claude", text: "Again." }, undefined, [{ bytes: png, caption: "After" }]).replies[2]?.screenshots?.[0]?.file, "reply-3.png");
+  assert.throws(() => addReply(dir, "FB-1", { by: "Claude", text: "x" }, undefined, [{ bytes: new TextEncoder().encode("<svg/>"), caption: "x" }]), /isn't a PNG or JPEG/);
+  assert.throws(() => addReply(dir, "FB-1", { by: "Claude", text: "x" }, undefined, Array(5).fill({ bytes: png, caption: "x" })), /at most 4/);
+  assert.equal(ok(findNote(dir, "FB-1")).replies.length, 3, "a refused reply isn't saved");
+});
+
 test("a note that is Ready to check or Won't do can be sent back to New without leaving its folder", () => {
   const dir = project();
   createNote(dir, "FB", note());

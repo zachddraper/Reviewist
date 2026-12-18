@@ -98,8 +98,9 @@ export function imageFromOwnPage(req: http.IncomingMessage): boolean {
 const screenshotName = /^[\w-]+\.(jpe?g|png)$/i;
 
 function sendScreenshot(res: http.ServerResponse, n: Note, added?: string): void {
-  // The note's own screenshot, or one added with a reply. Only files the note names.
-  const name = added === undefined ? n.screenshot : n.replies.find((r) => r.addition?.screenshot === added)?.addition?.screenshot;
+  // The note's own screenshot, or one added or attached with a reply. Only files the note names.
+  const named = (r: Note["replies"][number]) => [r.addition?.screenshot, ...(r.screenshots ?? []).map((s) => s.file)];
+  const name = added === undefined ? n.screenshot : n.replies.flatMap(named).find((f) => f === added);
   const file = name && screenshotName.test(name) ? path.join(n.folder, name) : undefined;
   if (!file || !fs.existsSync(file)) throw new HttpError(404, `${n.id} has no screenshot.`);
   res.writeHead(200, {

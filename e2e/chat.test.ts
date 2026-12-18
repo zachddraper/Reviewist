@@ -91,3 +91,36 @@ for (const size of [
     await page.close();
   });
 }
+
+test("an agent's reply shows its before and after screenshots, and a click opens one (decision 0034)", async () => {
+  const id = /Saved (CH-\d{6})/.exec(app.reviewist("note", "add", "--title", "Header logo is blurry", "--tag", "Bug"))?.[1];
+  assert.ok(id);
+  const page = await browser.newPage({ viewport: { width: 1300, height: 850 } });
+  await page.goto(url);
+  const pics = fs.mkdtempSync(path.join(os.tmpdir(), "rv-e2e-shots-"));
+  await page.screenshot({ path: path.join(pics, "before.png"), clip: { x: 0, y: 0, width: 600, height: 300 } });
+  await page.screenshot({ path: path.join(pics, "after.png"), clip: { x: 0, y: 300, width: 600, height: 300 } });
+  app.reviewist("note", "reply", id, "--by", "Claude", "--agent", "--text", "Cause: the logo was scaled up.", "--screenshot", path.join(pics, "before.png"), "--screenshot", path.join(pics, "after.png"));
+  assert.match(fs.readFileSync(path.join(app.dir, "reviewist", id, "NOTE.md"), "utf8"), /#### Screenshots\n\n!\[Before\]\(reply-1\.png\)\n!\[After\]\(reply-2\.png\)/);
+
+  const o = page.locator("reviewist-overlay");
+  await o.locator("button.button").click();
+  await o.locator(".notes-pill").click();
+  await o.locator(".row", { hasText: id }).click();
+  const shots = o.locator(".detail .reply.agent .shots figure");
+  await shots.nth(1).locator("img").waitFor();
+  assert.deepEqual(await shots.locator("figcaption").allTextContents(), ["Before", "After"]);
+  type Picture = { naturalWidth: number; decode: () => Promise<void> };
+  for (const img of await shots.locator("img").all()) {
+    const width = await img.evaluate(async (i) => {
+      const pic = i as unknown as Picture;
+      await pic.decode();
+      return pic.naturalWidth;
+    });
+    assert.ok(width > 0, "the picture loads");
+  }
+  if (process.env.CHAT_SHOTS) await page.screenshot({ path: path.join(process.env.CHAT_SHOTS, "chat-reply-screenshots-desktop.png") });
+  await shots.first().locator("img").click();
+  await o.locator(".rv-lightbox img").waitFor({ timeout: 5000 });
+  await page.close();
+});
