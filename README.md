@@ -85,7 +85,12 @@ that gets the prompt on its standard input. Claude Code needs its command-line t
 checks both. Then in the notes panel, open a note (or select several) and press **Send to Claude**. Each note gets its own background
 session in a worktree of its own. It never merges.
 
-**Chat in the note.** A Claude Code session first looks into the note and posts what it found
+**How agents work.** An agent reproduces the problem before changing code, names its root cause,
+adds a test where it can, checks the fix in the running app and fixes only that note (anything
+else it notices becomes a new note). When a note is unclear it asks. Its plan and its reply say
+**Reproduced**, **Cause**, **Plan** or **Changed**, **Check** and **Risks**.
+
+**Chat in the note.** A Claude Code session first reproduces and looks into the note and posts what it found
 and its plan in the note, then waits: the note and the badge show **Needs you** (amber). Answer
 in the note: **OK, go ahead** (or any reply) resumes that same session with your answer. Once it
 has made the change it replies with what it did and how to check it, and marks the note Ready to

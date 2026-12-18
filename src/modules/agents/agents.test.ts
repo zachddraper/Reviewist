@@ -26,6 +26,8 @@ import {
   resumePrompt,
   agentsData,
   buildPrompt,
+  buildLivePrompt,
+  liveResumePrompt,
   chooseNotes,
   defaultAgent,
   getRun,
@@ -281,6 +283,35 @@ test("the resume prompt", () => {
   const p = resumePrompt({ abbreviation: "FB", note: "FB-000042", by: "Claude", cli: "rv" });
   assert.match(p, /rv note show FB-42 --app FB/);
   assert.match(p, /--ask/);
+});
+
+test("every prompt says to reproduce first, find the cause, stay in scope and reply in one shape (decision 0033)", () => {
+  const base = { appName: "A", abbreviation: "A", by: "X", inWorktree: true, cli: "rv" };
+  const first = [
+    buildPrompt({ ...base, notes: ["A-000001"] }),
+    buildPrompt({ ...base, notes: ["A-000001"], waitForOk: true }),
+    buildLivePrompt({ ...base, report: "7" }),
+    buildLivePrompt({ ...base, report: "7", waitForOk: true }),
+  ];
+  for (const p of first) {
+    assert.match(p, /Reproduce the problem before you change code/);
+    assert.match(p, /root cause/);
+    assert.match(p, /test that fails before the fix/);
+    assert.match(p, /running app/);
+    assert.match(p, /fix only this (note|report)/);
+    assert.match(p, /rv note add --title TEXT --text - --app A/);
+    assert.match(p, /instead of guessing/);
+    assert.match(p, /Reproduced: how \(or that you couldn't, and why\)/);
+    assert.match(p, /Cause: /);
+    assert.match(p, /Risks: /);
+    assert.doesNotMatch(p, /"/, "single quotes only, so it passes as one argument");
+  }
+  assert.match(first[0], /Changed: /);
+  assert.match(first[1], /Plan: [\s\S]*OK to go ahead\?/);
+  for (const p of [resumePrompt({ abbreviation: "A", note: "A-000001", by: "X", cli: "rv" }), liveResumePrompt({ abbreviation: "A", report: "7", by: "X", cli: "rv" })]) {
+    assert.match(p, /way you\s+reproduced the problem/);
+    assert.match(p, /Changed: /);
+  }
 });
 
 test("Send refuses when Claude Code isn't signed in or doesn't trust the project", async () => {
