@@ -306,8 +306,8 @@ test("every prompt says to reproduce first, find the cause, stay in scope and re
     assert.match(p, /Risks: /);
     assert.doesNotMatch(p, /"/, "single quotes only, so it passes as one argument");
   }
-  assert.match(first[0], /Changed: /);
-  assert.match(first[1], /Plan: [\s\S]*OK to go ahead\?/);
+  assert.match(first[0] ?? "", /Changed: /);
+  assert.match(first[1] ?? "", /Plan: [\s\S]*OK to go ahead\?/);
   for (const p of [resumePrompt({ abbreviation: "A", note: "A-000001", by: "X", cli: "rv" }), liveResumePrompt({ abbreviation: "A", report: "7", by: "X", cli: "rv" })]) {
     assert.match(p, /way you\s+reproduced the problem/);
     assert.match(p, /Changed: /);
