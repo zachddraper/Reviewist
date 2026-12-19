@@ -20,3 +20,16 @@ export function statusChips<T>(items: readonly T[], order: readonly string[], st
   const counts = order.map((status) => ({ status, count: items.filter((i) => statusOf(i) === status).length }));
   return [{ status: "", count: items.length }, ...counts.filter((c) => c.count > 0 || c.status === current)];
 }
+
+/** The notes panel's two windows (decision 0036): Dev holds `reviewist/` notes, Live the live app's records. */
+export const workspaces = ["dev", "live"] as const;
+export type Workspace = (typeof workspaces)[number];
+export const isWorkspace = (v: unknown): v is Workspace => v === "dev" || v === "live";
+
+/** Which window a session's item belongs to: a live record is `live:<id>`, anything else a note. */
+export const workspaceOfRef = (ref: string): Workspace => (ref.startsWith("live:") ? "live" : "dev");
+
+/** The sessions each window's Sessions tab lists: a session goes where its first item is. */
+export function sessionsIn<T extends { notes: readonly string[] }>(runs: readonly T[], workspace: Workspace): T[] {
+  return runs.filter((r) => workspaceOfRef(r.notes[0] ?? "") === workspace);
+}

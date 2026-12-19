@@ -31,7 +31,7 @@ const titleLength = 80;
 /** Who an addition from the app's pages is by. There's no sign-in, so it's the owner's side. */
 const addedBy = "Owner";
 
-class BadRequest extends Error {
+export class BadRequest extends Error {
   readonly status: number;
   constructor(message: string, status = 400) {
     super(message);

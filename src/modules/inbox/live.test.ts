@@ -12,7 +12,8 @@ import { type Gateway, startGateway } from "../../core/gateway/index.ts";
 import { feedbackApi, feedbackHandler, type FeedbackApi, type FeedbackStore } from "../feedback/index.ts";
 import { ensureNotesFolder } from "../notes/index.ts";
 import { setSetting } from "../settings/index.ts";
-import { appNoteRoutes, forgetLiveList, forgetReviewerKey, LiveError, type LiveList, type LiveView, newReviewerKey, parseSource, readReviewerKey, saveReviewerKey } from "./index.ts";
+import { appNoteRoutes, type BadgeData, forgetLiveList, forgetReviewerKey, LiveError, type LiveList, type LiveView, newReviewerKey, parseSource, readReviewerKey, saveReviewerKey } from "./index.ts";
+import { sessionsIn, workspaceOfRef } from "./shared.ts";
 
 const tmp = (prefix: string) => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 process.env.REVIEWIST_HOME = tmp("rv-live-home-");
@@ -44,6 +45,7 @@ let live: http.Server;
 let livePort = 0;
 let gw: Gateway;
 let ann: FeedbackApi;
+let appId = 0;
 const ours = { "x-reviewist": "1", "content-type": "application/json" };
 const api = "/__reviewist/api/inbox/";
 
@@ -65,8 +67,9 @@ before(async () => {
 
   const dir = tmp("rv-live-app-");
   ensureNotesFolder(dir, { trackInGit: false });
-  const id = Number(db.prepare("INSERT INTO apps (name, abbreviation, project_dir, framework, dev_command, connected_at) VALUES ('Feedback', 'FB', ?, 'other', 'node x', ?)").run(dir, new Date().toISOString()).lastInsertRowid);
-  gw = await startGateway({ listen: { port: 0, host: "127.0.0.1" }, target: { port: 9 }, overlayScript: () => "", routes: appNoteRoutes({ abbreviation: "FB", projectDir: dir }, { db }) });
+  const id = (appId = Number(db.prepare("INSERT INTO apps (name, abbreviation, project_dir, framework, dev_command, connected_at) VALUES ('Feedback', 'FB', ?, 'other', 'node x', ?)").run(dir, new Date().toISOString()).lastInsertRowid));
+  const locate = { projectDir: dir, fetchDev: () => Promise.reject(new Error("no dev server")) };
+  gw = await startGateway({ listen: { port: 0, host: "127.0.0.1" }, target: { port: 9 }, overlayScript: () => "", routes: appNoteRoutes({ abbreviation: "FB", projectDir: dir }, { db, locate }) });
   setSetting(db, "feedback.source", endpoint, { appId: id });
 });
 
@@ -150,4 +153,136 @@ test("a report's screenshot is served from here, and a missing report reads as m
 test("only a page on this address can read the Live tab", async () => {
   const r = await fetch(`http://127.0.0.1:${gw.port}${api}live`);
   assert.equal(r.status, 403);
+});
+
+/** A note marked in the Live window, as the overlay sends it. */
+const marked = (clientId: string, text: string, tags: string[] = ["Bug"]) => ({
+  clientId,
+  text,
+  tags,
+  capture: {
+    page: "/orders",
+    device: "Chrome 140, 1280x800",
+    mark: { kind: "item", x: 10, y: 20, width: 100, height: 40, viewport: "1280x800", selector: "button.save" },
+    html: '<button class="save">Save</button>',
+    screenshot: "data:image/jpeg;base64,/9j/4AAQ",
+  },
+});
+
+test("a note marked in Live goes to the live app as a Developer note, seen by reviewers only, once", async () => {
+  const sent = await call<{ id: string }>("live/new", { method: "POST", body: marked("live-note-0001", "Save is misaligned on orders") });
+  assert.equal(sent.status, 201);
+  const kept = saved.get(sent.data.id) as Record<string, unknown>;
+  assert.equal(kept.from, "developer");
+  assert.equal(kept.kind, "bug");
+  assert.equal(kept.html, '<button class="save">Save</button>', "keeps the developer detail");
+  assert.equal(kept.page, "/orders");
+
+  const again = await call<{ id: string }>("live/new", { method: "POST", body: marked("live-note-0001", "Save is misaligned on orders") });
+  assert.deepEqual([again.status, again.data.id], [200, sent.data.id], "a retry sends nothing new");
+
+  const list = await call<LiveList>("live");
+  assert.ok(list.data.reports.some((r) => r.id === sent.data.id), "the list is read again after a send");
+  assert.ok(!(await ann.mine()).some((r) => r.id === sent.data.id), "no app user sees it");
+
+  const idea = await call<{ id: string }>("live/new", { method: "POST", body: marked("live-note-0002", "Make the total bigger", ["Idea"]) });
+  assert.equal((saved.get(idea.data.id) as { kind: string }).kind, "change");
+});
+
+test("a Live note is checked where it enters", async () => {
+  const bad = (body: unknown) => call("live/new", { method: "POST", body });
+  assert.equal((await bad({ ...marked("live-note-0003", ""), text: "" })).status, 400);
+  assert.equal((await bad({ ...marked("live-note-0004", "x"), capture: { page: "/" } })).status, 400, "no mark");
+  assert.equal((await bad({ ...marked("live-note-0005", "x"), addTo: "FB-1" })).status, 400, "no adding to a live record");
+  assert.equal((await call("live/new")).status, 405);
+});
+
+test("Archive sets Fixed and Reopen sets New on a live record", async () => {
+  const id = (await call<LiveList>("live?fresh")).data.reports[0]!.id;
+  const archived = await call<LiveView>(`live/${id}/archive`, { method: "POST" });
+  assert.deepEqual([archived.data.status, archived.data.userStatus], ["Closed", "Fixed"]);
+  const reopened = await call<LiveView>(`live/${id}/reopen`, { method: "POST" });
+  assert.deepEqual([reopened.data.status, reopened.data.userStatus], ["New", "New"]);
+  assert.equal((await call(`live/${id}/archive`)).status, 405);
+});
+
+test("the badge says which window the panel is on", async () => {
+  assert.equal((await call<BadgeData>("badge")).data.workspace, "dev");
+  setSetting(db, "panel.lastWindow", "live", { appId });
+  assert.equal((await call<BadgeData>("badge")).data.workspace, "live");
+  setSetting(db, "panel.lastWindow", "dev", { appId });
+});
+
+test("Sessions split by window: live records in Live, notes in Dev", () => {
+  assert.equal(workspaceOfRef("live:42"), "live");
+  assert.equal(workspaceOfRef("FB-3"), "dev");
+  const runs = [{ id: 1, notes: ["FB-1"] }, { id: 2, notes: ["live:7", "live:8"] }, { id: 3, notes: ["FB-2", "FB-4"] }];
+  assert.deepEqual(sessionsIn(runs, "dev").map((r) => r.id), [1, 3]);
+  assert.deepEqual(sessionsIn(runs, "live").map((r) => r.id), [2]);
+});
+
+test("a live record's session can be read from this app's pages, and another app's can't", async () => {
+  const insert = (app: number, notes: string[]) =>
+    Number(
+      db
+        .prepare("INSERT INTO agent_runs (app_id, agent_name, agent_type, notes, run_dir, state, started_at) VALUES (?, 'Claude', 'claude-code', ?, ?, 'finished', ?)")
+        .run(app, JSON.stringify(notes), tmp("rv-run-"), new Date().toISOString()).lastInsertRowid,
+    );
+  const other = Number(db.prepare("INSERT INTO apps (name, abbreviation, project_dir, framework, dev_command, connected_at) VALUES ('Other', 'OT', ?, 'other', 'node x', ?)").run(tmp("rv-other-"), new Date().toISOString()).lastInsertRowid);
+  assert.equal((await call(`agents/runs/${insert(appId, ["live:1"])}/log`)).status, 200);
+  assert.equal((await call(`agents/runs/${insert(other, ["live:1"])}/log`)).status, 404);
+});
+
+/** GitHub's issues API, in memory: a repository nobody can see (so it counts as public). */
+function fakeGithub() {
+  const issues: Record<string, unknown>[] = [];
+  return {
+    issues,
+    fetch: (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input));
+      const method = init?.method ?? "GET";
+      const ok = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
+      if (url.pathname === "/repos/owner/app") return ok({ message: "Not Found" }, 404);
+      if (url.pathname === "/repos/owner/app/issues" && method === "POST") {
+        const body = JSON.parse(String(init?.body)) as { labels: string[] };
+        const issue = { number: issues.length + 1, ...body, labels: body.labels.map((name) => ({ name })), state: "open", comments: 0, created_at: "2026-12-19T10:00:00Z", author_association: "OWNER", user: { login: "dev", type: "User" } };
+        issues.push(issue);
+        return ok(issue, 201);
+      }
+      if (url.pathname === "/repos/owner/app/issues") return ok(url.searchParams.get("page") === "1" ? [...issues].reverse() : []);
+      return ok({ message: "Not Found" }, 404);
+    }) as typeof fetch,
+  };
+}
+
+test("with GitHub issues, a Live note becomes an issue without the agent label or code detail on a public repository", async (t) => {
+  const gh = fakeGithub();
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) =>
+    String(input).startsWith("https://api.github.com/") ? gh.fetch(input, init) : realFetch(input, init)) as typeof fetch;
+  process.env.REVIEWIST_GH = path.resolve("e2e/fixtures/fake-gh.mjs");
+  t.after(() => {
+    globalThis.fetch = realFetch;
+    delete process.env.REVIEWIST_GH;
+  });
+  const dir = tmp("rv-live-gh-");
+  ensureNotesFolder(dir, { trackInGit: false });
+  const id = Number(db.prepare("INSERT INTO apps (name, abbreviation, project_dir, framework, dev_command, connected_at) VALUES ('Hub', 'GH', ?, 'other', 'node x', ?)").run(dir, new Date().toISOString()).lastInsertRowid);
+  setSetting(db, "feedback.source", "github:owner/app", { appId: id });
+  const ghGw = await startGateway({
+    listen: { port: 0, host: "127.0.0.1" },
+    target: { port: 9 },
+    overlayScript: () => "",
+    routes: appNoteRoutes({ abbreviation: "GH", projectDir: dir }, { db, locate: { projectDir: dir, fetchDev: () => Promise.reject(new Error("none")) } }),
+  });
+  t.after(() => ghGw.close());
+  const post = (p: string, body: unknown) => realFetch(`http://127.0.0.1:${ghGw.port}${api}${p}`, { method: "POST", headers: ours, body: JSON.stringify(body) });
+
+  const r = await post("live/new", marked("live-note-gh01", "Header overlaps on phones"));
+  assert.equal(r.status, 201);
+  const issue = gh.issues[0] as { labels: { name: string }[]; body: string };
+  assert.deepEqual(issue.labels.map((l) => l.name), ["feedback", "bug"], "never the reviewist label");
+  assert.doesNotMatch(issue.body, /class="save"/, "no marked HTML on a public repository");
+  const list = (await (await realFetch(`http://127.0.0.1:${ghGw.port}${api}live`, { headers: ours })).json()) as LiveList;
+  assert.equal(list.reports[0]?.title, "Header overlaps on phones");
 });

@@ -68,6 +68,8 @@ export type InboxData = { apps: InboxApp[]; notes: NoteSummary[] };
 
 /** What the button in the app's pages shows. */
 export type BadgeData = {
+  /** The panel's window: the R badge turns red while it's Live (decision 0036). */
+  workspace: "dev" | "live";
   /** Open notes made since the dev server last started. */
   session: number;
   /** Every open note, to notice a change of status or a new reply. */

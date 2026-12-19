@@ -69,21 +69,19 @@ export async function serve(db: Database, options: ServeOptions, restart: (why: 
 
   const started: { gateway?: Awaited<ReturnType<typeof startGateway>> } = {};
   // Notes go to the main checkout; code is looked up in the checkout that is running.
-  const receive = noteRoutes({
-    notesProjectDir: app.projectDir,
-    abbreviation: app.abbreviation,
-    locate: {
-      projectDir: cwd,
-      fetchDev: (p) => (started.gateway ? started.gateway.fetchDev(p) : Promise.reject(new Error("The gateway isn't running."))),
-    },
-  });
+  const locate = {
+    projectDir: cwd,
+    fetchDev: (p: string) => (started.gateway ? started.gateway.fetchDev(p) : Promise.reject(new Error("The gateway isn't running."))),
+  };
+  const receive = noteRoutes({ notesProjectDir: app.projectDir, abbreviation: app.abbreviation, locate });
   // The app's pages see and change this app's open notes only (the plan's access limits).
   // The button counts notes made since the dev server last started, so a restart resets it.
   let sessionAfter = options.sessionAfter ?? lastNoteNumber(app.projectDir);
   const appNotes = appNoteRoutes(
     { abbreviation: app.abbreviation, projectDir: app.projectDir },
     // The panel shows a release on offer; installing it is a command on the PC (decision 0018).
-    { sessionAfter: () => sessionAfter, db, updates: () => releases.api.state() },
+    // A note marked in the Live window is located in the same checkout, then sent to the live app (decision 0036).
+    { sessionAfter: () => sessionAfter, db, updates: () => releases.api.state(), locate },
   );
   const routes: GatewayOptions["routes"] = async (req, res, path) => (await receive(req, res, path)) || appNotes(req, res, path);
 

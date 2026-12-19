@@ -110,6 +110,14 @@ export const definitions: readonly SettingDefinition[] = [
     maxLength: 500,
     perApp: true,
   },
+  {
+    key: "panel.lastWindow",
+    description: "The notes panel's window it opens on, dev or live: the one used last (decision 0036)",
+    type: "choice",
+    default: "dev",
+    choices: ["dev", "live"],
+    perApp: true,
+  },
 ];
 
 export function findDefinition(key: string): SettingDefinition | undefined {

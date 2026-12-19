@@ -53,6 +53,10 @@ export const api = {
   liveStatus: (id: string, status: string) => call<LiveView>(`live/${encodeURIComponent(id)}/status`, { method: "POST", body: { status } }),
   liveSend: (reports: string[], agent?: string) => call<{ runs: number[]; data: AgentsData }>("live/send", { method: "POST", body: { reports, agent } }),
   livePrompt: (reports: string[], agent?: string) => call<{ prompt: string }>("live/prompt", { method: "POST", body: { reports, agent } }),
+  // Dev and Live windows (decision 0036): a note marked in Live, and Archive / Reopen on a live record.
+  liveNew: (note: { clientId: string; text: string; tags: string[]; capture: unknown }) => call<{ id: string }>("live/new", { method: "POST", body: note }),
+  liveArchive: (id: string) => call<LiveView>(`live/${encodeURIComponent(id)}/archive`, { method: "POST" }),
+  liveReopen: (id: string) => call<LiveView>(`live/${encodeURIComponent(id)}/reopen`, { method: "POST" }),
   liveScreenshot: (id: string) => `${appApi}live/${encodeURIComponent(id)}/screenshot`,
   screenshot: (id: string, file?: string) => `${appApi}${at(id)}/screenshot${file ? `/${encodeURIComponent(file)}` : ""}`,
 };
