@@ -58,7 +58,7 @@ If the app's usual port (such as 3000) is already taken, Reviewist uses the next
 (3001, 3002 and so on) and prints the address. A port you choose with `--port` or `PORT` is never changed.
 
 ### Notes panel
-The notes panel inside the app is the inbox. Reviewist's button is the R badge. A small circle at its top right counts the notes made since
+The notes panel inside the app is the inbox. Reviewist's button is the R badge. Drag it to move it and the Next.js badge together to another corner. A small circle at its top right counts the notes made since
 the dev server started, and turns blue when a note changes, such as an agent marking it Ready to
 check. While marking it turns amber with a check (press the check to stop), and a grey **Notes**
 pill comes out from under it, away from the screen's edge. Its menus and

@@ -288,8 +288,7 @@ function boot(): void {
   window.addEventListener("pointerup", () => {
     if (train && !train.home) train.home = predictHome();
   }, { capture: true, signal });
-  const trainTo = (s: number) => {
-    const t = (train as NonNullable<typeof train>).trail;
+  const trainTo = (s: number, t: TrailPoint[] = (train as NonNullable<typeof train>).trail) => {
     let k = 1;
     while (k < t.length - 1 && (t[k] as { s: number }).s < s) k++;
     const a = t[k - 1] as { x: number; y: number; s: number };
@@ -342,6 +341,106 @@ function boot(): void {
     st.top = `${train.pos.y}px`;
     placeBanner();
     return docked && train.s >= behind - 0.5;
+  };
+  /**
+   * Dragging the button drags the badge too, the other way round from dragging the badge: the
+   * button follows the pointer and the badge follows it like a train car, along its path the
+   * docked distance behind (the owner, 2026-12-19). Let go, the badge snaps to a corner as it
+   * does when dragged by hand, and the button heads for its place beside it. The framework moves
+   * its own badge (`dragBadge`), so its corner rules and snap stay its own.
+   */
+  let dragPress: { id: number; x: number; y: number } | undefined;
+  let lead: {
+    id: number; grab: { x: number; y: number }; pointer: { x: number; y: number }; trail: TrailPoint[];
+    s: number; at: number; apart: number; size: number; moveBadge: (x: number, y: number) => void; badgeTrail: TrailPoint[];
+  } | undefined;
+  /** A drag ends with a click on whatever is under the pointer; it isn't a dragPress. */
+  let swallowClick = false;
+  button.addEventListener("pointerdown", (e) => {
+    swallowClick = false;
+    if (e.button === 0 && e.isPrimary && !lead && !train) dragPress = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  }, { signal });
+  const startLead = (e: PointerEvent, start: { x: number; y: number }) => {
+    dragPress = undefined;
+    const badgeEl = profile.badge?.();
+    if (!badgeEl || cornerOf(badgeEl) === "moving") return;
+    const r = badgeEl.getBoundingClientRect();
+    const b = button.getBoundingClientRect();
+    const from = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    const moveBadge = profile.dragBadge?.(from.x, from.y, e.pointerId, e.pointerType);
+    if (!moveBadge) return;
+    if (notes.isOpen()) {
+      notes.close();
+      renderButton();
+    }
+    const now = performance.now();
+    const centre = { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+    const apart = Math.hypot(centre.x - from.x, centre.y - from.y);
+    lead = {
+      id: e.pointerId, grab: { x: start.x - b.left, y: start.y - b.top }, pointer: { x: e.clientX, y: e.clientY },
+      trail: [{ ...from, s: 0, t: now }, { ...centre, s: apart, t: now }], s: 0, at: now, apart, size: b.height,
+      moveBadge, badgeTrail: [{ ...from, s: 0, t: now }],
+    };
+    button.classList.add("following");
+    swallowClick = true;
+  };
+  window.addEventListener("pointermove", (e) => {
+    if (lead && e.pointerId === lead.id && e.isTrusted) {
+      // The pointer drives the button; the badge gets its own, trailing moves instead.
+      lead.pointer = { x: e.clientX, y: e.clientY };
+      e.stopImmediatePropagation();
+      return;
+    }
+    if (dragPress && e.pointerId === dragPress.id && Math.hypot(e.clientX - dragPress.x, e.clientY - dragPress.y) >= 5) {
+      startLead(e, dragPress);
+    }
+  }, { capture: true, signal });
+  const endLead = (e: PointerEvent) => {
+    if (dragPress?.id === e.pointerId) dragPress = undefined;
+    if (!lead || e.pointerId !== lead.id) return;
+    const b = button.getBoundingClientRect();
+    const now = performance.now();
+    train = { trail: lead.badgeTrail, at: now, s: 0, size: lead.size, pos: { x: b.left, y: b.top } };
+    lead = undefined;
+    train.home = predictHome();
+  };
+  window.addEventListener("pointerup", endLead, { capture: true, signal });
+  window.addEventListener("pointercancel", endLead, { capture: true, signal });
+  window.addEventListener("click", (e) => {
+    if (!swallowClick) return;
+    swallowClick = false;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, { capture: true, signal });
+  /** One frame of a drag from the button: the button at the pointer, the badge behind it. */
+  const leadStep = (now: number) => {
+    const l = lead as NonNullable<typeof lead>;
+    const dt = Math.min(0.05, (now - l.at) / 1000);
+    l.at = now;
+    const st = button.style;
+    const x = l.pointer.x - l.grab.x;
+    const y = l.pointer.y - l.grab.y;
+    st.right = st.bottom = "";
+    st.left = `${x}px`;
+    st.top = `${y}px`;
+    placeBanner();
+    const b = button.getBoundingClientRect();
+    const centre = { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+    const t = l.trail;
+    const last = t[t.length - 1] as TrailPoint;
+    const moved = Math.hypot(centre.x - last.x, centre.y - last.y);
+    if (moved > 0.5) t.push({ ...centre, s: last.s + moved, t: now });
+    const behind = Math.max(0, (t[t.length - 1] as TrailPoint).s - l.apart);
+    const ease = 1 - Math.exp(-dt / 0.14);
+    if (l.s < behind) l.s = Math.min(behind, l.s + (behind - l.s) * ease);
+    while (t.length > 2 && (t[1] as TrailPoint).s < l.s && now - (t[1] as TrailPoint).t > 150) t.shift();
+    const at = trainTo(l.s, t);
+    const prev = l.badgeTrail[l.badgeTrail.length - 1] as TrailPoint;
+    if (Math.hypot(at.x - prev.x, at.y - prev.y) > 0.5) {
+      l.badgeTrail.push({ ...at, s: prev.s + Math.hypot(at.x - prev.x, at.y - prev.y), t: now });
+      if (l.badgeTrail.length > 30) l.badgeTrail.shift();
+      l.moveBadge(at.x, at.y);
+    }
   };
   /** Slides the button from where it is into the place `place` gives it. */
   const dock = () => {
@@ -1298,6 +1397,11 @@ function boot(): void {
     };
     // Held from the badge's edges, only a change to its style, size or menu moves the button;
     // otherwise it follows the badge's measured position, such as while it's dragged.
+    if (lead) {
+      leadStep(performance.now());
+      placedFor = "";
+      return void requestAnimationFrame(track);
+    }
     const badgeEl = profile.badge?.();
     const corner = cornerOf(badgeEl);
     if (corner && corner !== "moving") lastCorner = corner;

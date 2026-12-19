@@ -27,7 +27,7 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   transition: scale 150ms cubic-bezier(0.23,0.88,0.26,0.92), background 150ms ease,
     top 220ms cubic-bezier(0.23,0.88,0.26,0.92), right 220ms cubic-bezier(0.23,0.88,0.26,0.92),
     bottom 220ms cubic-bezier(0.23,0.88,0.26,0.92), left 220ms cubic-bezier(0.23,0.88,0.26,0.92);
-  -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  -webkit-tap-highlight-color: transparent; touch-action: none; }
 .button:active { scale: .95; }
 .button.following, .notes-pill.following { transition: scale 150ms cubic-bezier(0.23,0.88,0.26,0.92), background 150ms ease; }
 @media (prefers-reduced-motion: reduce) { .button, .notes-pill { transition: background 150ms ease; } }
