@@ -4,7 +4,7 @@
  */
 import { CaptureError, limits, parseDevice, parseMark, parsePageError, parsePagePath, parseScreenshot, type PageError } from "../capture/shared.ts";
 import { isStatus, isVisibility, type Mark, type NoteStatus, statuses, type Visibility } from "../notes/shared.ts";
-import { isReportKind, type ReportKind } from "./report.ts";
+import { type DeveloperDetail, isReportKind, type ReportKind } from "./report.ts";
 
 export const feedbackLimits = {
   /** Same as a note's text. */
@@ -12,6 +12,11 @@ export const feedbackLimits = {
   appVersion: 100,
   errors: 10,
   id: 200,
+  /** Developer detail, in characters: the same as a note's. */
+  html: limits.html,
+  codeLocation: 4000,
+  snippet: 20_000,
+  snippetLanguage: 20,
   /** The whole request body, in characters: a screenshot and the rest. */
   body: limits.screenshot + 1_000_000,
 } as const;
@@ -27,7 +32,7 @@ export type ReportCapture = {
   errors?: PageError[];
 };
 
-export type SendInput = { kind: ReportKind; text: string; capture: ReportCapture };
+export type SendInput = { kind: ReportKind; text: string; capture: ReportCapture; developer?: DeveloperDetail };
 export type ReplyInput = { id: string; text: string; visibility?: Visibility };
 export type StatusInput = { id: string; status: NoteStatus };
 
@@ -97,9 +102,31 @@ export function parseCapture(v: unknown): ReportCapture {
   });
 }
 
+/**
+ * The code detail of a developer note (decision 0036). Only the reviewer key may send it; the
+ * route refuses it from anyone else before this runs.
+ */
+export function parseDeveloperDetail(v: unknown): DeveloperDetail {
+  if (v === undefined || v === null) return {};
+  if (!isObject(v)) throw new FeedbackInputError("developer must be an object.");
+  const out: DeveloperDetail = {};
+  for (const key of Object.keys(v)) {
+    if (key !== "html" && key !== "codeLocation" && key !== "snippet" && key !== "snippetLanguage") throw new FeedbackInputError(`developer.${key} isn't taken.`);
+    const value = v[key];
+    if (value === undefined || value === null || value === "") continue;
+    const max = feedbackLimits[key];
+    if (typeof value !== "string" || value.length > max) throw new FeedbackInputError(`developer.${key} must be text of at most ${max} characters.`);
+    if (key === "snippetLanguage" && !/^[A-Za-z0-9+#-]+$/.test(value)) throw new FeedbackInputError("developer.snippetLanguage must be a language name, such as tsx.");
+    out[key] = value;
+  }
+  return out;
+}
+
 export function parseSend(v: Record<string, unknown>): SendInput {
   if (!isReportKind(v.kind)) throw new FeedbackInputError("kind must be bug or change.");
-  return { kind: v.kind, text: words(v.text, "text"), capture: parseCapture(v.capture) };
+  const out: SendInput = { kind: v.kind, text: words(v.text, "text"), capture: parseCapture(v.capture) };
+  if (v.developer !== undefined && v.developer !== null) out.developer = parseDeveloperDetail(v.developer);
+  return out;
 }
 
 export function parseReply(v: Record<string, unknown>): ReplyInput {

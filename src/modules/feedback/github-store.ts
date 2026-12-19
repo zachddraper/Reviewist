@@ -3,11 +3,13 @@
  * with the developer's key on their server. Issues get the `feedback` label; replies are
  * comments. Only issues and comments written by the key (or anyone with write access) count,
  * so text an outsider posts on a public repository never reaches a user's inbox.
+ * A developer note (decision 0036) never gets the agent's label, and on a public repository
+ * it keeps no code detail: no code location, snippet or marked HTML.
  * Uses only `fetch` (no Node), so it runs on edge runtimes too.
  */
 import type { NoteStatus } from "../notes/shared.ts";
 import { commentBody, issueBody, issueLabels, issueTitle, readReplyMeta, readReportMeta, withStatus } from "./issue.ts";
-import { type NewReport, type ReportReply, reportSchemaVersion } from "./report.ts";
+import { developerDetailKeys, type NewReport, type ReportReply, reportSchemaVersion } from "./report.ts";
 import type { FeedbackStore, StoredReport } from "./store.ts";
 
 export type GithubIssuesStoreOptions = {
@@ -71,6 +73,29 @@ export function githubIssuesStore(options: GithubIssuesStoreOptions): FeedbackSt
     return { status: res.status, data: (await res.json()) as T };
   }
 
+  let isPublic: Promise<boolean> | undefined;
+  /** Whether anyone can read the repository. Anything unclear counts as public, the safe side. */
+  function repoIsPublic(): Promise<boolean> {
+    isPublic ??= doFetch(base, { headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}`, "x-github-api-version": "2022-11-28", "user-agent": "reviewist-feedback" } })
+      .then(async (res) => (res.ok ? ((await res.json()) as { private?: unknown }).private !== true : true))
+      .catch(() => true)
+      .then((pub) => {
+        // Ask again next time when GitHub couldn't say, so a slip doesn't stick.
+        if (pub) isPublic = undefined;
+        return pub;
+      });
+    return isPublic;
+  }
+
+  /** The report as it may be kept here: no code detail on a public repository. */
+  async function keepable(report: NewReport): Promise<NewReport> {
+    if (!developerDetailKeys.some((k) => report[k] !== undefined)) return report;
+    if (report.from === "developer" && !(await repoIsPublic())) return report;
+    const out = { ...report };
+    for (const k of developerDetailKeys) delete out[k];
+    return out;
+  }
+
   const isReportIssue = (i: Issue) =>
     !i.pull_request && byTeam(i) && (i.labels ?? []).some((l) => (typeof l === "string" ? l : l.name) === label);
 
@@ -109,7 +134,8 @@ export function githubIssuesStore(options: GithubIssuesStoreOptions): FeedbackSt
   }
 
   return {
-    async create(report) {
+    async create(given) {
+      const report = await keepable(given);
       const url = options.screenshotUrl && report.screenshot ? await options.screenshotUrl(report) : undefined;
       const { data } = await api<Issue>("/issues", {
         method: "POST",
