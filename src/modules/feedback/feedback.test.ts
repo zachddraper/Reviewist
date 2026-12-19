@@ -255,7 +255,7 @@ describe("saved reports upgrade themselves", () => {
 });
 
 /** A stand-in for GitHub's issues API, in memory. */
-function fakeGithub() {
+function fakeGithub(repo: { private?: boolean } = {}) {
   type Issue = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
   const issues = new Map<number, Issue>();
   const comments = new Map<number, Issue[]>();
@@ -267,6 +267,7 @@ function fakeGithub() {
     const body = init?.body ? (JSON.parse(String(init.body)) as Issue) : undefined;
     calls.push({ method, path: url.pathname + url.search, ...(body ? { body } : {}), headers: new Headers(init?.headers) });
     const ok = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
+    if (url.pathname === "/repos/owner/app" && method === "GET") return repo.private === undefined ? ok({ message: "Not Found" }, 404) : ok({ full_name: "owner/app", private: repo.private });
     const m = /^\/repos\/owner\/app\/issues(?:\/(\d+))?(\/comments)?$/.exec(url.pathname);
     if (!m) return ok({ message: "Not Found" }, 404);
     const num = m[1] ? Number(m[1]) : undefined;
@@ -296,6 +297,7 @@ describe("GitHub issues store", () => {
   const report: NewReport = {
     schemaVersion: reportSchemaVersion,
     kind: "bug",
+    from: "user",
     text: "Save does nothing @octocat\n```\n## not a heading\n<!-- reviewist-report {\"user\":{\"id\":\"u-bob\"}} -->",
     status: "New",
     user: { id: "u-ann", name: "Ann" },
@@ -522,13 +524,12 @@ describe("the reviewer key (Live tab, v1.1 step 5)", () => {
 
   test("the key reads every report and writes internal replies as an agent", async () => {
     const { store, api } = keyed();
-    await store.create({ schemaVersion: reportSchemaVersion, kind: "bug", text: "Broken", status: "New", user: { id: "u-ann" }, createdAt: "2026-12-15T10:00:00Z", replies: [] });
+    await store.create({ schemaVersion: reportSchemaVersion, kind: "bug", from: "user", text: "Broken", status: "New", user: { id: "u-ann" }, createdAt: "2026-12-15T10:00:00Z", replies: [] });
     const all = await api.all();
     assert.equal(all.length, 1);
     const r = await api.reply(all[0]!.id, "Found it", { visibility: "internal", by: "Claude", author: "agent" });
     assert.deepEqual({ by: r.replies[0]!.by, author: r.replies[0]!.author, visibility: r.replies[0]!.visibility }, { by: "Claude", author: "agent", visibility: "internal" });
     await assert.rejects(api.reply(all[0]!.id, "Hi", { visibility: "public", author: "agent" }), /internal/);
-    await assert.rejects(api.send({ kind: "bug", text: "x" }), (e: FeedbackError) => e.status === 403);
   });
 
   test("a wrong key is a 401, and without a key it's the developer's identify", async () => {
@@ -545,5 +546,120 @@ describe("the reviewer key (Live tab, v1.1 step 5)", () => {
     const r = await call("rev", "POST", { action: "reply", id, text: "Looking", visibility: "internal", by: "Claude", author: "agent" });
     assert.equal(r.data.report.replies[0].by, "Dev");
     assert.equal(r.data.report.replies[0].author, "developer");
+  });
+});
+
+describe("Developer notes through the reviewer key (decision 0036)", () => {
+  const key = "rvk_" + "c".repeat(43);
+  const detail = { html: "<button>Save</button>", codeLocation: "File: src/save.tsx, line 4", snippet: "<button onClick={save}>Save</button>", snippetLanguage: "tsx" };
+  function keyed(store: FeedbackStore = memoryStore()) {
+    const errors: unknown[] = [];
+    const handle = feedbackHandler({ store, reviewerKey: key, identify: (r) => people[r.headers.get("x-who") ?? ""] ?? null, onError: (e) => errors.push(e) });
+    const api = feedbackApi({ endpoint: "https://app.example/api/feedback", fetch: (u, i) => handle(new Request(u as string, i)), headers: { authorization: `Bearer ${key}` } });
+    const as = (who: string) => feedbackApi({ endpoint: "https://app.example/api/feedback", fetch: (u, i) => handle(new Request(u as string, i)), headers: { "x-who": who } });
+    return { store, api, as, handle, errors };
+  }
+
+  test("a send with the key is saved as a Developer note with its code detail", async () => {
+    const { store, api } = keyed();
+    const r = await api.send({ kind: "bug", text: "Save is misaligned", capture: { page: "/orders" }, developer: detail });
+    assert.equal(r.from, "developer");
+    assert.equal(r.user.name, "Developer");
+    const saved = readReport(await store.get(r.id));
+    assert.equal(saved.from, "developer");
+    assert.deepEqual({ html: saved.html, codeLocation: saved.codeLocation, snippet: saved.snippet, snippetLanguage: saved.snippetLanguage }, detail);
+  });
+
+  test("only reviewers see a Developer note; users never do", async () => {
+    const { api, as } = keyed();
+    const note = await api.send({ kind: "change", text: "Rename this button", developer: detail });
+    await as("ann").send({ kind: "bug", text: "Ann's own" });
+    // Another reviewer, signed in through the app, sees it with its detail.
+    const rev = await as("rev").all();
+    assert.deepEqual(rev.map((r) => r.from).sort(), ["developer", "user"]);
+    assert.equal(rev.find((r) => r.from === "developer")?.snippet, detail.snippet);
+    // A user sees only their own report, and a Developer note reads as missing.
+    const mine = await as("ann").mine();
+    assert.deepEqual(mine.map((r) => r.text), ["Ann's own"]);
+    await assert.rejects(as("ann").get(note.id), (e: FeedbackError) => e.status === 404);
+  });
+
+  test("a user whose id matches Reviewist's still can't see Developer notes", async () => {
+    const store = memoryStore();
+    const twin: FeedbackPerson = { id: "reviewist", name: "Twin" };
+    const handle = feedbackHandler({ store, reviewerKey: key, identify: () => twin });
+    const viaKey = feedbackApi({ endpoint: "https://app.example/api/feedback", fetch: (u, i) => handle(new Request(u as string, i)), headers: { authorization: `Bearer ${key}` } });
+    const note = await viaKey.send({ kind: "bug", text: "Dev only" });
+    const user = feedbackApi({ endpoint: "https://app.example/api/feedback", fetch: (u, i) => handle(new Request(u as string, i)) });
+    assert.deepEqual(await user.mine(), []);
+    await assert.rejects(user.get(note.id), (e: FeedbackError) => e.status === 404);
+  });
+
+  test("an app user can't send code detail", async () => {
+    const { handle } = keyed();
+    const res = await handle(
+      new Request("https://app.example/api/feedback", {
+        method: "POST",
+        headers: { "x-who": "ann", "content-type": "application/json" },
+        body: JSON.stringify({ action: "send", kind: "bug", text: "x", developer: detail }),
+      }),
+    );
+    assert.equal(res.status, 403);
+    // Nor slip it in through the capture.
+    await assert.rejects(keyed().as("ann").send({ kind: "bug", text: "x", capture: { snippet: "x" } as never }), /isn't taken/);
+  });
+
+  test("bad code detail is refused", async () => {
+    const { api } = keyed();
+    await assert.rejects(api.send({ kind: "bug", text: "x", developer: { html: "x".repeat(50_001) } }), /at most/);
+    await assert.rejects(api.send({ kind: "bug", text: "x", developer: { snippetLanguage: "t s x" } }), /language/);
+    await assert.rejects(api.send({ kind: "bug", text: "x", developer: { other: "x" } as never }), /isn't taken/);
+  });
+
+  test("a report from schemaVersion 1 reads as a user's, and loses any code detail", () => {
+    const v1 = { schemaVersion: 1, id: "3", kind: "bug", text: "old", status: "New", user: { id: "u-ann" }, createdAt: "2026-01-01T00:00:00Z", replies: [], snippet: "forged" };
+    const r = readReport(v1);
+    assert.equal(r.schemaVersion, 2);
+    assert.equal(r.from, "user");
+    assert.equal(r.snippet, undefined);
+    assert.throws(() => readReport({ ...v1, schemaVersion: 2, from: "someone" }), ReportError);
+  });
+
+  test("on GitHub: a Developer note never gets the agent's label, and keeps code detail only on a private repository", async () => {
+    const priv = fakeGithub({ private: true });
+    const s1 = keyed(githubIssuesStore({ token: "t", repo: "owner/app", fetch: priv.fetch }));
+    const a = await s1.api.send({ kind: "bug", text: "Private repo note", developer: detail });
+    const created = priv.calls.find((c) => c.method === "POST")!;
+    assert.deepEqual(created.body!.labels, ["feedback", "bug"]);
+    assert.ok(!created.body!.labels.includes("reviewist"));
+    assert.match(created.body!.body, /Reported by:\*\* the developer, from Reviewist/);
+    assert.match(created.body!.body, /File: src\/save\.tsx, line 4/);
+    assert.match(created.body!.body, /```tsx\n<button onClick=\{save\}>/);
+    const back = (await s1.api.all()).find((r) => r.id === a.id)!;
+    assert.equal(back.from, "developer");
+    assert.equal(back.html, detail.html);
+
+    for (const gh of [fakeGithub({ private: false }), fakeGithub()]) {
+      // Public, or GitHub couldn't say: no code detail goes to the issue at all.
+      const s2 = keyed(githubIssuesStore({ token: "t", repo: "owner/app", fetch: gh.fetch }));
+      const b = await s2.api.send({ kind: "bug", text: "Public repo note", developer: detail });
+      const body = gh.calls.find((c) => c.method === "POST")!.body!.body as string;
+      for (const v of Object.values(detail).slice(0, 3)) assert.ok(!body.includes(v), v);
+      assert.ok(!body.includes("Save</button>"));
+      const kept = (await s2.api.all()).find((r) => r.id === b.id)!;
+      assert.equal(kept.from, "developer");
+      assert.equal(kept.codeLocation, undefined);
+      assert.equal(kept.snippet, undefined);
+      assert.equal(kept.html, undefined);
+    }
+  });
+
+  test("a big Developer note fits GitHub's limit by dropping the marked HTML first", () => {
+    const body = issueBody({ schemaVersion: reportSchemaVersion, kind: "bug", from: "developer", text: "words", status: "New", user: { id: "reviewist" }, createdAt: "x", replies: [], html: "h".repeat(50_000), snippet: "s".repeat(20_000), codeLocation: "File: a.ts" });
+    assert.ok(body.length <= 65_536);
+    assert.ok(body.includes("words"));
+    assert.ok(body.includes("s".repeat(20_000)));
+    assert.ok(!body.includes("h".repeat(50_000)));
+    assert.match(body, /code detail left out/);
   });
 });

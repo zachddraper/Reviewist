@@ -3,6 +3,7 @@
 One thread per step. Each step gets a branch from `dev` and a squash-merged PR into `dev`. Figma comes first for every UI step.
 
 ## 1. The key can send Developer notes (`feedback`)
+Status: [x] done (PR pending)
 - `feedbackHandler`: a send with the reviewer key is saved as a report with `from: "developer"`, shown only to reviewers, and allowed to carry marked HTML, code location and snippet.
 - Bump the report's `schemaVersion`; `readReport` upgrades older reports.
 - `githubIssuesStore`: never adds `reviewist` to a developer note; on a public repository it drops the code location, snippet and marked HTML.

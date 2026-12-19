@@ -11,10 +11,29 @@ import type { PageError } from "../capture/shared.ts";
 import { type AuthorKind, isAuthorKind, isStatus, isVisibility, type Mark, type NoteStatus, type Reply, type Visibility } from "../notes/shared.ts";
 
 /** The shape this version of Reviewist writes. Raise it, and add an upgrade below, when it changes. */
-export const reportSchemaVersion = 1;
+export const reportSchemaVersion = 2;
 
 export const reportKinds = ["bug", "change"] as const;
 export type ReportKind = (typeof reportKinds)[number];
+
+/** Who sent a report: an app user, or the developer through Reviewist with the reviewer key (decision 0036). */
+export const reportSenders = ["user", "developer"] as const;
+export type ReportSender = (typeof reportSenders)[number];
+
+/**
+ * The code detail a developer note carries, as Reviewist captured it on the developer's PC.
+ * Never taken from an app user. Data: shown as text, never run.
+ */
+export type DeveloperDetail = {
+  /** The marked item's HTML, trimmed and without password fields. */
+  html?: string;
+  codeLocation?: string;
+  snippet?: string;
+  /** Language of the snippet, such as tsx. */
+  snippetLanguage?: string;
+};
+
+export const developerDetailKeys = ["html", "codeLocation", "snippet", "snippetLanguage"] as const;
 
 /** The statuses an app user sees. */
 export const userStatuses = ["New", "Being looked at", "Fixed", "Won't do"] as const;
@@ -28,6 +47,11 @@ export type Report = {
   /** Given by the store. */
   id: string;
   kind: ReportKind;
+  /**
+   * `developer`: a note the developer sent from Reviewist with the reviewer key. Only reviewers
+   * see it, and it may carry the developer detail. `user`: a report from the app's Report button.
+   */
+  from: ReportSender;
   /** What the user wrote. Data: shown as text, never as markup. */
   text: string;
   /** Reviewist's status, shared with notes. Users see it through `userStatusOf`. */
@@ -48,7 +72,7 @@ export type Report = {
   /** Errors the page threw shortly before the report. */
   errors?: PageError[];
   replies: ReportReply[];
-};
+} & DeveloperDetail;
 
 /** A report before a store gives it an id. */
 export type NewReport = Omit<Report, "id">;
@@ -80,7 +104,9 @@ export function userStatusOf(status: NoteStatus): UserStatus {
 }
 
 export function forUser(report: Report): UserReport {
-  return { ...report, status: userStatusOf(report.status), replies: report.replies.filter((r) => r.visibility === "public") };
+  const rest: Report = { ...report };
+  for (const k of developerDetailKeys) delete rest[k];
+  return { ...rest, status: userStatusOf(report.status), replies: report.replies.filter((r) => r.visibility === "public") };
 }
 
 export function forReviewer(report: Report): ReviewerReport {
@@ -94,7 +120,10 @@ type Stored = Record<string, unknown>;
  * version 1. Add `2: (r) => ({ ...r, schemaVersion: 2, newField: ... })` when the shape changes;
  * never edit an existing step.
  */
-const upgrades: Record<number, (report: Stored) => Stored> = {};
+const upgrades: Record<number, (report: Stored) => Stored> = {
+  // 2 (decision 0036): every report says who sent it. Before, only app users could.
+  2: (r) => ({ ...r, schemaVersion: 2, from: "user" }),
+};
 
 const isObject = (v: unknown): v is Stored => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -135,6 +164,7 @@ export function readReport(stored: unknown): Report {
   const id = r.id;
   if ((typeof id !== "string" && typeof id !== "number") || String(id) === "") throw new ReportError("A saved report has no id.");
   if (!isReportKind(r.kind)) throw new ReportError("A saved report's kind isn't bug or change.");
+  if (!(reportSenders as readonly unknown[]).includes(r.from)) throw new ReportError("A saved report's from isn't user or developer.");
   if (typeof r.text !== "string") throw new ReportError("A saved report has no text.");
   if (!isStatus(r.status)) throw new ReportError("A saved report's status isn't one Reviewist knows.");
   const user = r.user;
@@ -149,6 +179,7 @@ export function readReport(stored: unknown): Report {
     schemaVersion: reportSchemaVersion,
     id: String(id),
     kind: r.kind,
+    from: r.from as ReportSender,
     text: r.text,
     status: r.status,
     user: { id: user.id, ...(typeof user.name === "string" && user.name ? { name: user.name } : {}) },
@@ -164,6 +195,13 @@ export function readReport(stored: unknown): Report {
   if (appVersion) out.appVersion = appVersion;
   if (screenshot) out.screenshot = screenshot;
   if (isObject(r.mark)) out.mark = r.mark as Mark;
+  // Only a developer note keeps code detail; on a user's report it would be something forged.
+  if (out.from === "developer") {
+    for (const key of developerDetailKeys) {
+      const v = optionalText(r, key);
+      if (v) out[key] = v;
+    }
+  }
   if (Array.isArray(errors) && errors.length) out.errors = errors.filter((e): e is PageError => isObject(e) && typeof e.message === "string");
   return out;
 }

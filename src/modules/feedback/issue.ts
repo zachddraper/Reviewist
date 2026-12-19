@@ -62,9 +62,15 @@ export function issueTitle(report: Pick<NewReport, "kind" | "text" | "page">): s
   return `${report.kind === "change" ? "Change: " : ""}${what || "(no text)"}${path ? ` on ${path}` : ""}`.slice(0, 200);
 }
 
-/** Issue labels: `feedback`, and `bug` for bugs. Never the label that starts the agent. */
+/** The label the GitHub agent workflow starts on. A report never gets it (decision 0036). */
+export const agentLabel = "reviewist";
+
+/**
+ * Issue labels: `feedback`, and `bug` for bugs. Never the label that starts the agent, so neither
+ * a user's report nor a developer note starts an agent run by itself.
+ */
 export function issueLabels(report: Pick<NewReport, "kind">): string[] {
-  return report.kind === "bug" ? ["feedback", "bug"] : ["feedback"];
+  return (report.kind === "bug" ? ["feedback", "bug"] : ["feedback"]).filter((l) => l !== agentLabel);
 }
 
 /**
@@ -72,7 +78,9 @@ export function issueLabels(report: Pick<NewReport, "kind">): string[] {
  * GitHub's API can't take a picture.
  */
 export function issueBody(report: NewReport, screenshotUrl?: string): string {
-  const build = (errorsShown: number) => {
+  // What to leave out, in order, when the body is over GitHub's limit: errors, then the marked
+  // HTML, then the snippet. Never the words.
+  const build = (errorsShown: number, detail: { html: boolean; snippet: boolean } = { html: true, snippet: true }) => {
     const words = fence(noMentions(report.text));
     const where = [
       report.page && code(report.page),
@@ -102,10 +110,19 @@ export function issueBody(report: NewReport, screenshotUrl?: string): string {
       notes.push(`- Error the page threw:\n\n${fence(noMentions([e.kind ? `${e.kind}: ${e.message}` : e.message, e.location, e.stack].filter(Boolean).join("\n")))}`);
     }
     if (errors.length > errorsShown) notes.push(`- ${errors.length - errorsShown} more error(s) not shown here, to fit GitHub's limit`);
+    if (report.codeLocation) notes.push(`- Code location:\n\n${fence(report.codeLocation)}`);
+    if (report.snippet && detail.snippet) notes.push(`- Snippet:\n\n${fence(report.snippet, report.snippetLanguage ?? "text")}`);
+    if (report.html && detail.html) notes.push(`- Marked HTML:\n\n${fence(report.html, "html")}`);
+    if ((report.snippet && !detail.snippet) || (report.html && !detail.html)) notes.push("- Some code detail left out, to fit GitHub's limit");
     lines.push(`**Notes:**${notes.length ? `\n${notes.join("\n")}` : " none"}`);
-    const who = report.user.name ? `${noMentions(report.user.name.replace(/[\r\n]/g, " "))} (user ${code(report.user.id)})` : `user ${code(report.user.id)}`;
-    lines.push(`**Reported by:** ${who}, from the app's feedback`);
+    if (report.from === "developer") lines.push("**Reported by:** the developer, from Reviewist's Live window");
+    else {
+      const who = report.user.name ? `${noMentions(report.user.name.replace(/[\r\n]/g, " "))} (user ${code(report.user.id)})` : `user ${code(report.user.id)}`;
+      lines.push(`**Reported by:** ${who}, from the app's feedback`);
+    }
     const meta: Record<string, unknown> = { ...report, errors: report.errors?.slice(0, errorsShown), replies: undefined };
+    if (!detail.html) delete meta.html;
+    if (!detail.snippet) delete meta.snippet;
     if (screenshotUrl) meta.screenshot = screenshotUrl;
     else delete meta.screenshot;
     return `${lines.join("\n")}\n\n${hidden(reportMarker, meta)}\n`;
@@ -114,7 +131,11 @@ export function issueBody(report: NewReport, screenshotUrl?: string): string {
     const body = build(shown);
     if (body.length <= maxGithubBody) return body;
   }
-  return build(0);
+  for (const detail of [{ html: true, snippet: true }, { html: false, snippet: true }]) {
+    const body = build(0, detail);
+    if (body.length <= maxGithubBody) return body;
+  }
+  return build(0, { html: false, snippet: false });
 }
 
 /** The body with its hidden report given a new status. */

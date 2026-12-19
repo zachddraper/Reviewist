@@ -8,6 +8,8 @@
  * GET ?view=all    every report (reviewers only)
  * GET ?id=…        one report
  * POST {action: "send", kind, text, capture}
+ *      (with the reviewer key, also `developer`: html, codeLocation, snippet, snippetLanguage;
+ *      saved as a Developer note that only reviewers see, decision 0036)
  * POST {action: "reply", id, text, visibility?}   users' replies are always public
  *      (with the reviewer key, also `by` and `author`: developer or agent)
  * POST {action: "status", id, status}             reviewers only
@@ -32,7 +34,7 @@ export type FeedbackHandlerOptions = {
   /** Called when a store or `identify` fails, with what went wrong. The user is told only that it failed. */
   onError?: (error: unknown) => void;
   /**
-   * The key Reviewist's Live tab reads with, from the developer's PC (v1.1 step 5): make one with
+   * The key Reviewist's Live window reads and sends with, from the developer's PC (v1.1 step 5): make one with
    * `reviewist live key` and keep it in a server-only environment variable. A request with
    * `Authorization: Bearer <key>` is a reviewer, without `identify`. At least 32 characters;
    * give a list to change keys without a gap.
@@ -40,7 +42,7 @@ export type FeedbackHandlerOptions = {
   reviewerKey?: string | readonly string[];
 };
 
-/** The reviewer Reviewist reads as with the reviewer key. */
+/** The reviewer Reviewist reads and sends as with the reviewer key. */
 export const reviewistReviewer: FeedbackPerson = { id: "reviewist", name: "Developer", reviewer: true };
 
 const reviewerKeyMin = 32;
@@ -135,7 +137,7 @@ export function feedbackHandler(options: FeedbackHandlerOptions): (request: Requ
     const stored = await store.get(id);
     if (stored === undefined || stored === null) throw new FeedbackInputError("There's no such report.", 404);
     const report = readReport(stored);
-    if (!person.reviewer && report.user.id !== person.id) throw new FeedbackInputError("There's no such report.", 404);
+    if (!person.reviewer && (report.from === "developer" || report.user.id !== person.id)) throw new FeedbackInputError("There's no such report.", 404);
     return report;
   }
 
@@ -148,7 +150,8 @@ export function feedbackHandler(options: FeedbackHandlerOptions): (request: Requ
     if (all && !person.reviewer) throw new FeedbackInputError("Only reviewers can see every report.", 403);
     const reports = readable(await store.list(all ? {} : { userId: person.id }), onError)
       // A store that doesn't filter by user still can't show anyone else's reports.
-      .filter((r) => all || r.user.id === person.id)
+      // A developer note is never a user's, whatever id the developer's `identify` gives.
+      .filter((r) => all || (r.from === "user" && r.user.id === person.id))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return json({ reports: reports.map((r) => view(person, r)) });
   }
@@ -167,16 +170,19 @@ export function feedbackHandler(options: FeedbackHandlerOptions): (request: Requ
 
     switch (body.action) {
       case "send": {
-        if (byKey) throw new FeedbackInputError("The reviewer key reads and answers reports; it doesn't send them.", 403);
+        // Only Reviewist, with the reviewer key, sends code detail; an app user never can.
+        if (!byKey && body.developer !== undefined) throw new FeedbackInputError("developer is only taken with the reviewer key.", 403);
         const input = parseSend(body);
         const report: NewReport = {
           schemaVersion: reportSchemaVersion,
           kind: input.kind,
+          from: byKey ? "developer" : "user",
           text: input.text,
           status: "New",
           user: { id: person.id, ...(person.name ? { name: person.name } : {}) },
           createdAt: new Date().toISOString(),
           ...input.capture,
+          ...(byKey ? input.developer : {}),
           replies: [],
         };
         const id = String(await store.create(report));

@@ -5,7 +5,7 @@
  * the same checks the route makes, so a mistake shows before anything is sent.
  */
 import { FeedbackInputError, parseId, parseReply, parseSend, parseStatus, type ReportCapture } from "./checks.ts";
-import type { ReportKind, ReviewerReport, UserReport } from "./report.ts";
+import type { DeveloperDetail, ReportKind, ReviewerReport, UserReport } from "./report.ts";
 import type { NoteStatus, Visibility } from "../notes/shared.ts";
 
 /** A report as the route gives it: the user's view, or a reviewer's. */
@@ -30,7 +30,8 @@ export type FeedbackApiOptions = {
 };
 
 export type FeedbackApi = {
-  send(report: { kind: ReportKind; text: string; capture?: ReportCapture }): Promise<FeedbackReport>;
+  /** With the reviewer key, `developer` adds code detail and the report is a Developer note (decision 0036). */
+  send(report: { kind: ReportKind; text: string; capture?: ReportCapture; developer?: DeveloperDetail }): Promise<FeedbackReport>;
   /** The signed-in user's own reports, newest first. */
   mine(): Promise<FeedbackReport[]>;
   /** One report the signed-in user may see. */
@@ -97,7 +98,7 @@ export function feedbackApi(options: FeedbackApiOptions = {}): FeedbackApi {
 
   return {
     async send(report) {
-      const input = checked(() => parseSend({ kind: report.kind, text: report.text, capture: report.capture }));
+      const input = checked(() => parseSend({ kind: report.kind, text: report.text, capture: report.capture, developer: report.developer }));
       return one(await call("POST", {}, { action: "send", ...input }));
     },
     async mine() {
