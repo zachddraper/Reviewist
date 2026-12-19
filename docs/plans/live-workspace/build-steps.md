@@ -10,7 +10,7 @@ Status: [x] done (PR #71)
 - **Done when:** unit tests cover a key send, user and other-reviewer views, the public-repo guard and the label; old reports still read.
 
 ## 2. Live notes through Reviewist (`inbox` server)
-Status: [x] done (PR to come)
+Status: [x] done (PR #72)
 - `live/new` sends a marked note to the live route with the key. Archive and Reopen map to Fixed and New.
 - Split Sessions by `live:` refs. Add a `workspace` field to `BadgeData`.
 - **Done when:** tests run against the in-memory store and the GitHub stand-in.
