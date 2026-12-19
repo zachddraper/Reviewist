@@ -3,12 +3,17 @@
  * reports, replying (public, which its user sees, or internal), status, and Send to an agent.
  * Every call is held to this app's live source. Reports are the app users' words: data, checked
  * by the package's own checks before anything goes back to the live app.
+ * Since decision 0036 the Live window also marks: `live/new` sends a note marked in Live to the
+ * live app's route with the reviewer key, as a Developer note, and Archive and Reopen set Fixed
+ * and New there.
  */
 import type http from "node:http";
 import type { Database } from "../../core/db/index.ts";
 import { HttpError, readJson, sendJson } from "../../core/http.ts";
 import { AgentError, agentsData, answerReport, promptForReports, reportsAsking, sendReports } from "../agents/index.ts";
-import { FeedbackError, parseId, parseReply, parseStatus, FeedbackInputError } from "../feedback/index.ts";
+import { CaptureError, capture, type LocateContext, parsePageCapture } from "../capture/index.ts";
+import { type DeveloperDetail, FeedbackError, feedbackLimits, parseId, parseReply, parseStatus, FeedbackInputError, type ReportCapture } from "../feedback/index.ts";
+import { type SentNote, SentNoteError, parseSentNote } from "../overlay/index.ts";
 import { findAppByAbbreviation } from "../setup/index.ts";
 import { liveProblem, liveReader, liveSourceOf, liveSummary, liveView, screenshotOf } from "./live-api.ts";
 import { LiveError, sourceLabel } from "./live-source.ts";
@@ -35,13 +40,53 @@ function idsIn(body: unknown): string[] {
   });
 }
 
+/** Live notes already sent, by the page's own ID, so a retry after a lost answer sends nothing new. */
+const sentLive = new Map<string, string>();
+
+/** What a Live note's capture becomes in the report: the user-facing part, and the code detail. */
+async function liveReport(sent: SentNote, locate: LocateContext) {
+  let page;
+  try {
+    page = parsePageCapture(sent.capture);
+  } catch (err) {
+    if (err instanceof CaptureError) throw new HttpError(400, err.message);
+    throw err;
+  }
+  const f = (await capture(page, locate)).fields;
+  const fit = (text: string | undefined, max: number) => (text && text.length > max ? `${text.slice(0, max - 1)}…` : text);
+  const report: ReportCapture = {
+    page: f.page,
+    device: f.device,
+    ...(f.appVersion ? { appVersion: f.appVersion } : {}),
+    ...(f.mark ? { mark: f.mark } : {}),
+    ...(page.screenshot ? { screenshot: page.screenshot } : {}),
+    ...(page.error ? { errors: [page.error] } : {}),
+  };
+  const developer: DeveloperDetail = {};
+  if (f.html) developer.html = fit(f.html, feedbackLimits.html);
+  if (f.codeLocation) developer.codeLocation = fit(f.codeLocation, feedbackLimits.codeLocation);
+  if (f.snippet) developer.snippet = fit(f.snippet, feedbackLimits.snippet);
+  if (f.snippetLanguage && /^[A-Za-z0-9+#-]{1,20}$/.test(f.snippetLanguage)) developer.snippetLanguage = f.snippetLanguage;
+  return { kind: sent.tags.includes("Bug") ? ("bug" as const) : ("change" as const), text: sent.text, capture: report, developer };
+}
+
+/** Archive and Reopen on a live record: Fixed and New, as its user sees them (decision 0036). */
+export const liveStatusFor = { archive: "Closed", reopen: "New" } as const;
+
 const agentOf = (body: unknown) => {
   const a = (body as { agent?: unknown } | null)?.agent;
   return typeof a === "string" && a.length <= 100 ? a : undefined;
 };
 
 /** Handles `live...` below the app's API. Resolves false for anything else. */
-export async function handleLive(req: http.IncomingMessage, res: http.ServerResponse, rest: string, scope: AppScope, db: Database): Promise<boolean> {
+export async function handleLive(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  rest: string,
+  scope: AppScope,
+  db: Database,
+  options: { locate?: LocateContext } = {},
+): Promise<boolean> {
   const parts = rest.split("/").map(decodeURIComponent);
   if (parts[0] !== "live") return false;
   const must = (method: "GET" | "POST") => {
@@ -77,6 +122,26 @@ export async function handleLive(req: http.IncomingMessage, res: http.ServerResp
         list = { source: shown, reports: [], error: liveProblem(err) };
       }
       return sendJson(res, 200, list), true;
+    }
+    if (parts[1] === "new" && parts.length === 2) {
+      must("POST");
+      if (!options.locate) throw new HttpError(404, "Marking in Live needs the app's dev server running through Reviewist.");
+      let sent: SentNote;
+      try {
+        sent = parseSentNote(await readJson(req, feedbackLimits.body));
+      } catch (err) {
+        if (err instanceof SentNoteError) throw new HttpError(err.status, err.message);
+        throw err;
+      }
+      if (sent.addTo) throw new HttpError(400, "A mark can't be added to a live record. Send it as a new note.");
+      const done = sentLive.get(`${app.abbreviation}|${sent.clientId}`);
+      if (done) return sendJson(res, 200, { id: done }), true;
+      const report = await liveReport(sent, options.locate);
+      const saved = await (await liveReader(db, app)).api.send(report);
+      sentLive.set(`${app.abbreviation}|${sent.clientId}`, saved.id);
+      if (sentLive.size > 1000) sentLive.delete(sentLive.keys().next().value as string);
+      forgetLiveList(app.abbreviation);
+      return sendJson(res, 201, { id: saved.id }), true;
     }
     if ((parts[1] === "send" || parts[1] === "prompt") && parts.length === 2) {
       must("POST");
@@ -116,6 +181,12 @@ export async function handleLive(req: http.IncomingMessage, res: http.ServerResp
       forgetLiveList(app.abbreviation);
       // An internal reply answers the report's agent when it waits for one, as in a note.
       if (input.visibility === "internal") await answerReport(db, app.abbreviation, id).catch(() => undefined);
+      return sendJson(res, 200, await view(report)), true;
+    }
+    if (parts.length === 3 && (parts[2] === "archive" || parts[2] === "reopen")) {
+      must("POST");
+      const report = await api.setStatus(id, liveStatusFor[parts[2]]);
+      forgetLiveList(app.abbreviation);
       return sendJson(res, 200, await view(report)), true;
     }
     if (parts.length === 3 && parts[2] === "status") {
