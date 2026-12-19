@@ -1,0 +1,36 @@
+# Dev and Live workspaces: build steps
+
+One thread per step. Each step gets a branch from `dev` and a squash-merged PR into `dev`. Figma comes first for every UI step.
+
+## 1. The key can send Developer notes (`feedback`)
+- `feedbackHandler`: a send with the reviewer key is saved as a report with `from: "developer"`, shown only to reviewers, and allowed to carry marked HTML, code location and snippet.
+- Bump the report's `schemaVersion`; `readReport` upgrades older reports.
+- `githubIssuesStore`: never adds `reviewist` to a developer note; on a public repository it drops the code location, snippet and marked HTML.
+- **Done when:** unit tests cover a key send, user and other-reviewer views, the public-repo guard and the label; old reports still read.
+
+## 2. Live notes through Reviewist (`inbox` server)
+- `live/new` sends a marked note to the live route with the key. Archive and Reopen map to Fixed and New.
+- Split Sessions by `live:` refs. Add a `workspace` field to `BadgeData`.
+- **Done when:** tests run against the in-memory store and the GitHub stand-in.
+
+## 3. Figma
+- On page "Dev and Live workspaces": window tabs in the header, the LIVE label, the red edge, the red badge, Live's Open/Archived/Sessions, and "Live isn't set up yet". Light and dark, PC and phone.
+- **Done when:** frames are in the "Reviewist UI" file.
+
+## 4. The two windows (`inbox` client, `overlay`)
+- Window tabs. Tab cycles between windows except while typing. The panel remembers the last window (`panel.lastWindow`).
+- Live reuses Dev's list, note view and chat. Marking saves to the current window. The marker and the not-set-up line.
+- **Done when:** e2e covers switching by click and by Tab, Tab while typing, marking in Live landing in the live store, the marker, and the not-set-up state. Screenshots match Figma on PC and phone.
+- ⏸ Zach reviews on dev (skip this pause if he says so).
+
+## 5. Setup in `connect`
+- When the app depends on `reviewist` and imports `reviewist/feedback/server`, connect asks for the live address or `github:owner/repo`, makes and saves the key, and prints the host line. Asked only in a terminal.
+- Update the Next.js example's README.
+- **Done when:** tests cover skip, a URL, GitHub, and no package. The README lists every command.
+
+## 6. Docs
+- README (windows, Tab, Live setup through connect).
+- Module catalog rows for `feedback`, `inbox`, `overlay`, `app/cli` and `settings`.
+- Decision 0036 (added with this plan): mark it built.
+- `docs/releases/v1.1.0.md`. Parked items go to the post-v1 ideas list.
+- **Done when:** type-check, lint and tests pass, and the change works in the running sample app.
