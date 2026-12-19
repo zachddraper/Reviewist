@@ -16,6 +16,7 @@ Status: [x] done (PR #72)
 - **Done when:** tests run against the in-memory store and the GitHub stand-in.
 
 ## 3. Figma
+Status: [x] done (this PR; page "Dev and Live workspaces (v1.1)", badge set gains `Window`)
 - On page "Dev and Live workspaces": window tabs in the header, the LIVE label, the red edge, the red badge, Live's Open/Archived/Sessions, and "Live isn't set up yet". Light and dark, PC and phone.
 - **Done when:** frames are in the "Reviewist UI" file.
 
