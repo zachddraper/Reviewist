@@ -30,6 +30,8 @@ export const api = {
   list: () => call<NoteSummary[]>("notes"),
   archived: () => call<NoteSummary[]>("archived"),
   badge: () => call<BadgeData>("badge"),
+  /** Remembers the panel's window for this app (decision 0036). */
+  setWindow: (window: "dev" | "live") => call<{ window: string }>("window", { method: "POST", body: { window } }),
   get: (id: string) => call<NoteView>(at(id)),
   reply: (id: string, text: string) => call<NoteView>(`${at(id)}/reply`, { method: "POST", body: { text } }),
   reopen: (id: string, text: string) => call<NoteView>(`${at(id)}/reopen`, { method: "POST", body: { text } }),

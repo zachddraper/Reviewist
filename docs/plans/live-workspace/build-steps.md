@@ -21,6 +21,7 @@ Status: [x] done (this PR; page "Dev and Live workspaces (v1.1)", badge set gain
 - **Done when:** frames are in the "Reviewist UI" file.
 
 ## 4. The two windows (`inbox` client, `overlay`)
+Status: [x] done (this PR)
 - Window tabs. Tab cycles between windows except while typing. The panel remembers the last window (`panel.lastWindow`).
 - Live reuses Dev's list, note view and chat. Marking saves to the current window. The marker and the not-set-up line.
 - **Done when:** e2e covers switching by click and by Tab, Tab while typing, marking in Live landing in the live store, the marker, and the not-set-up state. Screenshots match Figma on PC and phone.

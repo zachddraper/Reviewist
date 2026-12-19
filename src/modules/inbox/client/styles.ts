@@ -8,12 +8,26 @@ ${menuTheme}
   display: flex; flex-direction: column; overflow: hidden; font: 14px/20px var(--rv-font); }
 .panel * { font-family: var(--rv-font); }
 .panel-head { display: flex; align-items: center; gap: 4px; padding: 6px 6px 0; }
-.panel-head strong { flex: 1; padding: 8px 6px; font: 500 14px/20px var(--rv-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel-head strong { flex: 0 1 auto; padding: 8px 6px; font: 500 14px/20px var(--rv-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .icon { flex: none; width: 32px; height: 32px; border: 0; border-radius: 6px; padding: 8px; background: none; color: var(--rv-muted); cursor: pointer; }
 .icon:hover, .back:hover { background: var(--rv-hover); }
 .icon svg { width: 100%; height: 100%; display: block; }
 .back { border: 0; background: none; color: var(--rv-text); cursor: pointer; padding: 8px 6px; border-radius: 6px; font: 500 14px/20px var(--rv-font); }
 .panel-head .t-note { display: none; }
+.panel-head > .icon { margin-left: auto; }
+/* Dev and Live (decision 0036): the window tabs, and in Live a red LIVE label and a red edge. */
+.panel { --rv-live: #dc2626; }
+@media (prefers-color-scheme: dark) { .panel { --rv-live: #ef4444; } }
+.panel.live { border: 2px solid var(--rv-live); }
+.win-tabs { flex: none; display: inline-flex; gap: 2px; padding: 2px; margin-left: 4px; border: 1px solid var(--rv-border); border-radius: 8px; }
+.win { border: 0; border-radius: 6px; padding: 3px 10px; background: none; color: var(--rv-muted); cursor: pointer; font: 500 13px/17px var(--rv-font); }
+.win:hover { color: var(--rv-text); }
+.win.on { background: var(--rv-hover); color: var(--rv-text); }
+@media (pointer: coarse) { .win { padding: 6px 12px; } }
+.live-label { flex: none; margin-left: 6px; padding: 2px 6px; border-radius: 4px; background: var(--rv-live); color: #fff; font: 700 11px/14px var(--rv-font); letter-spacing: .04em; }
+.live-unset { padding: 4px 0; }
+.live-unset p { margin: 0 0 4px; }
+.live-unset .command { display: inline-block; padding: 6px 8px; border-radius: 6px; background: var(--rv-hover); font: 13px/17px var(--rv-font); user-select: all; -webkit-user-select: all; }
 .panel-body { flex: 1; min-height: 0; display: flex; padding: 0 6px max(6px, env(safe-area-inset-bottom)); }
 /* The list in a 300 px column, the note filling the rest, when the panel is wide enough. Each scrolls on its own. */
 .split { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 12px; }

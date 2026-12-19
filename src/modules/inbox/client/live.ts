@@ -1,5 +1,5 @@
 /**
- * The Live tab's pieces (v1.1 step 5): a live report's row and its view, with its chat. What a
+ * The Live window's pieces (v1.1 step 5, decision 0036): a live record's row and its view, with its chat. What a
  * report says comes from an app user: it's only ever shown as text. Replies say who sees them,
  * and the reply box starts on Internal, so nothing reaches a user by accident.
  */
@@ -43,6 +43,8 @@ export type ReportOptions = {
   changed(v: LiveView): void;
   /** Sessions were started: the panel shows them. */
   sent(d: AgentsData): void;
+  /** Archived (Closed, Fixed to its user) or reopened (New) here. */
+  moved(v: LiveView, how: "archive" | "reopen"): void;
   /** The reply box's text and choice, kept while the report redraws. */
   draft?: { text: string; visibility: "public" | "internal"; focused: boolean };
 };
@@ -104,6 +106,13 @@ export function renderReport(v: LiveView, o: ReportOptions): { element: HTMLElem
   status.value = v.status;
   status.addEventListener("change", () => void run(async () => o.changed(await api.liveStatus(v.id, status.value))));
   actions.append(status);
+  // Archive and Reopen, as on a Dev note: Fixed and New to its user (decision 0036).
+  const closed = v.status === "Closed" || v.status === "Won't do";
+  actions.append(
+    closed
+      ? button("Reopen", "", () => void run(async () => o.moved(await api.liveReopen(v.id), "reopen")))
+      : button("Archive", "", () => void run(async () => o.moved(await api.liveArchive(v.id), "archive"))),
+  );
   const agent = defaultAgent(o.agents());
   if (agent) {
     actions.append(
