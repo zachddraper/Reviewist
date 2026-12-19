@@ -2,7 +2,8 @@
  * Notes waiting to be sent, kept on the device so none is lost when the PC can't be reached.
  * Uses IndexedDB, which also works on plain http addresses such as a Tailscale one.
  */
-export type Outgoing = { clientId: string; body: unknown; savedAt: number };
+/** `to: "live"`: a note marked in Live, sent to the live app (decision 0036); else a Dev note. */
+export type Outgoing = { clientId: string; body: unknown; savedAt: number; to?: "live" };
 
 const dbName = "reviewist";
 const storeName = "outbox";

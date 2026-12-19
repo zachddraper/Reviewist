@@ -97,13 +97,6 @@ export async function handleLive(
     if (!app) throw new HttpError(404, "This app isn't connected.");
     if (parts.length === 1) {
       must("GET");
-      const cached = lists.get(app.abbreviation);
-      const fresh = new URL(req.url ?? "/", "http://x").searchParams.has("fresh");
-      if (cached && !fresh && Date.now() - cached.at < listForMs) {
-        // Needs you changes on the PC, so it's worked out again each time.
-        const asking = reportsAsking(db, app.abbreviation);
-        return sendJson(res, 200, { ...cached.list, reports: cached.list.reports.map((r) => ({ ...r, needsYou: asking.has(r.id) && r.status !== "Ready to check" && r.status !== "Closed" })) }), true;
-      }
       let list: LiveList;
       let source;
       try {
@@ -111,8 +104,16 @@ export async function handleLive(
       } catch (err) {
         return sendJson(res, 200, { reports: [], error: liveProblem(err) } satisfies LiveList), true;
       }
+      // Set or forgotten by command in another process: the source is read each time, the list only now and then.
       if (!source) return sendJson(res, 200, { reports: [] } satisfies LiveList), true;
       const shown = { label: sourceLabel(source), kind: source.kind };
+      const cached = lists.get(app.abbreviation);
+      const fresh = new URL(req.url ?? "/", "http://x").searchParams.has("fresh");
+      if (cached && !fresh && Date.now() - cached.at < listForMs && cached.list.source?.label === shown.label) {
+        // Needs you changes on the PC, so it's worked out again each time.
+        const asking = reportsAsking(db, app.abbreviation);
+        return sendJson(res, 200, { ...cached.list, reports: cached.list.reports.map((r) => ({ ...r, needsYou: asking.has(r.id) && r.status !== "Ready to check" && r.status !== "Closed" })) }), true;
+      }
       try {
         const reports = await (await liveReader(db, app, source)).api.all();
         const asking = reportsAsking(db, app.abbreviation);
@@ -126,6 +127,8 @@ export async function handleLive(
     if (parts[1] === "new" && parts.length === 2) {
       must("POST");
       if (!options.locate) throw new HttpError(404, "Marking in Live needs the app's dev server running through Reviewist.");
+      // Not kept on the device to retry: it can't go anywhere until Live is set up.
+      if (!liveSourceOf(db, app)) throw new HttpError(409, "Live isn't set up yet. To mark notes in Live, run reviewist live set in the app's folder on your PC.");
       let sent: SentNote;
       try {
         sent = parseSentNote(await readJson(req, feedbackLimits.body));

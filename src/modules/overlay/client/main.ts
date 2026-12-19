@@ -7,7 +7,7 @@ import { areaAround, type Box, boxAround, deviceNow, elementAt as findElementAt,
 import { dropClosing, gap, grow, placePopover, shrink } from "../../../core/client/popover.ts";
 import { keepScrollInside } from "../../../core/client/scroll-lock.ts";
 import { sendsOnEnter } from "../../../core/client/enter-sends.ts";
-import { type BadgeState, notesUi } from "../../inbox/client.ts";
+import { type BadgeState, liveNotePath, notesUi } from "../../inbox/client.ts";
 import { errorAt, errorPopup, issuesPill, watchNewErrors } from "../../nextjs-errors/client.ts";
 import type { PageError } from "../../capture/client.ts";
 import { clientProfiles } from "../../setup/client.ts";
@@ -137,7 +137,7 @@ function boot(): void {
   // A badge like the framework's: an R at rest, a pill with the notes made since the dev server
   // started, amber with a check while marking (pressing it stops), and a dot when a note changed.
   const count = el("span", "count");
-  let badge: BadgeState = { session: 0, changed: false, needsYou: 0 };
+  let badge: BadgeState = { session: 0, changed: false, needsYou: 0, workspace: "dev" };
   /** Whether the notes list is open; set once the notes UI exists. */
   let notesOpen = () => false;
   /**
@@ -156,6 +156,8 @@ function boot(): void {
     glyph.dataset.glyph = on ? "check" : "R";
     button.replaceChildren(glyph);
     button.classList.toggle("active", on);
+    // Red in Live, so it's clear where a new mark is saved (decision 0036).
+    button.classList.toggle("live", badge.workspace === "live");
     // At the top right: notes waiting on the device in red; else this session's notes in a small
     // circle, amber when an agent waits for an answer (Needs you), blue when one changed; else a
     // dot in the same colors. While the Notes pill is out, the session's count is in the pill instead.
@@ -172,7 +174,7 @@ function boot(): void {
       needs ? `${badge.needsYou} note${badge.needsYou === 1 ? " needs" : "s need"} you` : "",
       badge.changed ? "a note changed" : "",
     ].filter(Boolean).join(", ");
-    button.setAttribute("aria-label", `Reviewist: ${on ? "stop marking" : "mark a problem"}${about ? ` (${about})` : ""}`);
+    button.setAttribute("aria-label", `Reviewist${badge.workspace === "live" ? " (Live)" : ""}: ${on ? "stop marking" : "mark a problem"}${about ? ` (${about})` : ""}`);
     // "Notes" and this session's count, 0 included, in a slot for 3 digits: the pill is always
     // the size of Next.js's "1 Issue" badge.
     const status = showingNotes() ? undefined : pillStatus;
@@ -742,7 +744,8 @@ function boot(): void {
   type Sent = { ok: true; id: string } | { ok: false; retry: boolean; error: string };
   const send = async (item: Outgoing): Promise<Sent> => {
     try {
-      const r = await fetch(notesPath, {
+      // A note marked in Live goes through Reviewist to the live app (decision 0036).
+      const r = await fetch(item.to === "live" ? liveNotePath : notesPath, {
         method: "POST",
         headers: { "content-type": "application/json", [requestHeader]: "1" },
         body: JSON.stringify(item.body),
@@ -768,7 +771,7 @@ function boot(): void {
     try {
       for (const item of await waiting()) {
         const r = await send(item);
-        if (r.ok) toast(`Sent ${r.id}, saved earlier on this device.`);
+        if (r.ok) toast(item.to === "live" ? `Sent report ${r.id} to Live, saved earlier on this device.` : `Sent ${r.id}, saved earlier on this device.`);
         else if (r.retry) break;
       }
     } finally {
@@ -796,7 +799,7 @@ function boot(): void {
     appName: config.appName || config.app,
     toast,
     onBadge: (b) => {
-      if (b.session === badge.session && b.changed === badge.changed && b.needsYou === badge.needsYou) return;
+      if (b.session === badge.session && b.changed === badge.changed && b.needsYou === badge.needsYou && b.workspace === badge.workspace) return;
       badge = b;
       renderButton();
     },
@@ -1130,7 +1133,9 @@ function boot(): void {
         ...(t.error ? { error: t.error } : {}),
       };
       const clientId = newClientId();
-      const item: Outgoing = { clientId, savedAt: Date.now(), body: { clientId, text: text.value, tags: chosen, capture: page, ...(to ? { addTo: to } : {}) } };
+      // Saved to the window the panel last showed: Dev's notes, or Live (where a mark is always a new note).
+      const toLive = !to && notes.workspace() === "live";
+      const item: Outgoing = { clientId, savedAt: Date.now(), ...(toLive ? { to: "live" as const } : {}), body: { clientId, text: text.value, tags: chosen, capture: page, ...(to ? { addTo: to } : {}) } };
       await keep(item);
       const r = await send(item);
       await updateCount();
@@ -1140,7 +1145,7 @@ function boot(): void {
         openNotes(r.id);
       } else if (r.ok) {
         stopAll();
-        toast(`Saved as ${r.id}.`);
+        toast(toLive ? `Saved to Live as report ${r.id}.` : `Saved as ${r.id}.`);
       } else if (r.retry) {
         stopAll();
         toast("Kept on this device. It will be sent when Reviewist can be reached.");

@@ -36,6 +36,9 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .button:hover .glyph { background: hsla(0,0%,100%,.13); }
 .button .glyph svg { width: 100%; height: 100%; display: block; }
 .button.active { background: rgba(217,119,6,.95); }
+/* In Live (decision 0036): a red inner ring, and red fill while marking. */
+.button.live { box-shadow: 0 0 0 1px #171717, inset 0 0 0 1px rgba(239,68,68,.95), 0 16px 32px -8px rgba(0,0,0,.24); }
+.button.live.active { background: rgba(220,38,38,.95); }
 .button:focus-visible, .notes-pill:focus-visible { outline: 2px solid #8ab4ff; outline-offset: 3px; }
 /* The grey Notes pill, the same glass as Next.js's own badge, out from under the button. */
 .notes-pill { position: fixed; height: 36px; display: flex; align-items: center; gap: 4px; border: 0; border-radius: 9999px;

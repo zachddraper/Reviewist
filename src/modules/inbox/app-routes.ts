@@ -10,7 +10,7 @@
 import type http from "node:http";
 import type { Database } from "../../core/db/index.ts";
 import { requestHeader } from "../../core/gateway/index.ts";
-import { HttpError, sendJson } from "../../core/http.ts";
+import { HttpError, readJson, sendJson } from "../../core/http.ts";
 import { isUnreadable, listNotes, needsYou, parseId, shownStatus } from "../notes/index.ts";
 import { answerNote, reportsAsking } from "../agents/index.ts";
 import { handleAppExtras } from "./app-extras.ts";
@@ -20,7 +20,7 @@ import { appApi, showKey, showPath } from "./paths.ts";
 import type { UpdateState } from "../updates/index.ts";
 import type { LocateContext } from "../capture/index.ts";
 import { findAppByAbbreviation } from "../setup/index.ts";
-import { getSetting } from "../settings/index.ts";
+import { getSetting, setSetting } from "../settings/index.ts";
 import { isWorkspace, type Workspace } from "./shared.ts";
 import type { BadgeData } from "./types.ts";
 
@@ -117,6 +117,16 @@ export function appNoteRoutes(
       // A live report whose agent waits for the developer counts too (v1.1 step 5).
       if (options.db) badge.needsYou += reportsAsking(options.db, scope.abbreviation).size;
       return sendJson(res, 200, badge), true;
+    }
+    // The panel's window (decision 0036): remembered per app, so it opens there and the badge shows it.
+    if (rest === "window") {
+      if (req.method !== "POST") return sendJson(res, 405, { error: "Use POST." }), true;
+      const app = options.db && findAppByAbbreviation(options.db, scope.abbreviation);
+      if (!options.db || !app) return sendJson(res, 404, { error: "This app isn't connected." }), true;
+      const w = ((await readJson(req, 200)) as { window?: unknown } | null)?.window;
+      if (!isWorkspace(w)) return sendJson(res, 400, { error: "The window is dev or live." }), true;
+      setSetting(options.db, "panel.lastWindow", w, { appId: app.id });
+      return sendJson(res, 200, { window: w }), true;
     }
     if (rest === "updates") {
       if (req.method !== "GET") return sendJson(res, 405, { error: "Use GET." }), true;

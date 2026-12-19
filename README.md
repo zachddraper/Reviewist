@@ -78,6 +78,15 @@ reports), in the new-note box and in the template's Report box, Enter sends or s
 Shift+Enter is a new line; on a phone the keyboard's return key does the same. A click on the app outside the panel closes it, unless a reply or an
 issue form is unsent. Clear an app's archive with `reviewist archive clear`.
 
+The panel has two windows that work the same way, **Dev** and **Live**, with a tab each in its
+header. Click one, or press **Tab** to switch (Tab works as usual while you're typing in a box).
+The panel opens on the window you used last. Dev holds the notes you mark on dev, in `reviewist/`.
+Live holds the live app's reports and the notes you mark while Live is open, both kept in the live
+app's own store (see "The Live tab" below). While Live is open the panel has a red edge and a red
+**LIVE** label, and the R badge has a red ring, red while marking, so you know where a new mark is
+saved. Live has the same Open, Archived and Sessions tabs: Archive sets a record Fixed for its user
+and Reopen sets it New. Until Live is set up it says so, with `reviewist live set`.
+
 ### Agents
 Set up an agent on the PC first, with `reviewist agents add`: Claude Code, or a custom command
 that gets the prompt on its standard input. Claude Code needs its command-line tool signed in
@@ -243,8 +252,10 @@ export const handler = feedbackHandler({
 Screenshots hide what was typed in fields (`hideText: false` shows it) and never show
 passwords. Each user only ever sees their own reports; reviewers see all of them.
 
-**The Live tab.** The notes panel on dev also shows the live app's reports, in a **Live** tab
-with the same search, status chips and Select as Open. Reviewist reads them through your live
+**The Live tab.** The notes panel on dev also shows the live app's reports, in its **Live** window
+with the same search, status chips and Select as Dev. To mark a note in Live, run a local copy of
+the live version, switch to Live and mark: the note is sent to the live app as a **Developer**
+note, which only reviewers see. Reviewist reads them through your live
 app's feedback route with a reviewer key, and opens no database connection of its own:
 
     reviewist live key                                   # prints a new key, once

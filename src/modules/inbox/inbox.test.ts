@@ -261,6 +261,18 @@ test("the button counts open notes since the dev server started, and sees change
   assert.ok((r.json() as unknown as { notes: { id: string }[] }).notes.every((n) => n.id.startsWith("FB-")));
 });
 
+test("the panel remembers its window per app, and the badge shows it (decision 0036)", async () => {
+  const badge = async () => (await request(gw.port, `${api}badge`, { headers: ours })).json().workspace;
+  const choose = (w: unknown, headers: Record<string, string> = ours) => request(gw.port, `${api}window`, { method: "POST", headers, body: { window: w } });
+  assert.equal(await badge(), "dev", "Dev until a window is chosen");
+  assert.equal((await choose("live")).status, 200);
+  assert.equal(await badge(), "live");
+  assert.equal((await choose("staging")).status, 400, "only dev or live");
+  assert.equal((await request(gw.port, `${api}window`, { headers: ours })).status, 405);
+  assert.equal((await choose("dev")).status, 200);
+  assert.equal(await badge(), "dev");
+});
+
 test("from the app: agents and GitHub issues, for this app's notes only (decision 0017)", async () => {
   const n = fb.add("Send me");
   const o = ot.add("Not this app");
