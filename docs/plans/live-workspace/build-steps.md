@@ -29,8 +29,10 @@ Status: [x] done (this PR)
 
 ## 5. Setup in `connect`
 - When the app depends on `reviewist` and imports `reviewist/feedback/server`, connect asks for the live address or `github:owner/repo`, makes and saves the key, and prints the host line. Asked only in a terminal.
+- `reviewist live set` with no address runs the same guided setup; when the app doesn't use the feedback package it says so and how to add it (decision 0037).
+- The reviewer key is found by itself (`REVIEWIST_REVIEWER_KEY` in `.env.local` / `.env`, or the key `reviewist live key` made for the app); it's asked for only when none is found, and the typed key is shown (decision 0037).
 - Update the Next.js example's README.
-- **Done when:** tests cover skip, a URL, GitHub, and no package. The README lists every command.
+- **Done when:** tests cover skip, a URL, GitHub, and no package, for `connect` and plain `live set`; the key found in `.env.local`, from `live key`, and asked for when neither has one. The README lists every command.
 
 ## 6. Docs
 - README (windows, Tab, Live setup through connect).
