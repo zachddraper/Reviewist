@@ -7,7 +7,7 @@ ${menuTheme}
   background: var(--rv-bg); color: var(--rv-text); border-radius: 12px; border: 1px solid var(--rv-border); box-shadow: var(--rv-shadow);
   display: flex; flex-direction: column; overflow: hidden; font: 14px/20px var(--rv-font); }
 .panel * { font-family: var(--rv-font); }
-.panel-head { display: flex; align-items: center; gap: 4px; padding: 6px 6px 0; }
+.panel-head { display: flex; align-items: center; gap: 4px; padding: 12px 12px 0; }
 .panel-head strong { flex: 0 1 auto; padding: 8px 6px; font: 500 14px/20px var(--rv-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .icon { flex: none; width: 32px; height: 32px; border: 0; border-radius: 6px; padding: 8px; background: none; color: var(--rv-muted); cursor: pointer; }
 .icon:hover, .back:hover { background: var(--rv-hover); }
@@ -18,7 +18,8 @@ ${menuTheme}
 /* Dev and Live (decision 0036): the window tabs, and in Live a red LIVE label and a red edge. */
 .panel { --rv-live: #dc2626; }
 @media (prefers-color-scheme: dark) { .panel { --rv-live: #ef4444; } }
-.panel.live { border: 2px solid var(--rv-live); }
+/* Drawn over the panel, 4 px in from its edge, so it frames the window without moving anything. */
+.panel.live::after { content: ""; position: absolute; inset: 4px; border: 3px solid var(--rv-live); border-radius: 9px; pointer-events: none; z-index: 5; }
 .win-tabs { flex: none; display: inline-flex; gap: 2px; padding: 2px; margin-left: 4px; border: 1px solid var(--rv-border); border-radius: 8px; }
 .win { border: 0; border-radius: 6px; padding: 3px 10px; background: none; color: var(--rv-muted); cursor: pointer; font: 500 13px/17px var(--rv-font); }
 .win:hover { color: var(--rv-text); }
@@ -28,7 +29,7 @@ ${menuTheme}
 .live-unset { padding: 4px 0; }
 .live-unset p { margin: 0 0 4px; }
 .live-unset .command { display: inline-block; padding: 6px 8px; border-radius: 6px; background: var(--rv-hover); font: 13px/17px var(--rv-font); user-select: all; -webkit-user-select: all; }
-.panel-body { flex: 1; min-height: 0; display: flex; padding: 0 6px max(6px, env(safe-area-inset-bottom)); }
+.panel-body { flex: 1; min-height: 0; display: flex; padding: 0 12px max(12px, env(safe-area-inset-bottom)); }
 /* The list in a 300 px column, the note filling the rest, when the panel is wide enough. Each scrolls on its own. */
 .split { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 12px; }
 .side, .note { min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
