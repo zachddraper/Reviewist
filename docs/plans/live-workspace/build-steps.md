@@ -36,6 +36,7 @@ Status: [x] done (this PR)
 - **Done when:** tests cover skip, a URL, GitHub, the app itself (`.env.local` written), and no package; the key found in `.env.local`, from `live key`, and asked for when neither has one; `connect` still works. The README lists every command.
 
 ## 6. Docs
+Status: [x] done (this PR)
 - README (windows, Tab, Live setup through connect).
 - Module catalog rows for `feedback`, `inbox`, `overlay`, `app/cli` and `settings`.
 - Decision 0036 (added with this plan): mark it built.
