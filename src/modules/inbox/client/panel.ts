@@ -143,14 +143,14 @@ export function makePanel(options: PanelOptions): Panel {
       b.dataset.window = w;
       b.setAttribute("aria-pressed", String(w === win));
       b.title = "Tab switches between Dev and Live";
-      // In Live, a red dot beside its name marks where you are (with the red frame and badge).
-      if (w === "live" && win === "live") {
-        const dot = el("span", "live-dot");
-        dot.setAttribute("role", "img");
-        dot.setAttribute("aria-label", "Live");
-        b.append(dot);
-      }
       wins.append(b);
+    }
+    // In Live, a red dot just right of its tab marks where you are (with the red frame and badge).
+    if (win === "live") {
+      const dot = el("span", "live-dot");
+      dot.setAttribute("role", "img");
+      dot.setAttribute("aria-label", "Live");
+      wins.append(dot);
     }
     const right = el("div", "head-right");
     const close = button("", "icon", () => options.onClose());

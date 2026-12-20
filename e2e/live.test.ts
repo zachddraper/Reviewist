@@ -204,7 +204,7 @@ for (const size of [
 
     // By click: the LIVE label, the red edge and the red badge.
     await wins.getByRole("button", { name: "Live" }).click();
-    await o.locator(".win.on .live-dot").waitFor();
+    await o.locator(".win-tabs > .live-dot").waitFor();
     assert.equal(await page.evaluate("getComputedStyle(document.querySelector(\"reviewist-overlay\").shadowRoot.querySelector(\".panel\"), \"::after\").borderTopColor"), "rgb(220, 38, 38)");
     await o.locator("button.button.live").waitFor();
     await o.locator(".live-source").waitFor();
