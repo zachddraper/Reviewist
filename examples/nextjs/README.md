@@ -7,9 +7,10 @@ A small Next.js 16 app for trying Reviewist. All data is made up.
     npm run dev          # runs reviewist dev -- next dev
 
 The **Report** button (bottom left) is Reviewist's feedback template. Reports stay in memory
-until the dev server stops. To see them in the notes panel's **Live** tab, run
-`reviewist live key`, start the example with `REVIEWIST_REVIEWER_KEY` set to that key, and run
-`reviewist live set http://localhost:3000/api/feedback`.
+until the dev server stops. To see them in the notes panel's **Live** window, run
+`reviewist setup` here in a terminal and give `http://localhost:3000/api/feedback` as the live
+address (the example's own address, if it runs on another port). Setup makes the reviewer key
+and writes it to `.env.local`; restart `npm run dev` if the Live window says it isn't set up.
 
 | Page | Shows |
 |---|---|

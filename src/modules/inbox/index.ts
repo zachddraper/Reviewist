@@ -15,4 +15,7 @@ export type { LiveReader } from "./live-api.ts";
 export { forgetLiveList } from "./live-routes.ts";
 export { forgetReviewerKey, isReviewerKey, LiveError, newReviewerKey, parseSource, readReviewerKey, saveReviewerKey, sourceLabel } from "./live-source.ts";
 export type { LiveSource } from "./live-source.ts";
+// Setting up Live (decision 0037): `reviewist setup` and `reviewist live set`.
+export { feedbackMissing, feedbackUse, findReviewerKey, isAppItself, keyInEnv, setUpLive, writeEnvKey } from "./live-setup.ts";
+export type { FeedbackUse, FoundKey } from "./live-setup.ts";
 export type { LiveList, LiveSummary, LiveView } from "./types.ts";

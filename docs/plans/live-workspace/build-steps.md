@@ -28,6 +28,7 @@ Status: [x] done (this PR)
 - ⏸ Zach reviews on dev (skip this pause if he says so).
 
 ## 5. One `reviewist setup` command (decision 0037)
+Status: [x] done (this PR)
 - `reviewist setup` replaces `connect` (`connect` stays as an older name that runs it), and sets up Live as its last part. Asked only in a terminal.
 - When the app depends on `reviewist` and imports `reviewist/feedback/server`, setup asks for the live address (Enter skips) or `github:owner/repo`, makes and saves the key, and prints the host line; when the address is the app itself on this PC, it writes `REVIEWIST_REVIEWER_KEY` to `.env.local` instead. Without the package it says how to add it and skips Live.
 - The reviewer key is found by itself (`REVIEWIST_REVIEWER_KEY` in `.env.local` / `.env`, or the key `reviewist live key` made for the app); it's asked for only when none is found, and the typed key is shown. `reviewist live set` finds it the same way.
