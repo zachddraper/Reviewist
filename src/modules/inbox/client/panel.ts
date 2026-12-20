@@ -130,9 +130,11 @@ export function makePanel(options: PanelOptions): Panel {
     const reading = shownId !== undefined;
     // Container queries can't style the panel itself, so its parts carry the class.
     for (const e of [head, split]) e.classList.toggle("reading", reading);
-    if (reading) head.append(button(tab === "archived" ? "‹ Archived" : win === "live" ? "‹ Live" : "‹ Notes", "back", () => showList()));
-    head.append(el("strong", "t-app", `Notes · ${options.appName}`));
-    if (reading) head.append(el("strong", "t-note", win === "live" ? `Report ${shownId}` : shownId));
+    // The title on the left, Dev and Live in the middle, Close on the right.
+    const left = el("div", "head-left");
+    if (reading) left.append(button(tab === "archived" ? "‹ Archived" : win === "live" ? "‹ Live" : "‹ Notes", "back", () => showList()));
+    left.append(el("strong", "t-app", `Notes · ${options.appName}`));
+    if (reading) left.append(el("strong", "t-note", win === "live" ? `Report ${shownId}` : shownId));
     const wins = el("div", "win-tabs");
     wins.setAttribute("role", "group");
     wins.setAttribute("aria-label", "Window");
@@ -141,14 +143,21 @@ export function makePanel(options: PanelOptions): Panel {
       b.dataset.window = w;
       b.setAttribute("aria-pressed", String(w === win));
       b.title = "Tab switches between Dev and Live";
+      // In Live, a red dot beside its name marks where you are (with the red frame and badge).
+      if (w === "live" && win === "live") {
+        const dot = el("span", "live-dot");
+        dot.setAttribute("role", "img");
+        dot.setAttribute("aria-label", "Live");
+        b.append(dot);
+      }
       wins.append(b);
     }
-    head.append(wins);
-    if (win === "live") head.append(el("span", "live-label", "LIVE"));
+    const right = el("div", "head-right");
     const close = button("", "icon", () => options.onClose());
     close.innerHTML = closeIcon;
     close.setAttribute("aria-label", "Close notes");
-    head.append(close);
+    right.append(close);
+    head.append(left, wins, right);
   };
 
   /** Dev → Live → Dev: the same tabs, on the other window's records (decision 0036). */
