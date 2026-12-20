@@ -29,12 +29,15 @@ Or, to work on Reviewist itself, from this repo: `npm install`, `npm run build`,
 
 Then, in the project you're building:
 
-    reviewist connect          # once: wraps the "dev" script and makes the reviewist/ folder
+    reviewist setup            # once: wraps the "dev" script, makes the reviewist/ folder, sets up Live
     npm run dev                # the app's usual address now goes through Reviewist
 
 The reviewist/ folder gets a README.md that tells agents and people how the notes work (the
 same guide as `reviewist guide`). Reviewist keeps it current; delete its first line to keep
 your own edits instead.
+
+`reviewist connect`, the older name, runs `reviewist setup`. In a terminal, setup's last part is
+Live (see "The Live tab" below), when the app uses the feedback package.
 
 To stop using Reviewist in a project, run `reviewist disconnect` there. It puts the "dev" script
 back and forgets the app; it asks before deleting the reviewist/ folder, and keeps it unless you
@@ -132,7 +135,7 @@ Notes by command (agents use the same commands):
     reviewist note status FB-42 "Ready to check"
     reviewist settings
 
-**Agent on GitHub issues (optional).** When you run `reviewist connect` in a terminal on a
+**Agent on GitHub issues (optional).** When you run `reviewist setup` in a terminal on a
 project whose git remote is on GitHub, it asks whether to start a Claude agent on GitHub when you
 send a note to an issue. No is the default. On yes it asks for your Claude key (an Anthropic API
 key, or a token from `claude setup-token`) without showing it, saves it straight to the
@@ -147,7 +150,7 @@ reports from the feedback package never do. Claude posts what it found and its p
 issue and waits: reply `@claude OK` to let it go ahead on a branch with a pull request. It only
 runs for people with write access and never merges. Reviewist keeps the workflow current when it
 updates; once you edit the file, it's yours and Reviewist leaves it alone. To set it up later,
-run `reviewist connect` again.
+run `reviewist setup` again.
 
 ### Updates
 Once a day Reviewist looks for a new release. The notes panel and the terminal then say so, with
@@ -165,23 +168,24 @@ they change. The feedback package is a dependency of your app: updating it is `n
 the new release's package, and nothing of it is copied into your code. Each release is tested by
 updating a project connected with the release before it and checking nothing is left behind.
 
-If your app's framework isn't supported yet, `reviewist connect` (or `reviewist support`) gives
+If your app's framework isn't supported yet, `reviewist setup` (or `reviewist support`) gives
 a link to ask for it on GitHub: an existing request, or a new one filled in with the framework,
 its version and what notes miss. Nothing is posted until you submit it.
 
 ### Commands
 | Command | What it does |
 |---|---|
-| `reviewist connect` | Connect the project in this folder (once) |
-| `reviewist dev -- <command>` | Run the dev server behind Reviewist; `reviewist connect` makes `npm run dev` do this |
+| `reviewist setup` | Set up the project in this folder (once): Reviewist's dev script, the reviewist/ folder, the optional GitHub agent workflow and Live |
+| `reviewist connect` | The older name of `reviewist setup`, which it runs |
+| `reviewist dev -- <command>` | Run the dev server behind Reviewist; `reviewist setup` makes `npm run dev` do this |
 | `reviewist apps` | List connected apps |
-| `reviewist disconnect` | Undo connect: the "dev" script goes back to the app's own command and Reviewist forgets the app. Asks before deleting the reviewist/ folder (type the note count); otherwise the notes stay |
+| `reviewist disconnect` | Undo setup: the "dev" script goes back to the app's own command and Reviewist forgets the app. Asks before deleting the reviewist/ folder (type the note count); otherwise the notes stay |
 | `reviewist note add`, `reviewist note list`, `reviewist note show`, `reviewist note reply`, `reviewist note status` | Notes by command, for people and agents |
 | `reviewist archive clear` | Delete an app's closed notes for good, after typing their count |
 | `reviewist agents add`, `reviewist agents remove`, `reviewist agents default`, `reviewist agents check` | Set up the agents Send uses |
 | `reviewist send`, `reviewist runs`, `reviewist prompt` | Send notes to an agent, follow its sessions, or get the prompt for a session already open |
 | `reviewist guide` | The short guide for agents |
-| `reviewist live key`, `reviewist live set`, `reviewist live forget` | Make a reviewer key, set where the Live tab reads the live app's reports, or forget it |
+| `reviewist live key`, `reviewist live set`, `reviewist live forget` | Make a reviewer key (kept for the app of this folder), change where the Live window reads the live app's reports, or forget it |
 | `reviewist live list`, `reviewist live show`, `reviewist live reply`, `reviewist live status` | Live reports by command; agents use these on a report sent to them (their replies are internal) |
 | `reviewist update`, `reviewist update --install`, `reviewist update --skip` | Check for, install or skip a release |
 | `reviewist support` | Ask for a framework to be supported |
@@ -256,17 +260,27 @@ passwords. Each user only ever sees their own reports; reviewers see all of them
 with the same search, status chips and Select as Dev. To mark a note in Live, run a local copy of
 the live version, switch to Live and mark: the note is sent to the live app as a **Developer**
 note, which only reviewers see. Reviewist reads them through your live
-app's feedback route with a reviewer key, and opens no database connection of its own:
+app's feedback route with a reviewer key, and opens no database connection of its own.
 
-    reviewist live key                                   # prints a new key, once
-    # in the live app: REVIEWIST_REVIEWER_KEY=<that key>, and
-    #   feedbackHandler({ store, identify, reviewerKey: process.env.REVIEWIST_REVIEWER_KEY })
-    reviewist live set https://your-app.example.com/api/feedback    # asks for the key, not shown
+`reviewist setup` sets it up in a terminal when the app depends on `reviewist` and its code imports
+`reviewist/feedback/server`; otherwise it says how to add the package and skips Live. It asks for
+the live app's feedback address (Enter skips), such as `https://your-app.example.com/api/feedback`,
+or `github:you/your-app`. In your live app, pass the key to the route:
 
-The key is kept in Reviewist's home on the PC (`live-keys/`), never in the project;
-`reviewist live forget` and `reviewist disconnect` remove it. When reports go to GitHub issues
-instead, `reviewist live set github:you/your-app` reads them as the person signed in to GitHub's
-command-line tool (`gh auth login`), with no key of its own. The setting is `feedback.source`.
+    feedbackHandler({ store, identify, reviewerKey: process.env.REVIEWIST_REVIEWER_KEY })
+
+Setup finds the key by itself: `REVIEWIST_REVIEWER_KEY` in the app's `.env.local` or `.env`, or
+the key `reviewist live key` made for this app. When there's none it asks you to paste one, and
+shows what you typed, or makes a new one when you press Enter. For a live app elsewhere it prints
+the `REVIEWIST_REVIEWER_KEY=…` line to put in the host's server-only settings. When the address is
+the app itself on this PC (`http://localhost:…`, as with the Next.js example), it writes that line
+to the app's `.env.local` instead, as UTF-8 (a file Windows PowerShell wrote as UTF-16 is rewritten).
+
+`reviewist live set <address>` changes the address later and finds the key the same way
+(`--key` gives it, for scripts). The key is kept in Reviewist's home on the PC (`live-keys/`);
+`reviewist live forget` and `reviewist disconnect` remove it. GitHub issues are read as the person
+signed in to GitHub's command-line tool (`gh auth login`), with no key of its own. The setting is
+`feedback.source`.
 
 In a report, the reply box starts on **Internal** (you and agents only); **Reply to <user>**
 sends a public reply to their inbox. Status changes show to the user as New, Being looked at,

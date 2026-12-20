@@ -43,18 +43,18 @@ import {
   type UnreadableNote,
 } from "../modules/notes/index.ts";
 import {
+  feedbackMissing,
+  feedbackUse,
   forgetLiveList,
   forgetReviewerKey,
-  isReviewerKey,
   LiveError,
   liveProblem,
   liveReader,
   liveSourceOf,
   newReviewerKey,
-  parseSource,
   saveReviewerKey,
   screenshotOf,
-  sourceLabel,
+  setUpLive,
 } from "../modules/inbox/index.ts";
 import { markReport } from "../modules/agents/index.ts";
 import { setUpAgentWorkflow } from "../modules/github-issues/index.ts";
@@ -68,11 +68,12 @@ import { reviewistRoot } from "./serve.ts";
 
 export const usage = `Usage: reviewist <command>
 
-  connect [folder] [--abbreviation FB] [--yes]   Connect a project (default: this folder); in a terminal
-                                                  it also offers the GitHub agent workflow
+  setup [folder] [--abbreviation FB] [--yes]     Set up a project (default: this folder); in a terminal it
+                                                  also offers the GitHub agent workflow and sets up Live
+  connect                                         The older name of setup, which it runs
   dev [--port N] -- <dev command>                 Run the dev server behind Reviewist
   apps                                            List connected apps
-  disconnect [folder] [--app FB] [--yes]          Undo connect; asks before deleting the notes
+  disconnect [folder] [--app FB] [--yes]          Undo setup; asks before deleting the notes
 
   note add --title TEXT [--text TEXT|-] [--tag Bug] [--page PATH]
   note list [--all]
@@ -94,8 +95,8 @@ export const usage = `Usage: reviewist <command>
   guide                                           The short guide for agents
 
   live key                                        Make a reviewer key for the live app's feedback route
-  live set <https://…/api/feedback|github:owner/repo> [--key -]
-                                                  Where the Live tab reads reports; asks for the key
+  live set <https://…/api/feedback|github:owner/repo> [--key KEY|-]
+                                                  Change where the Live window reads reports; finds the key
   live list                                       The live app's reports
   live show <id>                                  One report, its internal replies included
   live reply <id> --by NAME --text TEXT|- [--ask] An agent's internal reply; --ask: waits for you
@@ -133,7 +134,7 @@ function appFrom(db: Database, abbreviation: string | undefined): App {
     return app;
   }
   const app = appFor(db, process.cwd());
-  if (!app) throw new UsageError("This folder isn't a connected app. Run reviewist connect, or pass --app FB.");
+  if (!app) throw new UsageError("This folder isn't a connected app. Run reviewist setup, or pass --app FB.");
   return app;
 }
 
@@ -164,7 +165,7 @@ async function ask(question: string): Promise<string> {
   }
 }
 
-async function connectCommand(db: Database, args: string[]): Promise<void> {
+async function setupCommand(db: Database, args: string[]): Promise<void> {
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
@@ -200,6 +201,23 @@ async function connectCommand(db: Database, args: string[]): Promise<void> {
       askKey: askHidden,
       say: (line) => console.log(line),
     });
+  // Live comes last (decision 0037), asked only in a terminal, and only when the app can have it.
+  if (interactive) {
+    const use = feedbackUse(plan.packageDir);
+    if (use !== "uses") console.log(feedbackMissing(use));
+    else await liveSetup(db, app, plan.packageDir, {});
+  }
+}
+
+/** Live's questions and lines in the terminal; a problem is said, not thrown, so setup finishes. */
+async function liveSetup(db: Database, app: App, appDir: string, given: { address?: string; key?: string }): Promise<void> {
+  const io = { ask: process.stdin.isTTY ? ask : undefined, say: (line: string) => console.log(line) };
+  try {
+    await setUpLive(db, app, appDir, io, given);
+  } catch (err) {
+    if (err instanceof LiveError && given.address === undefined) return console.log(`Live wasn't set up: ${err.message}`);
+    throw err;
+  }
 }
 
 async function disconnectCommand(db: Database, args: string[]): Promise<void> {
@@ -574,8 +592,13 @@ async function liveCommand(db: Database, args: string[]): Promise<void> {
   const json = values.json === true;
   if (sub === "key") {
     const key = newReviewerKey();
-    return out(json, { key }, () =>
-      console.log(`${key}\n\nKeep it secret. In the live app, put it in a server-only environment variable, such as\nREVIEWIST_REVIEWER_KEY, and pass it to feedbackHandler({ reviewerKey: process.env.REVIEWIST_REVIEWER_KEY, ... }).\nThen on this PC: reviewist live set https://<live app>/api/feedback`),
+    // Kept for the app of this folder (or --app), so setup and live set find it by themselves.
+    const app = values.app ? appFrom(db, values.app) : appFor(db, process.cwd());
+    if (app) saveReviewerKey(app.abbreviation, key);
+    return out(json, { key, app: app?.abbreviation }, () =>
+      console.log(
+        `${key}\n\n${app ? `Kept on this PC for ${app.name}, so reviewist setup and reviewist live set find it. ` : ""}Keep it secret. In the live app, put it in a server-only environment variable,\nREVIEWIST_REVIEWER_KEY, and pass it to feedbackHandler({ reviewerKey: process.env.REVIEWIST_REVIEWER_KEY, ... }).\nThen on this PC: reviewist live set https://<live app>/api/feedback`,
+      ),
     );
   }
   const app = appFrom(db, values.app);
@@ -602,22 +625,12 @@ async function liveCommand(db: Database, args: string[]): Promise<void> {
 
   switch (sub) {
     case "set": {
-      const source = parseSource(positionals[0]);
-      if (!source) throw new UsageError("Give the live app's feedback route, such as https://app.example.com/api/feedback, or github:owner/repo.");
-      if (source.kind === "route") {
-        const typed = values.key === "-" || values.key === undefined ? await askHidden(`Reviewer key for ${app.name}'s live app (from reviewist live key; not shown): `) : values.key;
-        if (!isReviewerKey(typed)) throw new UsageError("That isn't a reviewer key. Make one with: reviewist live key");
-        saveReviewerKey(app.abbreviation, typed);
-      } else forgetReviewerKey(app.abbreviation);
-      setSetting(db, "feedback.source", source.kind === "route" ? source.url : `github:${source.repo}`, { appId: app.id });
-      forgetLiveList(app.abbreviation);
-      console.log(`The Live tab of ${app.name} reads ${sourceLabel(source)}.`);
-      try {
-        const n = (await (await liveReader(db, app)).api.all()).length;
-        console.log(`It answered: ${n} report${n === 1 ? "" : "s"}.`);
-      } catch (err) {
-        console.log(`It didn't answer yet: ${liveProblem(err)}`);
-      }
+      if (!positionals[0]) throw new UsageError("Give the live app's feedback route, such as https://app.example.com/api/feedback, or github:owner/repo.");
+      const key = values.key === "-" ? fs.readFileSync(0, "utf8").split(/\r?\n/)[0]?.trim() : values.key;
+      // The app's own folder when run in it, for its .env.local; else the project.
+      const here = process.cwd();
+      const appDir = !values.app && fs.existsSync(path.join(here, "package.json")) && appFor(db, here)?.id === app.id ? here : app.projectDir;
+      await liveSetup(db, app, appDir, { address: positionals[0], ...(key !== undefined ? { key } : {}) });
       return;
     }
     case "forget": {
@@ -681,7 +694,7 @@ async function liveCommand(db: Database, args: string[]): Promise<void> {
 function appsCommand(db: Database, json: boolean): void {
   const apps = listApps(db);
   out(json, apps, () => {
-    if (!apps.length) return console.log("No apps connected yet. Run reviewist connect in a project.");
+    if (!apps.length) return console.log("No apps set up yet. Run reviewist setup in a project.");
     for (const a of apps) console.log(`${a.abbreviation.padEnd(6)} ${a.name.padEnd(24)} ${profiles[a.framework].label.padEnd(14)} ${a.projectDir}`);
   });
 }
@@ -700,8 +713,9 @@ export async function main(argv: string[]): Promise<number> {
   try {
     db = openDatabase();
     switch (command) {
+      case "setup":
       case "connect":
-        await connectCommand(db, rest);
+        await setupCommand(db, rest);
         return 0;
       case "disconnect":
         await disconnectCommand(db, rest);
