@@ -199,12 +199,12 @@ for (const size of [
     // Leave each run in Dev to start from.
     if ((await shown()) === "Live") await wins.getByRole("button", { name: "Dev" }).click();
     assert.equal(await shown(), "Dev");
-    assert.equal(await o.locator(".live-label").count(), 0, "no LIVE label in Dev");
+    assert.equal(await o.locator(".live-dot").count(), 0, "no red dot in Dev");
     assert.equal(await panel.evaluate((e) => e.classList.contains("live")), false);
 
     // By click: the LIVE label, the red edge and the red badge.
     await wins.getByRole("button", { name: "Live" }).click();
-    await o.locator(".live-label", { hasText: "LIVE" }).waitFor();
+    await o.locator(".win.on .live-dot").waitFor();
     assert.equal(await page.evaluate("getComputedStyle(document.querySelector(\"reviewist-overlay\").shadowRoot.querySelector(\".panel\"), \"::after\").borderTopColor"), "rgb(220, 38, 38)");
     await o.locator("button.button.live").waitFor();
     await o.locator(".live-source").waitFor();
@@ -220,7 +220,7 @@ for (const size of [
     assert.equal(await shown(), "Dev", "Tab in a box doesn't switch");
     await o.locator("input.search").evaluate((e) => (e as unknown as { blur(): void }).blur());
     await page.keyboard.press("Tab");
-    await o.locator(".live-label").waitFor();
+    await o.locator(".live-dot").waitFor();
 
     // The window is remembered: closed and opened again, it's still Live.
     await o.getByRole("button", { name: "Close notes" }).click();

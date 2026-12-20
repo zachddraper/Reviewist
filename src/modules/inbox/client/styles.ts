@@ -7,25 +7,32 @@ ${menuTheme}
   background: var(--rv-bg); color: var(--rv-text); border-radius: 12px; border: 1px solid var(--rv-border); box-shadow: var(--rv-shadow);
   display: flex; flex-direction: column; overflow: hidden; font: 14px/20px var(--rv-font); }
 .panel * { font-family: var(--rv-font); }
-.panel-head { display: flex; align-items: center; gap: 4px; padding: 12px 12px 0; }
+.panel-head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; padding: 12px 12px 0; margin-bottom: 8px; }
+.head-left { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.head-right { display: flex; justify-content: flex-end; }
 .panel-head strong { flex: 0 1 auto; padding: 8px 6px; font: 500 14px/20px var(--rv-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .icon { flex: none; width: 32px; height: 32px; border: 0; border-radius: 6px; padding: 8px; background: none; color: var(--rv-muted); cursor: pointer; }
 .icon:hover, .back:hover { background: var(--rv-hover); }
 .icon svg { width: 100%; height: 100%; display: block; }
 .back { border: 0; background: none; color: var(--rv-text); cursor: pointer; padding: 8px 6px; border-radius: 6px; font: 500 14px/20px var(--rv-font); }
 .panel-head .t-note { display: none; }
-.panel-head > .icon { margin-left: auto; }
 /* Dev and Live (decision 0036): the window tabs, and in Live a red LIVE label and a red edge. */
 .panel { --rv-live: #dc2626; }
 @media (prefers-color-scheme: dark) { .panel { --rv-live: #ef4444; } }
 /* Drawn over the panel, 4 px in from its edge, so it frames the window without moving anything. */
 .panel.live::after { content: ""; position: absolute; inset: 4px; border: 2px solid var(--rv-live); border-radius: 9px; pointer-events: none; z-index: 5; }
-.win-tabs { flex: none; display: inline-flex; gap: 2px; padding: 2px; margin-left: 4px; border: 1px solid var(--rv-border); border-radius: 8px; }
-.win { border: 0; border-radius: 6px; padding: 3px 10px; background: none; color: var(--rv-muted); cursor: pointer; font: 500 13px/17px var(--rv-font); }
+/* Dev and Live in the middle of the header, the one shown underlined (red in Live). */
+.win-tabs { display: inline-flex; gap: 14px; }
+.win { display: inline-flex; align-items: center; gap: 6px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 5px 2px 3px; background: none;
+  color: var(--rv-muted); cursor: pointer; font: 500 13px/17px var(--rv-font); }
 .win:hover { color: var(--rv-text); }
-.win.on { background: var(--rv-hover); color: var(--rv-text); }
-@media (pointer: coarse) { .win { padding: 6px 12px; } }
-.live-label { flex: none; margin-left: 6px; padding: 2px 6px; border-radius: 4px; background: var(--rv-live); color: #fff; font: 700 11px/14px var(--rv-font); letter-spacing: .04em; }
+.win.on { color: var(--rv-text); border-bottom-color: var(--rv-text); }
+.panel.live .win.on { border-bottom-color: var(--rv-live); }
+@media (pointer: coarse) { .win { padding: 9px 4px 7px; } }
+/* A small red dot that looks lit from above: a highlight, the red, then a darker rim. */
+.live-dot { flex: none; width: 10px; height: 10px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ff9e9e 0, var(--rv-live) 45%, #991010 100%);
+  box-shadow: 0 1px 2px rgba(153, 16, 16, .45), inset 0 -1px 1px rgba(0, 0, 0, .2); }
 .live-unset { padding: 4px 0; }
 .live-unset p { margin: 0 0 4px; }
 .live-unset .command { display: inline-block; padding: 6px 8px; border-radius: 6px; background: var(--rv-hover); font: 13px/17px var(--rv-font); user-select: all; -webkit-user-select: all; }
