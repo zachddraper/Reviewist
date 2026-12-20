@@ -1,5 +1,5 @@
 # 0036: Dev and Live workspaces in the notes panel
-- **Status:** accepted
+- **Status:** accepted; its Setup row is changed by [0037](0037-guided-live-set.md)
 - **Date:** 2026-12-19
 - **Decided by:** the owner (2026-12-19), case by case; plan in [docs/plans/live-workspace/](../plans/live-workspace/proposal.md), shipping in v1.1.0
 
