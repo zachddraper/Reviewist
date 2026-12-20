@@ -19,7 +19,7 @@ ${menuTheme}
 .panel { --rv-live: #dc2626; }
 @media (prefers-color-scheme: dark) { .panel { --rv-live: #ef4444; } }
 /* Drawn over the panel, 4 px in from its edge, so it frames the window without moving anything. */
-.panel.live::after { content: ""; position: absolute; inset: 4px; border: 3px solid var(--rv-live); border-radius: 9px; pointer-events: none; z-index: 5; }
+.panel.live::after { content: ""; position: absolute; inset: 4px; border: 2px solid var(--rv-live); border-radius: 9px; pointer-events: none; z-index: 5; }
 .win-tabs { flex: none; display: inline-flex; gap: 2px; padding: 2px; margin-left: 4px; border: 1px solid var(--rv-border); border-radius: 8px; }
 .win { border: 0; border-radius: 6px; padding: 3px 10px; background: none; color: var(--rv-muted); cursor: pointer; font: 500 13px/17px var(--rv-font); }
 .win:hover { color: var(--rv-text); }
