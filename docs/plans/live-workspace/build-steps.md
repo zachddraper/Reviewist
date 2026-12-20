@@ -27,12 +27,12 @@ Status: [x] done (this PR)
 - **Done when:** e2e covers switching by click and by Tab, Tab while typing, marking in Live landing in the live store, the marker, and the not-set-up state. Screenshots match Figma on PC and phone.
 - ⏸ Zach reviews on dev (skip this pause if he says so).
 
-## 5. Setup in `connect`
-- When the app depends on `reviewist` and imports `reviewist/feedback/server`, connect asks for the live address or `github:owner/repo`, makes and saves the key, and prints the host line. Asked only in a terminal.
-- `reviewist live set` with no address runs the same guided setup; when the app doesn't use the feedback package it says so and how to add it (decision 0037).
-- The reviewer key is found by itself (`REVIEWIST_REVIEWER_KEY` in `.env.local` / `.env`, or the key `reviewist live key` made for the app); it's asked for only when none is found, and the typed key is shown (decision 0037).
+## 5. One `reviewist setup` command (decision 0037)
+- `reviewist setup` replaces `connect` (`connect` stays as an older name that runs it), and sets up Live as its last part. Asked only in a terminal.
+- When the app depends on `reviewist` and imports `reviewist/feedback/server`, setup asks for the live address (Enter skips) or `github:owner/repo`, makes and saves the key, and prints the host line; when the address is the app itself on this PC, it writes `REVIEWIST_REVIEWER_KEY` to `.env.local` instead. Without the package it says how to add it and skips Live.
+- The reviewer key is found by itself (`REVIEWIST_REVIEWER_KEY` in `.env.local` / `.env`, or the key `reviewist live key` made for the app); it's asked for only when none is found, and the typed key is shown. `reviewist live set` finds it the same way.
 - Update the Next.js example's README.
-- **Done when:** tests cover skip, a URL, GitHub, and no package, for `connect` and plain `live set`; the key found in `.env.local`, from `live key`, and asked for when neither has one. The README lists every command.
+- **Done when:** tests cover skip, a URL, GitHub, the app itself (`.env.local` written), and no package; the key found in `.env.local`, from `live key`, and asked for when neither has one; `connect` still works. The README lists every command.
 
 ## 6. Docs
 - README (windows, Tab, Live setup through connect).
