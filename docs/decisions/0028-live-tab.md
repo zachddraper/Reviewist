@@ -1,5 +1,5 @@
 # 0028: The Live tab: reading a live app's reports from dev
-- **Status:** accepted
+- **Status:** superseded by [0038](0038-remove-the-live-window.md)
 - **Date:** 2026-12-15
 - **Decided by:** built to the v1.1 plan ([0024](0024-v1-1-feedback-and-agents.md)), which the owner approved; the details below were chosen in build step 5 and are for the owner's review
 

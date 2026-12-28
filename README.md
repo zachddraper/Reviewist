@@ -29,16 +29,13 @@ Or, to work on Reviewist itself, from this repo: `npm install`, `npm run build`,
 
 Then, in the project you're building:
 
-    reviewist setup            # once: wraps the "dev" script, makes the reviewist/ folder, sets up Live
+    reviewist setup            # once: wraps the "dev" script, makes the reviewist/ folder
     npm run dev                # the app's usual address now goes through Reviewist
 
 The reviewist/ folder gets a README.md that tells agents and people how the notes work (the
 same guide as `reviewist guide`). Reviewist keeps it current; delete its first line to keep
-your own edits instead. An agent can set up everything from that guide, the feedback package and
-Live included.
-
-`reviewist connect`, the older name, runs `reviewist setup`. In a terminal, setup's last part is
-Live (see "The Live tab" below), when the app uses the feedback package.
+your own edits instead. An agent can set up everything from that guide, the feedback package
+included. `reviewist connect`, the older name, runs `reviewist setup`.
 
 To stop using Reviewist in a project, run `reviewist disconnect` there. It puts the "dev" script
 back and forgets the app; it asks before deleting the reviewist/ folder, and keeps it unless you
@@ -77,19 +74,10 @@ Won't do, Send to an agent, Copy prompt and Create GitHub issue. "May be outdate
 whose file changed since its commit. Closed notes are under **Archived**, where they can be
 reopened, and the app's agent sessions under **Sessions**. Show me opens the note's page with its
 mark on it, beside the original screenshot. With a note open, Space or a press on the badge adds
-a new mark to that note. In every reply box (a note, a live report, and the feedback template's
+a new mark to that note. In every reply box (a note, and the feedback template's
 reports), in the new-note box and in the template's Report box, Enter sends or saves and
 Shift+Enter is a new line; on a phone the keyboard's return key does the same. A click on the app outside the panel closes it, unless a reply or an
 issue form is unsent. Clear an app's archive with `reviewist archive clear`.
-
-The panel has two windows that work the same way, **Dev** and **Live**, with a tab each in its
-header. Click one, or press **Tab** to switch (Tab works as usual while you're typing in a box).
-The panel opens on the window you used last. Dev holds the notes you mark on dev, in `reviewist/`.
-Live holds the live app's reports and the notes you mark while Live is open, both kept in the live
-app's own store (see "The Live tab" below). While Live is open the panel has a red edge and a red
-**LIVE** label, and the R badge has a red ring, red while marking, so you know where a new mark is
-saved. Live has the same Open, Archived and Sessions tabs: Archive sets a record Fixed for its user
-and Reopen sets it New. Until Live is set up it says so, with `reviewist live set`.
 
 ### Agents
 Set up an agent on the PC first, with `reviewist agents add`: Claude Code, or a custom command
@@ -176,7 +164,7 @@ its version and what notes miss. Nothing is posted until you submit it.
 ### Commands
 | Command | What it does |
 |---|---|
-| `reviewist setup` | Set up the project in this folder (once): Reviewist's dev script, the reviewist/ folder, the optional GitHub agent workflow and Live |
+| `reviewist setup` | Set up the project in this folder (once): Reviewist's dev script, the reviewist/ folder and the optional GitHub agent workflow |
 | `reviewist connect` | The older name of `reviewist setup`, which it runs |
 | `reviewist dev -- <command>` | Run the dev server behind Reviewist; `reviewist setup` makes `npm run dev` do this |
 | `reviewist apps` | List connected apps |
@@ -185,9 +173,7 @@ its version and what notes miss. Nothing is posted until you submit it.
 | `reviewist archive clear` | Delete an app's closed notes for good, after typing their count |
 | `reviewist agents add`, `reviewist agents remove`, `reviewist agents default`, `reviewist agents check` | Set up the agents Send uses |
 | `reviewist send`, `reviewist runs`, `reviewist prompt` | Send notes to an agent, follow its sessions, or get the prompt for a session already open |
-| `reviewist guide` | The guide for agents: setup, working on notes and reports, and adding the feedback package and Live to an app |
-| `reviewist live key`, `reviewist live set`, `reviewist live forget` | Make a reviewer key (kept for the app of this folder), change where the Live window reads the live app's reports, or forget it |
-| `reviewist live list`, `reviewist live show`, `reviewist live reply`, `reviewist live status` | Live reports by command; agents use these on a report sent to them (their replies are internal) |
+| `reviewist guide` | The guide for agents: setup, working on notes, and adding the feedback package to an app |
 | `reviewist update`, `reviewist update --install`, `reviewist update --skip` | Check for, install or skip a release |
 | `reviewist support` | Ask for a framework to be supported |
 | `reviewist settings`, `reviewist settings get`, `reviewist settings set`, `reviewist settings reset` | See and change settings |
@@ -257,36 +243,11 @@ export const handler = feedbackHandler({
 Screenshots hide what was typed in fields (`hideText: false` shows it) and never show
 passwords. Each user only ever sees their own reports; reviewers see all of them.
 
-**The Live tab.** The notes panel on dev also shows the live app's reports, in its **Live** window
-with the same search, status chips and Select as Dev. To mark a note in Live, run a local copy of
-the live version, switch to Live and mark: the note is sent to the live app as a **Developer**
-note, which only reviewers see. Reviewist reads them through your live
-app's feedback route with a reviewer key, and opens no database connection of its own.
-
-`reviewist setup` sets it up in a terminal when the app depends on `reviewist` and its code imports
-`reviewist/feedback/server`; otherwise it says how to add the package and skips Live. It asks for
-the live app's feedback address (Enter skips), such as `https://your-app.example.com/api/feedback`,
-or `github:you/your-app`. In your live app, pass the key to the route:
-
-    feedbackHandler({ store, identify, reviewerKey: process.env.REVIEWIST_REVIEWER_KEY })
-
-Setup finds the key by itself: `REVIEWIST_REVIEWER_KEY` in the app's `.env.local` or `.env`, or
-the key `reviewist live key` made for this app. When there's none it asks you to paste one, and
-shows what you typed, or makes a new one when you press Enter. For a live app elsewhere it prints
-the `REVIEWIST_REVIEWER_KEY=…` line to put in the host's server-only settings. When the address is
-the app itself on this PC (`http://localhost:…`, as with the Next.js example), it writes that line
-to the app's `.env.local` instead, as UTF-8 (a file Windows PowerShell wrote as UTF-16 is rewritten).
-
-`reviewist live set <address>` changes the address later and finds the key the same way
-(`--key` gives it, for scripts). The key is kept in Reviewist's home on the PC (`live-keys/`);
-`reviewist live forget` and `reviewist disconnect` remove it. GitHub issues are read as the person
-signed in to GitHub's command-line tool (`gh auth login`), with no key of its own. The setting is
-`feedback.source`.
-
-In a report, the reply box starts on **Internal** (you and agents only); **Reply to <user>**
-sends a public reply to their inbox. Status changes show to the user as New, Being looked at,
-Fixed or Won't do. **Send to Claude** works as on a note: its findings, plan and summary are
-internal replies on the report, which its user never sees, and **OK, go ahead** resumes it.
+**Reviewing reports** is up to you, in one of three ways: our ready-made review page, a page of your
+own design, or your own database or GitHub issues.
+[Reviewing the reports your users send](docs/reviewing-reports.md) shows each one, and the
+[Next.js example](examples/nextjs/README.md) has all three to try. Reviewist's notes panel shows
+only the notes you make on dev, never your users' reports.
 
 ## Developing
     npm run check              # type-check, lint and tests

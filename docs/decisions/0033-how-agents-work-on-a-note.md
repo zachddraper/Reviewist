@@ -1,5 +1,5 @@
 # 0033: How agents work on a note: reproduce first, then a fixed reply
-- **Status:** accepted
+- **Status:** accepted; live reports are no longer given to agents, by [0038](0038-remove-the-live-window.md)
 - **Date:** 2026-12-18
 - **Decided by:** the owner (2026-12-18): agents should reproduce the problem before working, and
   the instructions should also cover using the whole note, the root cause, a test, checking in the

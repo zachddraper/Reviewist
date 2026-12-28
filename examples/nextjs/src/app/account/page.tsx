@@ -3,7 +3,9 @@ import { redirect } from "next/navigation";
 
 async function signOut() {
   "use server";
-  (await cookies()).delete("example-session");
+  const jar = await cookies();
+  jar.delete("example-session");
+  jar.delete("example-reviewer");
   redirect("/sign-in");
 }
 

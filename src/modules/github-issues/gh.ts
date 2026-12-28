@@ -30,19 +30,6 @@ export async function ghState(): Promise<GhState> {
 export class GhError extends Error {}
 
 /**
- * The key of the person signed in to `gh`, for the Live tab to read reports kept as GitHub
- * issues (v1.1 step 5). Held in memory only, never written anywhere.
- */
-export async function ghToken(): Promise<string> {
-  const g = gh();
-  if (!g) throw new GhError("GitHub's command-line tool isn't installed. Install it and run: gh auth login");
-  const r = await runProgram(g.file, [...g.pre, "auth", "token", "--hostname", "github.com"], { timeoutMs: 15_000 });
-  const token = r.stdout.trim();
-  if (r.code !== 0 || !token || /\s/.test(token)) throw new GhError("GitHub's command-line tool isn't signed in. Run: gh auth login");
-  return token;
-}
-
-/**
  * Creates the issue and returns its address. The body goes through a file, never a command line.
  * Dev issues carry the `reviewist` label, which starts the agent workflow where the developer set
  * it up (v1.1 step 6). If the label can't be made (no permission), the issue goes without it.

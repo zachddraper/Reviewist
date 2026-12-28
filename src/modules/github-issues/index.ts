@@ -4,7 +4,7 @@
  * step 6 also the GitHub agent workflow that connect offers, and the `reviewist` label on dev issues.
  */
 export { issueBody, issueTitle, newIssueUrl } from "./body.ts";
-export { createWithGh, GhError, ghState, ghToken } from "./gh.ts";
+export { createWithGh, GhError, ghState } from "./gh.ts";
 export type { GhState } from "./gh.ts";
 export { githubRepo, parseGithubRemote } from "./repo.ts";
 export { handleIssues, issuePreview } from "./routes.ts";

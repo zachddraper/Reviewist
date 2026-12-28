@@ -1,5 +1,8 @@
 # Reviewist v1.1 plan
 
+> **Changed 2026-12-28:** the Live tab and Live window described here were removed before v1.1.0
+> was released. See [decision 0038](../../decisions/0038-remove-the-live-window.md).
+
 Drafted 2026-12-15 from the workflow the owner agreed case by case (below). Approved by the
 owner on 2026-12-15. See [decision 0024](../../decisions/0024-v1-1-feedback-and-agents.md).
 

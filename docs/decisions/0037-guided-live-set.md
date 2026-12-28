@@ -1,5 +1,5 @@
 # 0037: One `reviewist setup` command, which also sets up Live and finds the key itself
-- **Status:** accepted
+- **Status:** accepted; only the "One command" row still applies, the Live parts are superseded by [0038](0038-remove-the-live-window.md)
 - **Date:** 2026-12-20
 - **Decided by:** the owner (2026-12-20), after trying `reviewist live set` on the Next.js example
   and not knowing what to enter or that the hidden prompt was waiting for the key. He chose that

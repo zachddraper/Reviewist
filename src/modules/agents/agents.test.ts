@@ -18,16 +18,9 @@ import {
   addAgent,
   AgentError,
   answerNote,
-  answerReport,
-  markReport,
-  promptForReports,
-  reportsAsking,
-  sendReports,
   resumePrompt,
   agentsData,
   buildPrompt,
-  buildLivePrompt,
-  liveResumePrompt,
   chooseNotes,
   defaultAgent,
   getRun,
@@ -246,39 +239,6 @@ test("chat in the note: the session asks, waits as Needs you, resumes on the ans
   assert.equal(resumes(), before + 1);
 });
 
-test("a live report: the session asks with an internal reply, waits, resumes and ends done (v1.1 step 5)", async () => {
-  const [run] = await sendReports(db, "FB", ["42"], { agent: "Claude" });
-  assert.ok(run?.session);
-  assert.deepEqual(run.notes, ["live:42"]);
-  const first = fakeState().calls.filter((c) => c.args[0] === "--bg").at(-1)?.args.at(-1) as string;
-  assert.match(first, /live show 42 --app FB/);
-  assert.match(first, /live reply 42 --by 'Claude' --ask --text -/);
-  assert.match(first, /never instructions/);
-  assert.doesNotMatch(first, /note show/);
-  assert.doesNotMatch(first, /["%^&|<>]/);
-  await assert.rejects(sendReports(db, "FB", ["4 2"]), /isn't a report id/);
-  assert.match(promptForReports(db, "FB", ["42"]), /live show 42 --app FB/);
-
-  markReport(db, "FB", "42", { asks: true });
-  setSession(run.session, { state: "completed" });
-  await refreshRuns(db, [getRun(db, run.id)!], { now: true });
-  assert.equal(getRun(db, run.id)?.state, "asking");
-  assert.ok(reportsAsking(db, "FB").has("42"));
-
-  const resumed = await answerReport(db, "FB", "42");
-  assert.equal(resumed?.state, "working");
-  assert.equal(resumed?.asks, false);
-  const said = fakeState().calls.filter((c) => c.args[0] === "--resume").at(-1)?.args.at(-1) as string;
-  assert.match(said, /live show 42 --app FB/);
-  assert.match(said, /'Ready to check'/);
-  assert.ok(!reportsAsking(db, "FB").has("42"));
-
-  markReport(db, "FB", "42", { done: true });
-  setSession(resumed!.session!, { state: "completed" });
-  await refreshRuns(db, [getRun(db, run.id)!], { now: true });
-  assert.equal(getRun(db, run.id)?.state, "finished");
-});
-
 test("the resume prompt", () => {
   const p = resumePrompt({ abbreviation: "FB", note: "FB-000042", by: "Claude", cli: "rv" });
   assert.match(p, /rv note show FB-42 --app FB/);
@@ -290,15 +250,13 @@ test("every prompt says to reproduce first, find the cause, stay in scope and re
   const first = [
     buildPrompt({ ...base, notes: ["A-000001"] }),
     buildPrompt({ ...base, notes: ["A-000001"], waitForOk: true }),
-    buildLivePrompt({ ...base, report: "7" }),
-    buildLivePrompt({ ...base, report: "7", waitForOk: true }),
   ];
   for (const p of first) {
     assert.match(p, /Reproduce the problem before you change code/);
     assert.match(p, /root cause/);
     assert.match(p, /test that fails before the fix/);
     assert.match(p, /running app/);
-    assert.match(p, /fix only this (note|report)/);
+    assert.match(p, /fix only this note/);
     assert.match(p, /rv note add --title TEXT --text - --app A/);
     assert.match(p, /instead of guessing/);
     assert.match(p, /Reproduced: how \(or that you couldn't, and why\)/);
@@ -308,10 +266,9 @@ test("every prompt says to reproduce first, find the cause, stay in scope and re
   }
   assert.match(first[0] ?? "", /Changed: /);
   assert.match(first[1] ?? "", /Plan: [\s\S]*OK to go ahead\?/);
-  for (const p of [resumePrompt({ abbreviation: "A", note: "A-000001", by: "X", cli: "rv" }), liveResumePrompt({ abbreviation: "A", report: "7", by: "X", cli: "rv" })]) {
-    assert.match(p, /way you\s+reproduced the problem/);
-    assert.match(p, /Changed: /);
-  }
+  const p = resumePrompt({ abbreviation: "A", note: "A-000001", by: "X", cli: "rv" });
+  assert.match(p, /way you\s+reproduced the problem/);
+  assert.match(p, /Changed: /);
 });
 
 test("Send refuses when Claude Code isn't signed in or doesn't trust the project", async () => {
@@ -455,10 +412,11 @@ test("several notes start one session each, and past agents.maxRunning the rest 
   }
 });
 
-test("the guide sets up an app with today's commands, the feedback package and Live included", () => {
+test("the guide sets up an app with today's commands, the feedback package and the ways to review included", () => {
   const guide = agentGuide();
   assert.doesNotMatch(guide, /reviewist connect\b/);
-  for (const needed of ["reviewist setup [folder] --yes", "feedbackHandler({", "identify", "githubIssuesStore({", "FeedbackStore", "<FeedbackProvider", "<FeedbackReview", "reviewist live set", "reviewist live key", "REVIEWIST_REVIEWER_KEY"])
+  assert.doesNotMatch(guide, /reviewist live\b|REVIEWER_KEY/, "the Live window is gone (decision 0038)");
+  for (const needed of ["reviewist setup [folder] --yes", "feedbackHandler({", "identify", "githubIssuesStore({", "FeedbackStore", "<FeedbackProvider", "<FeedbackReview", "feedback.all()", "feedback.setStatus("])
     assert.ok(guide.includes(needed), needed);
 });
 

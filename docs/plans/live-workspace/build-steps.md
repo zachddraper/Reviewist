@@ -1,5 +1,8 @@
 # Dev and Live workspaces: build steps
 
+> **Changed 2026-12-28:** the Live tab and Live window described here were removed before v1.1.0
+> was released. See [decision 0038](../../decisions/0038-remove-the-live-window.md).
+
 One thread per step. Each step gets a branch from `dev` and a squash-merged PR into `dev`. Figma comes first for every UI step.
 
 ## 1. The key can send Developer notes (`feedback`)

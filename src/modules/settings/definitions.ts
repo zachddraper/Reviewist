@@ -102,22 +102,6 @@ export const definitions: readonly SettingDefinition[] = [
     default: true,
     perApp: true,
   },
-  {
-    key: "feedback.source",
-    description: "Where the Live tab reads the live app's reports: its feedback route (https://…/api/feedback), or github:owner/repo when reports go to GitHub issues. Set it with: reviewist live set",
-    type: "text",
-    default: "",
-    maxLength: 500,
-    perApp: true,
-  },
-  {
-    key: "panel.lastWindow",
-    description: "The notes panel's window it opens on, dev or live: the one used last (decision 0036)",
-    type: "choice",
-    default: "dev",
-    choices: ["dev", "live"],
-    perApp: true,
-  },
 ];
 
 export function findDefinition(key: string): SettingDefinition | undefined {

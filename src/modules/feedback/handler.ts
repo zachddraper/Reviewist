@@ -8,10 +8,7 @@
  * GET ?view=all    every report (reviewers only)
  * GET ?id=…        one report
  * POST {action: "send", kind, text, capture}
- *      (with the reviewer key, also `developer`: html, codeLocation, snippet, snippetLanguage;
- *      saved as a Developer note that only reviewers see, decision 0036)
  * POST {action: "reply", id, text, visibility?}   users' replies are always public
- *      (with the reviewer key, also `by` and `author`: developer or agent)
  * POST {action: "status", id, status}             reviewers only
  */
 import { feedbackLimits, FeedbackInputError, parseId, parseReply, parseSend, parseStatus } from "./checks.ts";
@@ -33,37 +30,7 @@ export type FeedbackHandlerOptions = {
   identify: (request: Request) => FeedbackPerson | null | undefined | Promise<FeedbackPerson | null | undefined>;
   /** Called when a store or `identify` fails, with what went wrong. The user is told only that it failed. */
   onError?: (error: unknown) => void;
-  /**
-   * The key Reviewist's Live window reads and sends with, from the developer's PC (v1.1 step 5): make one with
-   * `reviewist live key` and keep it in a server-only environment variable. A request with
-   * `Authorization: Bearer <key>` is a reviewer, without `identify`. At least 32 characters;
-   * give a list to change keys without a gap.
-   */
-  reviewerKey?: string | readonly string[];
 };
-
-/** The reviewer Reviewist reads and sends as with the reviewer key. */
-export const reviewistReviewer: FeedbackPerson = { id: "reviewist", name: "Developer", reviewer: true };
-
-const reviewerKeyMin = 32;
-
-async function digest(text: string): Promise<Uint8Array> {
-  return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
-}
-
-/** Whether `given` is one of the keys, comparing digests so the time taken says nothing. */
-async function keyMatches(given: string, keys: readonly Uint8Array[]): Promise<boolean> {
-  const d = await digest(given);
-  let found = false;
-  for (const k of keys) {
-    let diff = 0;
-    for (let i = 0; i < k.length; i++) diff |= (k[i] as number) ^ (d[i] as number);
-    if (diff === 0) found = true;
-  }
-  return found;
-}
-
-const replyAuthors = ["developer", "agent"] as const;
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -113,23 +80,6 @@ function readable(stored: unknown[], onError: (e: unknown) => void): Report[] {
 export function feedbackHandler(options: FeedbackHandlerOptions): (request: Request) => Promise<Response> {
   const { store, identify } = options;
   const onError = options.onError ?? ((e: unknown) => console.error("[reviewist feedback]", e));
-  const keyList = options.reviewerKey === undefined ? [] : typeof options.reviewerKey === "string" ? [options.reviewerKey] : [...options.reviewerKey];
-  for (const k of keyList) {
-    if (typeof k !== "string" || k.length < reviewerKeyMin) throw new Error(`reviewerKey must be at least ${reviewerKeyMin} characters. Make one with: reviewist live key`);
-  }
-  const keys = Promise.all(keyList.map(digest));
-
-  /** The reviewer key's reviewer, the developer's `identify`, or a 401 for a wrong key. */
-  async function whoIs(request: Request): Promise<{ person: FeedbackPerson | undefined; byKey: boolean }> {
-    const auth = request.headers.get("authorization") ?? "";
-    const bearer = /^Bearer\s+(\S+)$/i.exec(auth)?.[1];
-    if (keyList.length && bearer?.startsWith("rvk_")) {
-      if (!(await keyMatches(bearer, await keys))) throw new FeedbackInputError("That reviewer key isn't right.", 401);
-      return { person: reviewistReviewer, byKey: true };
-    }
-    return { person: checkPerson(await identify(request)), byKey: false };
-  }
-
   const view = (person: FeedbackPerson, report: Report) => (person.reviewer ? forReviewer(report) : forUser(report));
 
   /** The report, if this person may see it. Someone else's report reads as missing, so ids can't be probed. */
@@ -156,7 +106,7 @@ export function feedbackHandler(options: FeedbackHandlerOptions): (request: Requ
     return json({ reports: reports.map((r) => view(person, r)) });
   }
 
-  async function post(person: FeedbackPerson, request: Request, byKey: boolean): Promise<Response> {
+  async function post(person: FeedbackPerson, request: Request): Promise<Response> {
     const type = request.headers.get("content-type") ?? "";
     if (!/^application\/json\b/i.test(type)) throw new FeedbackInputError("Send JSON.", 415);
     let body: unknown;
@@ -170,19 +120,16 @@ export function feedbackHandler(options: FeedbackHandlerOptions): (request: Requ
 
     switch (body.action) {
       case "send": {
-        // Only Reviewist, with the reviewer key, sends code detail; an app user never can.
-        if (!byKey && body.developer !== undefined) throw new FeedbackInputError("developer is only taken with the reviewer key.", 403);
         const input = parseSend(body);
         const report: NewReport = {
           schemaVersion: reportSchemaVersion,
           kind: input.kind,
-          from: byKey ? "developer" : "user",
+          from: "user",
           text: input.text,
           status: "New",
           user: { id: person.id, ...(person.name ? { name: person.name } : {}) },
           createdAt: new Date().toISOString(),
           ...input.capture,
-          ...(byKey ? input.developer : {}),
           replies: [],
         };
         const id = String(await store.create(report));
@@ -194,16 +141,11 @@ export function feedbackHandler(options: FeedbackHandlerOptions): (request: Requ
         if (person.reviewer && !input.visibility) throw new FeedbackInputError("Say whether the reply is public or internal.");
         const report = await reportFor(person, input.id);
         // A reviewer replying is the developer's side, even on a report of their own.
-        // Reviewist, with the reviewer key, says who wrote it: the developer, or an agent on the PC.
-        const by = byKey && typeof body.by === "string" && body.by.trim() && body.by.length <= 100 ? body.by.trim() : undefined;
-        const asAgent = byKey && body.author === "agent";
-        if (byKey && body.author !== undefined && !(replyAuthors as readonly unknown[]).includes(body.author)) throw new FeedbackInputError("author must be developer or agent.");
-        if (asAgent && input.visibility !== "internal") throw new FeedbackInputError("An agent's replies are internal.");
         const reply: ReportReply = {
-          by: by ?? person.name ?? person.id,
+          by: person.name ?? person.id,
           at: new Date().toISOString(),
           text: input.text,
-          author: asAgent ? "agent" : person.reviewer ? "developer" : "user",
+          author: person.reviewer ? "developer" : "user",
           visibility: person.reviewer ? (input.visibility ?? "internal") : "public",
         };
         await store.reply(report.id, reply);
@@ -230,9 +172,9 @@ export function feedbackHandler(options: FeedbackHandlerOptions): (request: Requ
         r.headers.set("allow", "GET, POST");
         return r;
       }
-      const { person, byKey } = await whoIs(request);
+      const person = checkPerson(await identify(request));
       if (!person) throw new FeedbackInputError("Sign in to send feedback.", 401);
-      return request.method === "GET" ? await get(person, new URL(request.url)) : await post(person, request, byKey);
+      return request.method === "GET" ? await get(person, new URL(request.url)) : await post(person, request);
     } catch (e) {
       if (e instanceof FeedbackInputError) return json({ error: e.message }, e.status);
       onError(e);
