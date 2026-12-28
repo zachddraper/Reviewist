@@ -8,14 +8,10 @@ import { badgeTracker, type BadgeState } from "./client/badge.ts";
 import { makePanel, type Panel } from "./client/panel.ts";
 import { showMark, type Shown } from "./client/show.ts";
 import { notesStyles } from "./client/styles.ts";
-import { appApi, showKey } from "./paths.ts";
-import type { Workspace } from "./shared.ts";
+import { showKey } from "./paths.ts";
 import type { NoteView } from "./types.ts";
 
-export type { Anchor, BadgeState, Workspace };
-
-/** Where a note marked in Live is sent: through Reviewist to the live app (decision 0036). */
-export const liveNotePath = `${appApi}live/new`;
+export type { Anchor, BadgeState };
 
 export type NotesUi = {
   /** Opens the list of this app's open notes, growing out of `anchor`, on note `id` if given. */
@@ -30,8 +26,6 @@ export type NotesUi = {
   showPending(): void;
   /** What the button shows: the session's open notes and whether one changed. Undefined when it can't be read. */
   badge(): Promise<BadgeState | undefined>;
-  /** The panel's window, Dev or Live: where a new mark is saved. */
-  workspace(): Workspace;
 };
 
 /** The page and query a note was made on, without the part after #. */
@@ -45,10 +39,6 @@ export function notesUi(root: ShadowRoot, options: { app: string; appName: strin
   let panel: Panel | undefined;
   let shown: Shown | undefined;
   let anchor: Anchor | undefined;
-  /** The window last shown, from the PC; and one just chosen here, until the PC has saved it. */
-  let workspace: Workspace = "dev";
-  let choosing: Workspace | undefined;
-  let last: BadgeState | undefined;
 
   /**
    * Like a popover on the button that opened it: grows out of it and shrinks back into it.
@@ -71,9 +61,6 @@ export function notesUi(root: ShadowRoot, options: { app: string; appName: strin
   const badge = async (listOpen = false) => {
     try {
       const state = tracker.update(await api.badge(), listOpen || panel !== undefined);
-      state.workspace = choosing ?? state.workspace;
-      workspace = state.workspace;
-      last = state;
       options.onBadge(state);
       return state;
     } catch {
@@ -86,7 +73,7 @@ export function notesUi(root: ShadowRoot, options: { app: string; appName: strin
     if (from) anchor = from;
     if (!panel) {
       dropClosing(root);
-      panel = makePanel({ appName: options.appName, window: workspace, onWindow: chooseWindow, toast: options.toast, showMe, onClose: close });
+      panel = makePanel({ appName: options.appName, toast: options.toast, showMe, onClose: close });
       root.append(panel.element);
       place();
       grow(panel.element);
@@ -94,20 +81,6 @@ export function notesUi(root: ShadowRoot, options: { app: string; appName: strin
     }
     if (id) panel.openNote(id);
   };
-
-  /** Another window in the panel: the badge shows it at once, and the PC remembers it. */
-  function chooseWindow(w: Workspace) {
-    workspace = w;
-    choosing = w;
-    if (last) options.onBadge((last = { ...last, workspace: w }));
-    void api.setWindow(w).then(
-      () => {
-        if (choosing === w) choosing = undefined;
-        void badge(true);
-      },
-      () => undefined,
-    );
-  }
 
   function show(note: NoteView) {
     close();
@@ -134,7 +107,6 @@ export function notesUi(root: ShadowRoot, options: { app: string; appName: strin
     hasDraft: () => panel?.hasDraft() ?? false,
     openNoteId: () => panel?.noteId(),
     badge: () => badge(),
-    workspace: () => panel?.window() ?? workspace,
     showPending() {
       let id: string | null = null;
       try {

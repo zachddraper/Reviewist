@@ -8,7 +8,7 @@ import { configGlobal, type OverlayConfig } from "./config.ts";
 
 export type { OverlayConfig, UpdateNotice } from "./config.ts";
 export { notesPath } from "./config.ts";
-export { BadRequest as SentNoteError, noteRoutes, parseSentNote, titleFrom } from "./receive.ts";
+export { noteRoutes, titleFrom } from "./receive.ts";
 export type { ReceiveContext, SentNote } from "./receive.ts";
 
 /** The built browser code. `npm run build` writes it next to this module. */

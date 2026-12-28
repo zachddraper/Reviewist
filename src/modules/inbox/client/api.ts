@@ -3,7 +3,7 @@ import { appApi, requestHeader } from "../paths.ts";
 import type { AgentsData } from "../../agents/client.ts";
 import type { IssuePreview } from "../../github-issues/client.ts";
 import type { UpdateState } from "../../updates/client.ts";
-import type { BadgeData, LiveList, LiveView, NoteSummary, NoteView } from "../types.ts";
+import type { BadgeData, NoteSummary, NoteView } from "../types.ts";
 
 async function call<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const headers: Record<string, string> = { [requestHeader]: "1" };
@@ -30,8 +30,6 @@ export const api = {
   list: () => call<NoteSummary[]>("notes"),
   archived: () => call<NoteSummary[]>("archived"),
   badge: () => call<BadgeData>("badge"),
-  /** Remembers the panel's window for this app (decision 0036). */
-  setWindow: (window: "dev" | "live") => call<{ window: string }>("window", { method: "POST", body: { window } }),
   get: (id: string) => call<NoteView>(at(id)),
   reply: (id: string, text: string) => call<NoteView>(`${at(id)}/reply`, { method: "POST", body: { text } }),
   reopen: (id: string, text: string) => call<NoteView>(`${at(id)}/reopen`, { method: "POST", body: { text } }),
@@ -48,17 +46,5 @@ export const api = {
     call<{ url?: string; open?: string }>(`issues/${encodeURIComponent(id)}`, { method: "POST", body: { title, body } }),
   /** A release on offer, read only: installing it is `reviewist update --install` on the PC (decision 0018). */
   updates: () => call<Pick<UpdateState, "current" | "install" | "available">>("updates"),
-  // The live app's reports (v1.1 step 5).
-  live: (fresh = false) => call<LiveList>(`live${fresh ? "?fresh" : ""}`),
-  liveGet: (id: string) => call<LiveView>(`live/${encodeURIComponent(id)}`),
-  liveReply: (id: string, text: string, visibility: "public" | "internal") => call<LiveView>(`live/${encodeURIComponent(id)}/reply`, { method: "POST", body: { text, visibility } }),
-  liveStatus: (id: string, status: string) => call<LiveView>(`live/${encodeURIComponent(id)}/status`, { method: "POST", body: { status } }),
-  liveSend: (reports: string[], agent?: string) => call<{ runs: number[]; data: AgentsData }>("live/send", { method: "POST", body: { reports, agent } }),
-  livePrompt: (reports: string[], agent?: string) => call<{ prompt: string }>("live/prompt", { method: "POST", body: { reports, agent } }),
-  // Dev and Live windows (decision 0036): a note marked in Live, and Archive / Reopen on a live record.
-  liveNew: (note: { clientId: string; text: string; tags: string[]; capture: unknown }) => call<{ id: string }>("live/new", { method: "POST", body: note }),
-  liveArchive: (id: string) => call<LiveView>(`live/${encodeURIComponent(id)}/archive`, { method: "POST" }),
-  liveReopen: (id: string) => call<LiveView>(`live/${encodeURIComponent(id)}/reopen`, { method: "POST" }),
-  liveScreenshot: (id: string) => `${appApi}live/${encodeURIComponent(id)}/screenshot`,
   screenshot: (id: string, file?: string) => `${appApi}${at(id)}/screenshot${file ? `/${encodeURIComponent(file)}` : ""}`,
 };

@@ -1,5 +1,8 @@
 # Dev and Live workspaces: proposal
 
+> **Changed 2026-12-28:** the Live tab and Live window described here were removed before v1.1.0
+> was released. See [decision 0038](../../decisions/0038-remove-the-live-window.md).
+
 Status: approved by the owner on 2026-12-19; ships in v1.1.0.
 
 ## Where things stand today

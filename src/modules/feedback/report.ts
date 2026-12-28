@@ -16,24 +16,12 @@ export const reportSchemaVersion = 2;
 export const reportKinds = ["bug", "change"] as const;
 export type ReportKind = (typeof reportKinds)[number];
 
-/** Who sent a report: an app user, or the developer through Reviewist with the reviewer key (decision 0036). */
+/**
+ * Who sent a report. Every new one is an app user's. `developer` is only read back: notes a developer
+ * saved through the Live window before it was removed (decision 0038). Only reviewers see those.
+ */
 export const reportSenders = ["user", "developer"] as const;
 export type ReportSender = (typeof reportSenders)[number];
-
-/**
- * The code detail a developer note carries, as Reviewist captured it on the developer's PC.
- * Never taken from an app user. Data: shown as text, never run.
- */
-export type DeveloperDetail = {
-  /** The marked item's HTML, trimmed and without password fields. */
-  html?: string;
-  codeLocation?: string;
-  snippet?: string;
-  /** Language of the snippet, such as tsx. */
-  snippetLanguage?: string;
-};
-
-export const developerDetailKeys = ["html", "codeLocation", "snippet", "snippetLanguage"] as const;
 
 /** The statuses an app user sees. */
 export const userStatuses = ["New", "Being looked at", "Fixed", "Won't do"] as const;
@@ -47,10 +35,7 @@ export type Report = {
   /** Given by the store. */
   id: string;
   kind: ReportKind;
-  /**
-   * `developer`: a note the developer sent from Reviewist with the reviewer key. Only reviewers
-   * see it, and it may carry the developer detail. `user`: a report from the app's Report button.
-   */
+  /** `user` for every new report; an old `developer` note is shown to reviewers only. */
   from: ReportSender;
   /** What the user wrote. Data: shown as text, never as markup. */
   text: string;
@@ -72,7 +57,7 @@ export type Report = {
   /** Errors the page threw shortly before the report. */
   errors?: PageError[];
   replies: ReportReply[];
-} & DeveloperDetail;
+};
 
 /** A report before a store gives it an id. */
 export type NewReport = Omit<Report, "id">;
@@ -104,9 +89,7 @@ export function userStatusOf(status: NoteStatus): UserStatus {
 }
 
 export function forUser(report: Report): UserReport {
-  const rest: Report = { ...report };
-  for (const k of developerDetailKeys) delete rest[k];
-  return { ...rest, status: userStatusOf(report.status), replies: report.replies.filter((r) => r.visibility === "public") };
+  return { ...report, status: userStatusOf(report.status), replies: report.replies.filter((r) => r.visibility === "public") };
 }
 
 export function forReviewer(report: Report): ReviewerReport {
@@ -195,13 +178,6 @@ export function readReport(stored: unknown): Report {
   if (appVersion) out.appVersion = appVersion;
   if (screenshot) out.screenshot = screenshot;
   if (isObject(r.mark)) out.mark = r.mark as Mark;
-  // Only a developer note keeps code detail; on a user's report it would be something forged.
-  if (out.from === "developer") {
-    for (const key of developerDetailKeys) {
-      const v = optionalText(r, key);
-      if (v) out[key] = v;
-    }
-  }
   if (Array.isArray(errors) && errors.length) out.errors = errors.filter((e): e is PageError => isObject(e) && typeof e.message === "string");
   return out;
 }

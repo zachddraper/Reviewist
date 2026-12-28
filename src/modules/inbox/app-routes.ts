@@ -10,18 +10,13 @@
 import type http from "node:http";
 import type { Database } from "../../core/db/index.ts";
 import { requestHeader } from "../../core/gateway/index.ts";
-import { HttpError, readJson, sendJson } from "../../core/http.ts";
+import { HttpError, sendJson } from "../../core/http.ts";
 import { isUnreadable, listNotes, needsYou, parseId, shownStatus } from "../notes/index.ts";
-import { answerNote, reportsAsking } from "../agents/index.ts";
+import { answerNote } from "../agents/index.ts";
 import { handleAppExtras } from "./app-extras.ts";
-import { handleLive } from "./live-routes.ts";
 import { type AppScope, handleNotes, imageFromOwnPage, noteIn, summaries } from "./note-api.ts";
 import { appApi, showKey, showPath } from "./paths.ts";
 import type { UpdateState } from "../updates/index.ts";
-import type { LocateContext } from "../capture/index.ts";
-import { findAppByAbbreviation } from "../setup/index.ts";
-import { getSetting, setSetting } from "../settings/index.ts";
-import { isWorkspace, type Workspace } from "./shared.ts";
 import type { BadgeData } from "./types.ts";
 
 const escapeHtml = (s: string) =>
@@ -66,21 +61,13 @@ export function lastNoteNumber(projectDir: string): number {
  * What the button shows: how many open notes were made since the dev server last started, and
  * each open note's status and reply count, so the page can tell when one changes.
  */
-export function badgeData(scope: AppScope, sessionAfter: number, workspace: Workspace = "dev"): BadgeData {
+export function badgeData(scope: AppScope, sessionAfter: number): BadgeData {
   const open = listNotes(scope.projectDir).filter((n) => !n.archived);
   return {
-    workspace,
     session: open.filter((n) => (parseId(n.id)?.number ?? 0) > sessionAfter).length,
     notes: open.map((n) => (isUnreadable(n) ? { id: n.id, status: "", replies: 0 } : { id: n.id, status: shownStatus(n), replies: n.replies.length })),
     needsYou: open.filter((n) => !isUnreadable(n) && needsYou(n)).length,
   };
-}
-
-/** The window the panel was last on for this app (`panel.lastWindow`), so the badge can show it. */
-function windowOf(db: Database, scope: AppScope): Workspace {
-  const app = findAppByAbbreviation(db, scope.abbreviation);
-  const w = app ? getSetting(db, "panel.lastWindow", app.id) : undefined;
-  return isWorkspace(w) ? w : "dev";
 }
 
 /**
@@ -89,7 +76,7 @@ function windowOf(db: Database, scope: AppScope): Workspace {
  */
 export function appNoteRoutes(
   scope: AppScope,
-  options: { sessionAfter?: () => number; db?: Database; updates?: () => Promise<UpdateState>; locate?: LocateContext } = {},
+  options: { sessionAfter?: () => number; db?: Database; updates?: () => Promise<UpdateState> } = {},
 ) {
   const scopeFor = (abbreviation: string) => (abbreviation === scope.abbreviation ? scope : undefined);
   return async (req: http.IncomingMessage, res: http.ServerResponse, path: string): Promise<boolean> => {
@@ -113,20 +100,7 @@ export function appNoteRoutes(
     }
     if (rest === "badge") {
       if (req.method !== "GET") return sendJson(res, 405, { error: "Use GET." }), true;
-      const badge = badgeData(scope, options.sessionAfter?.() ?? 0, options.db ? windowOf(options.db, scope) : "dev");
-      // A live report whose agent waits for the developer counts too (v1.1 step 5).
-      if (options.db) badge.needsYou += reportsAsking(options.db, scope.abbreviation).size;
-      return sendJson(res, 200, badge), true;
-    }
-    // The panel's window (decision 0036): remembered per app, so it opens there and the badge shows it.
-    if (rest === "window") {
-      if (req.method !== "POST") return sendJson(res, 405, { error: "Use POST." }), true;
-      const app = options.db && findAppByAbbreviation(options.db, scope.abbreviation);
-      if (!options.db || !app) return sendJson(res, 404, { error: "This app isn't connected." }), true;
-      const w = ((await readJson(req, 200)) as { window?: unknown } | null)?.window;
-      if (!isWorkspace(w)) return sendJson(res, 400, { error: "The window is dev or live." }), true;
-      setSetting(options.db, "panel.lastWindow", w, { appId: app.id });
-      return sendJson(res, 200, { window: w }), true;
+      return sendJson(res, 200, badgeData(scope, options.sessionAfter?.() ?? 0)), true;
     }
     if (rest === "updates") {
       if (req.method !== "GET") return sendJson(res, 405, { error: "Use GET." }), true;
@@ -136,8 +110,6 @@ export function appNoteRoutes(
       return sendJson(res, 200, { current, install, available }), true;
     }
     if (options.db && (await handleAppExtras(req, res, rest, scope, options.db))) return true;
-    // The live app's reports, read through its feedback route (v1.1 step 5).
-    if (options.db && (await handleLive(req, res, rest, scope, options.db, { locate: options.locate }))) return true;
     // A reply to a note whose session waits for an answer resumes that session (v1.1 step 4).
     const db = options.db;
     const onReply = db ? (id: string) => answerNote(db, scope.abbreviation, id).then(() => undefined, () => undefined) : undefined;

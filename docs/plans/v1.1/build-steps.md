@@ -1,5 +1,8 @@
 # v1.1 build steps
 
+> **Changed 2026-12-28:** the Live tab and Live window described here were removed before v1.1.0
+> was released. See [decision 0038](../../decisions/0038-remove-the-live-window.md).
+
 Each step: its own thread, a branch from `dev`, a pull request to `dev` merged when the light
 check is green. UI goes through Figma first. Every step follows the plan's "Updates never need
 cleaning up" rule and tests updating from the previous release where it changes what Reviewist

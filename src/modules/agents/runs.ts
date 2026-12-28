@@ -17,10 +17,6 @@ export type Run = {
   detail?: string;
   startedAt: string;
   endedAt?: string;
-  /** A live report's run (v1.1 step 5): its last reply asks the developer something. */
-  asks: boolean;
-  /** A live report's run: the report is Ready to check. */
-  done: boolean;
 };
 
 type Row = {
@@ -38,8 +34,6 @@ type Row = {
   detail: string | null;
   started_at: string;
   ended_at: string | null;
-  asks: number;
-  done: number;
 };
 
 const toRun = (r: Row): Run => ({
@@ -57,8 +51,6 @@ const toRun = (r: Row): Run => ({
   detail: r.detail ?? undefined,
   startedAt: r.started_at,
   endedAt: r.ended_at ?? undefined,
-  asks: r.asks === 1,
-  done: r.done === 1,
 });
 
 export function createRun(db: Database, run: Pick<Run, "appId" | "agentId" | "agentName" | "agentType" | "notes" | "runDir"> & { state?: RunState }): Run {
@@ -73,22 +65,27 @@ export function getRun(db: Database, id: number): Run | undefined {
   return row && toRun(row);
 }
 
-/** Runs, newest first; for one app when asked. */
+const notesOnly = `notes NOT LIKE '%"live:%'`;
+
+/**
+ * Runs, newest first; for one app when asked. Sessions started on a live app's report, before
+ * the Live window was removed (decision 0038), name it as `live:<id>` and are left out.
+ */
 export function listRuns(db: Database, appId?: number, limit = 200): Run[] {
   const rows = (appId === undefined
-    ? db.prepare("SELECT * FROM agent_runs ORDER BY id DESC LIMIT ?").all(limit)
-    : db.prepare("SELECT * FROM agent_runs WHERE app_id = ? ORDER BY id DESC LIMIT ?").all(appId, limit)) as Row[];
+    ? db.prepare(`SELECT * FROM agent_runs WHERE ${notesOnly} ORDER BY id DESC LIMIT ?`).all(limit)
+    : db.prepare(`SELECT * FROM agent_runs WHERE app_id = ? AND ${notesOnly} ORDER BY id DESC LIMIT ?`).all(appId, limit)) as Row[];
   return rows.map(toRun);
 }
 
 const ended = (s: RunState) => s === "finished" || s === "failed" || s === "stopped";
 
-export function updateRun(db: Database, id: number, change: Partial<Pick<Run, "session" | "pid" | "worktree" | "state" | "detail" | "runDir" | "asks" | "done">>): Run {
+export function updateRun(db: Database, id: number, change: Partial<Pick<Run, "session" | "pid" | "worktree" | "state" | "detail" | "runDir">>): Run {
   const now = getRun(db, id);
   if (!now) throw new Error(`There's no run ${id}.`);
   const next = { ...now, ...change };
   const endedAt = ended(next.state) ? (now.endedAt ?? new Date().toISOString()) : null;
-  db.prepare("UPDATE agent_runs SET session = ?, pid = ?, worktree = ?, state = ?, detail = ?, run_dir = ?, ended_at = ?, asks = ?, done = ? WHERE id = ?").run(
+  db.prepare("UPDATE agent_runs SET session = ?, pid = ?, worktree = ?, state = ?, detail = ?, run_dir = ?, ended_at = ? WHERE id = ?").run(
     next.session ?? null,
     next.pid ?? null,
     next.worktree ?? null,
@@ -96,18 +93,9 @@ export function updateRun(db: Database, id: number, change: Partial<Pick<Run, "s
     next.detail === undefined ? null : next.detail.slice(0, 300),
     next.runDir,
     endedAt,
-    next.asks ? 1 : 0,
-    next.done ? 1 : 0,
     id,
   );
   return getRun(db, id) as Run;
 }
 
 export const isEnded = ended;
-
-/**
- * A live app's report as a run's item (v1.1 step 5): `live:<report id>`, beside note IDs. The
- * report itself stays in the live app's store; the run only names it.
- */
-export const liveRef = (reportId: string) => `live:${reportId}`;
-export const liveIdOf = (ref: string): string | undefined => (ref.startsWith("live:") ? ref.slice(5) : undefined);

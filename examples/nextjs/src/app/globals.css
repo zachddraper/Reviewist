@@ -4,3 +4,10 @@ main { max-width: 640px; padding: 16px; margin: 0 auto; }
 .card { padding: 16px; margin: 16px 0; background: #fff; border: 1px solid #dde1e8; border-radius: 8px; }
 .row { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; }
 button, input { font: inherit; padding: 8px 12px; }
+main:has(.wide) { max-width: 1040px; }
+.ways { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.row input { flex: 1; min-width: 0; }
+select { font: inherit; padding: 6px 8px; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; background: #fff; }
+th, td { padding: 8px; text-align: left; vertical-align: top; border-bottom: 1px solid #dde1e8; }

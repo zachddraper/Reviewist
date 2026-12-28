@@ -21,15 +21,14 @@ const out = (s) => process.stdout.write(s + "\n");
  */
 function act(prompt, resumed) {
   if (process.env.FAKE_CLAUDE_ACT !== "1") return;
-  // A live app's report (v1.1 step 5) is read and answered with `live` instead of `note`. The
-  // command is matched whole, since on Windows the prompt reaches a .cmd as one line.
-  const m = /(node '[^']+'|reviewist) (note|live) show (\S+) --app (\S+)/.exec(prompt);
+  // The command is matched whole, since on Windows the prompt reaches a .cmd as one line.
+  const m = /(node '[^']+'|reviewist) note show (\S+) --app (\S+)/.exec(prompt);
   if (!m) return;
-  const [, cli, kind, id, app] = m;
+  const [, cli, id, app] = m;
   // Run without a shell, so quoting is the same on every OS.
   const js = /^node '(.+)'$/.exec(cli)?.[1];
   const run = (rest, input) => {
-    const args = [kind, ...rest, "--app", app];
+    const args = ["note", ...rest, "--app", app];
     const opts = { input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] };
     return js ? execFileSync(process.execPath, [js, ...args], opts) : execFileSync("reviewist", args, { ...opts, shell: process.platform === "win32" });
   };
@@ -41,7 +40,7 @@ function act(prompt, resumed) {
   const note = JSON.parse(run(["show", id, "--json"]));
   const answer = [...note.replies].reverse().find((r) => r.author !== "agent")?.text ?? "";
   if (/\bok\b/i.test(answer)) {
-    run(["reply", id, "--by", "Claude", ...(kind === "note" ? ["--agent"] : []), "--text", "-"], "Done: the footer row wraps now. Check it at 360 px wide.");
+    run(["reply", id, "--by", "Claude", "--agent", "--text", "-"], "Done: the footer row wraps now. Check it at 360 px wide.");
     run(["status", id, "Ready to check"]);
   } else run(["reply", id, "--by", "Claude", "--ask", "--text", "-"], "New plan, as you asked. OK to go ahead?");
 }

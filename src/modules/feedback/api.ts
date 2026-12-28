@@ -5,7 +5,7 @@
  * the same checks the route makes, so a mistake shows before anything is sent.
  */
 import { FeedbackInputError, parseId, parseReply, parseSend, parseStatus, type ReportCapture } from "./checks.ts";
-import type { DeveloperDetail, ReportKind, ReviewerReport, UserReport } from "./report.ts";
+import type { ReportKind, ReviewerReport, UserReport } from "./report.ts";
 import type { NoteStatus, Visibility } from "../notes/shared.ts";
 
 /** A report as the route gives it: the user's view, or a reviewer's. */
@@ -30,14 +30,13 @@ export type FeedbackApiOptions = {
 };
 
 export type FeedbackApi = {
-  /** With the reviewer key, `developer` adds code detail and the report is a Developer note (decision 0036). */
-  send(report: { kind: ReportKind; text: string; capture?: ReportCapture; developer?: DeveloperDetail }): Promise<FeedbackReport>;
+  send(report: { kind: ReportKind; text: string; capture?: ReportCapture }): Promise<FeedbackReport>;
   /** The signed-in user's own reports, newest first. */
   mine(): Promise<FeedbackReport[]>;
   /** One report the signed-in user may see. */
   get(id: string): Promise<FeedbackReport>;
   /** A reply on a report. Users' replies are always public; reviewers say which. */
-  reply(id: string, text: string, options?: { visibility?: Visibility; by?: string; author?: "developer" | "agent" }): Promise<FeedbackReport>;
+  reply(id: string, text: string, options?: { visibility?: Visibility }): Promise<FeedbackReport>;
   /** Reviewers only: every user's reports. */
   all(): Promise<ReviewerReport[]>;
   /** Reviewers only. */
@@ -98,7 +97,7 @@ export function feedbackApi(options: FeedbackApiOptions = {}): FeedbackApi {
 
   return {
     async send(report) {
-      const input = checked(() => parseSend({ kind: report.kind, text: report.text, capture: report.capture, developer: report.developer }));
+      const input = checked(() => parseSend({ kind: report.kind, text: report.text, capture: report.capture }));
       return one(await call("POST", {}, { action: "send", ...input }));
     },
     async mine() {
@@ -109,9 +108,7 @@ export function feedbackApi(options: FeedbackApiOptions = {}): FeedbackApi {
     },
     async reply(id, text, opts = {}) {
       const input = checked(() => parseReply({ id, text, ...(opts.visibility ? { visibility: opts.visibility } : {}) }));
-      // Who wrote it counts only with the reviewer key (Reviewist's Live tab); the route ignores it otherwise.
-      const who = { ...(opts.by ? { by: opts.by } : {}), ...(opts.author ? { author: opts.author } : {}) };
-      return one(await call("POST", {}, { action: "reply", ...input, ...who }));
+      return one(await call("POST", {}, { action: "reply", ...input }));
     },
     async all() {
       return many<ReviewerReport>(await call("GET", { view: "all" }));

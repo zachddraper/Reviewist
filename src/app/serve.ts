@@ -80,8 +80,7 @@ export async function serve(db: Database, options: ServeOptions, restart: (why: 
   const appNotes = appNoteRoutes(
     { abbreviation: app.abbreviation, projectDir: app.projectDir },
     // The panel shows a release on offer; installing it is a command on the PC (decision 0018).
-    // A note marked in the Live window is located in the same checkout, then sent to the live app (decision 0036).
-    { sessionAfter: () => sessionAfter, db, updates: () => releases.api.state(), locate },
+    { sessionAfter: () => sessionAfter, db, updates: () => releases.api.state() },
   );
   const routes: GatewayOptions["routes"] = async (req, res, path) => (await receive(req, res, path)) || appNotes(req, res, path);
 
