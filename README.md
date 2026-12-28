@@ -34,7 +34,8 @@ Then, in the project you're building:
 
 The reviewist/ folder gets a README.md that tells agents and people how the notes work (the
 same guide as `reviewist guide`). Reviewist keeps it current; delete its first line to keep
-your own edits instead.
+your own edits instead. An agent can set up everything from that guide, the feedback package and
+Live included.
 
 `reviewist connect`, the older name, runs `reviewist setup`. In a terminal, setup's last part is
 Live (see "The Live tab" below), when the app uses the feedback package.
@@ -184,7 +185,7 @@ its version and what notes miss. Nothing is posted until you submit it.
 | `reviewist archive clear` | Delete an app's closed notes for good, after typing their count |
 | `reviewist agents add`, `reviewist agents remove`, `reviewist agents default`, `reviewist agents check` | Set up the agents Send uses |
 | `reviewist send`, `reviewist runs`, `reviewist prompt` | Send notes to an agent, follow its sessions, or get the prompt for a session already open |
-| `reviewist guide` | The short guide for agents |
+| `reviewist guide` | The guide for agents: setup, working on notes and reports, and adding the feedback package and Live to an app |
 | `reviewist live key`, `reviewist live set`, `reviewist live forget` | Make a reviewer key (kept for the app of this folder), change where the Live window reads the live app's reports, or forget it |
 | `reviewist live list`, `reviewist live show`, `reviewist live reply`, `reviewist live status` | Live reports by command; agents use these on a report sent to them (their replies are internal) |
 | `reviewist update`, `reviewist update --install`, `reviewist update --skip` | Check for, install or skip a release |

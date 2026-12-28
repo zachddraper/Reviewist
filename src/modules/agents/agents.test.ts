@@ -455,6 +455,13 @@ test("several notes start one session each, and past agents.maxRunning the rest 
   }
 });
 
+test("the guide sets up an app with today's commands, the feedback package and Live included", () => {
+  const guide = agentGuide();
+  assert.doesNotMatch(guide, /reviewist connect\b/);
+  for (const needed of ["reviewist setup [folder] --yes", "feedbackHandler({", "identify", "githubIssuesStore({", "FeedbackStore", "<FeedbackProvider", "<FeedbackReview", "reviewist live set", "reviewist live key", "REVIEWIST_REVIEWER_KEY"])
+    assert.ok(guide.includes(needed), needed);
+});
+
 test("connecting writes reviewist/README.md with the guide, keeps it current, and leaves a user's own README alone", () => {
   const project = fs.mkdtempSync(path.join(os.tmpdir(), "reviewist-readme-"));
   const file = path.join(project, "reviewist", "README.md");
