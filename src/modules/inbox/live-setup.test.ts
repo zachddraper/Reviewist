@@ -51,7 +51,7 @@ test("setup finds whether the app uses the feedback package, and says how to add
   assert.equal(feedbackUse(newApp().dir), "uses");
   assert.equal(feedbackUse(newApp({ "node_modules/x/index.js": "reviewist/feedback/server" }).dir), "no-route");
   assert.equal(feedbackUse(newApp({}, { next: "16" }).dir), "no-package");
-  assert.match(feedbackMissing("no-package"), /doesn't use Reviewist's feedback package.*npm install reviewist/);
+  assert.match(feedbackMissing("no-package"), /doesn't use Reviewist's feedback package.*reviewist guide/);
   assert.match(feedbackMissing("no-route"), /no code imports reviewist\/feedback\/server/);
 });
 

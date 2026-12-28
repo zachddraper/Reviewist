@@ -236,6 +236,6 @@ export async function setUpLive(db: Database, app: App, appDir: string, io: Live
 /** What setup says when the app can't have a Live window yet. */
 export function feedbackMissing(use: Exclude<FeedbackUse, "uses">): string {
   return use === "no-package"
-    ? `Live skipped: this app doesn't use Reviewist's feedback package. To add it, run npm install reviewist and serve feedbackHandler from reviewist/feedback/server in a route (see "Feedback from live apps" in the README), then run reviewist setup again.`
+    ? `Live skipped: this app doesn't use Reviewist's feedback package. To add it, follow "Add feedback to the app" in reviewist guide, then run reviewist setup again.`
     : `Live skipped: the app depends on reviewist but no code imports ${serverEntry}. Serve feedbackHandler from it in a route (such as app/api/feedback/route.ts), then run reviewist setup again.`;
 }
