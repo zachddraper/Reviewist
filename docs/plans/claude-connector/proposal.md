@@ -88,7 +88,7 @@ The `replyToUsers` setting is on by default. A developer who wants a limit the a
 | Step | Where | What it shows |
 |---|---|---|
 | 1 | Automated tests | Sign-in, every action, and every refusal |
-| 2 | Claude Code on your PC with the example app | The full flow without putting anything online. I still have to confirm that Claude Code signs in to a plain local address |
+| 2 | Claude Code on your PC with the example app | The full flow without putting anything online. Confirmed in step 1 |
 | 3 | The Claude desktop app with the example app | Claude connects from Anthropic's servers, so the example needs a public https address for a while. A temporary tunnel gives it one. The example has only made-up people and reports, but anyone with the address could open it, so I'd start one only with your OK and close it after |
 
 Reviewist itself, with your dev notes, is never put online for this. The tunnel goes to the example app alone.
@@ -106,10 +106,23 @@ The connector uses the official MCP library (version 2.6.0 today), bundled in, s
 
 A new decision record adds Claude as a second way to act as a reviewer. Decision 0038's rule stays: only the app's own sign-in says who is a reviewer.
 
-## To confirm in step 1
-- **Where Claude looks for the sign-in details.** The connector standard allows them under our own route. Claude's guide doesn't mention that case. If Claude needs them at the top of the site, the developer adds one more small file.
-- **Registration.** Claude identifies itself with a page it publishes, and older tools register themselves. The plan supports both. The second way is being retired from the standard, so it stays a separate piece that can be removed.
-- **Apps behind a proxy** may not know their public address. If so, there's a setting for it, and a wrong one is refused with a message that says what to fix.
+## Confirmed in step 1
+Tried on 2026-12-29 with a throwaway connector in a copy of the Next.js example and Claude Code 2.1.358 on a plain `http://localhost` address. The Claude desktop app hasn't been tried yet, so its line below is open.
+
+- **Claude Code signs in on a local address.** The whole flow worked: sign in, Allow, connected, and renewed after the pass ran out. The test action answered a direct request with that pass. Claude Code used the 2026-07-28 standard.
+- **Where Claude looks for the sign-in details.**
+  - *Claude Code* finds them under our own route, with nothing added at the top of the site. It needs the `resource_metadata` pointer on the 401, and the details at `<route>/.well-known/openid-configuration`. That document must also carry `jwks_uri`, `subject_types_supported` and `id_token_signing_alg_values_supported`, or Claude Code rejects it, even though we don't use them.
+  - One gap: `claude mcp login` run straight after `claude mcp add`, before Claude Code has connected once, looks only at the top of the site and fails. The failure then sticks until the connector is removed and added again. Checking it first (`claude mcp get <name>`) avoids that. So does one small file at `/.well-known/oauth-protected-resource/<route>`.
+  - *The Claude desktop app* is **open**. Other developers' logs show it asking for `/.well-known/oauth-authorization-server/<route>` at the top of the site ([one report](https://github.com/the-greenman/browser-executor-relay/issues/14)), so it may need that small file. Only the test through a tunnel settles it.
+- **Registration.** Both ways work with Claude Code. It uses its published page when we say we support that, and registers itself when we don't. Claude's published pages are `https://claude.ai/oauth/claude-code-client-metadata` and `https://claude.ai/oauth/mcp-oauth-client-metadata`.
+- **Apps behind a proxy.** The address Next.js gives a route (`request.url`) was `http://localhost:<port>` whatever address was asked for, so it can't be used. The `X-Forwarded-Host` and `X-Forwarded-Proto` headers, or `Host`, gave the right one. A proxy that leaves out the protocol gives `http` instead of `https`, so the setting is still needed.
+  - We can't refuse a wrong setting with a clear message: Claude fails before it reaches us and shows only "HTTP 404" or "does not match". The connector reports it on the server instead, when the setting and the request's address differ.
+
+### What this changes for step 3
+- Serve the details under the route with the three extra fields, and read the address from the forwarded headers, with the setting on top.
+- The permission page's security header (`form-action`) must name the return address as well as the app, or Chrome silently blocks **Allow**.
+- Reading a client's published page means our server fetches an address a stranger chose. It must refuse private addresses and redirects, and limit time and size.
+- After signing in, the person must get back to the permission page. The app's sign-in may not return them there, so the page needs its own way back. The test used a sign-in link and a **Continue** link.
 
 ## Not in v1.2
 - A shared key, or a personal key for scripts.
