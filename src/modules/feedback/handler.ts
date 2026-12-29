@@ -1,7 +1,7 @@
 /**
  * The feedback route on the developer's server: one standard `Request` in, `Response` out, so
- * it fits any framework. It checks every input where it enters and enforces who sees what:
- * a user gets only their own reports and only public replies; reviewers get everything.
+ * it fits any framework. It reads the request and answers it; the checks and who sees what are
+ * the shared report rules (`rules.ts`).
  * Uses only web standards (no Node), so it also runs on edge runtimes.
  *
  * GET              the person's own reports, as a user sees them (reviewers too: it's My reports)
@@ -12,18 +12,12 @@
  *                  says which, or on their own report leaves it out to reply as its sender
  * POST {action: "status", id, status}             reviewers only
  */
-import { feedbackLimits, FeedbackInputError, parseId, parseReply, parseSend, parseStatus } from "./checks.ts";
-import { forReviewer, forUser, type NewReport, type Report, ReportError, type ReportReply, readReport, reportSchemaVersion } from "./report.ts";
+import { feedbackLimits, FeedbackInputError } from "./checks.ts";
+import { ReportError } from "./report.ts";
+import { checkPerson, type FeedbackPerson, reportRules } from "./rules.ts";
 import type { FeedbackStore } from "./store.ts";
 
-/** Who is asking, as the developer's own code knows them. */
-export type FeedbackPerson = {
-  id: string;
-  /** Shown with their reports and replies. */
-  name?: string;
-  /** Sees and answers every user's reports. */
-  reviewer?: boolean;
-};
+export type { FeedbackPerson };
 
 export type FeedbackHandlerOptions = {
   store: FeedbackStore;
@@ -58,54 +52,16 @@ async function readBody(request: Request): Promise<string> {
   return text + decoder.decode();
 }
 
-function checkPerson(p: unknown): FeedbackPerson | undefined {
-  if (p === null || p === undefined) return undefined;
-  if (!isObject(p) || typeof p.id !== "string" || p.id === "" || p.id.length > 200) throw new Error("identify must return { id, name?, reviewer? } with an id of up to 200 characters, or null.");
-  return { id: p.id, ...(typeof p.name === "string" && p.name ? { name: p.name.slice(0, 200) } : {}), reviewer: p.reviewer === true };
-}
-
-/** Reads what the store gave back; a report Reviewist can't read is left out of lists. */
-function readable(stored: unknown[], onError: (e: unknown) => void): Report[] {
-  const out: Report[] = [];
-  for (const s of stored) {
-    try {
-      out.push(readReport(s));
-    } catch (e) {
-      onError(e);
-    }
-  }
-  return out;
-}
-
 /** The feedback route. Mount it on one path, such as `/api/feedback`, for GET and POST. */
 export function feedbackHandler(options: FeedbackHandlerOptions): (request: Request) => Promise<Response> {
   const { store, identify } = options;
   const onError = options.onError ?? ((e: unknown) => console.error("[reviewist feedback]", e));
-  const view = (person: FeedbackPerson, report: Report) => (person.reviewer ? forReviewer(report) : forUser(report));
-
-  /** The report, if this person may see it. Someone else's report reads as missing, so ids can't be probed. */
-  async function reportFor(person: FeedbackPerson, id: string): Promise<Report> {
-    const stored = await store.get(id);
-    if (stored === undefined || stored === null) throw new FeedbackInputError("There's no such report.", 404);
-    const report = readReport(stored);
-    if (!person.reviewer && (report.from === "developer" || report.user.id !== person.id)) throw new FeedbackInputError("There's no such report.", 404);
-    return report;
-  }
+  const rules = reportRules({ store, onError });
 
   async function get(person: FeedbackPerson, url: URL): Promise<Response> {
     const id = url.searchParams.get("id");
-    if (id !== null) {
-      return json({ report: view(person, await reportFor(person, parseId(id))) });
-    }
-    const all = url.searchParams.get("view") === "all";
-    if (all && !person.reviewer) throw new FeedbackInputError("Only reviewers can see every report.", 403);
-    const reports = readable(await store.list(all ? {} : { userId: person.id }), onError)
-      // A store that doesn't filter by user still can't show anyone else's reports.
-      // A developer note is never a user's, whatever id the developer's `identify` gives.
-      .filter((r) => all || (r.from === "user" && r.user.id === person.id))
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    // Without view=all this is My reports: a reviewer who also reports sees theirs as its user does.
-    return json({ reports: reports.map((r) => (all ? forReviewer(r) : forUser(r))) });
+    if (id !== null) return json({ report: await rules.read(person, id) });
+    return json({ reports: await rules.list(person, { all: url.searchParams.get("view") === "all" }) });
   }
 
   async function post(person: FeedbackPerson, request: Request): Promise<Response> {
@@ -121,48 +77,12 @@ export function feedbackHandler(options: FeedbackHandlerOptions): (request: Requ
     if (!isObject(body)) throw new FeedbackInputError("The body must be an object.");
 
     switch (body.action) {
-      case "send": {
-        const input = parseSend(body);
-        const report: NewReport = {
-          schemaVersion: reportSchemaVersion,
-          kind: input.kind,
-          from: "user",
-          text: input.text,
-          status: "New",
-          user: { id: person.id, ...(person.name ? { name: person.name } : {}) },
-          createdAt: new Date().toISOString(),
-          ...input.capture,
-          replies: [],
-        };
-        const id = String(await store.create(report));
-        return json({ report: view(person, { ...report, id }) }, 201);
-      }
-      case "reply": {
-        const input = parseReply(body);
-        if (!person.reviewer && input.visibility === "internal") throw new FeedbackInputError("Only reviewers can write internal replies.", 403);
-        const report = await reportFor(person, input.id);
-        // A reviewer who names a visibility replies as the developer, even on a report of their own.
-        // Without one they're answering their own report from My reports, as its sender.
-        const asDeveloper = !!person.reviewer && input.visibility !== undefined;
-        if (person.reviewer && !asDeveloper && (report.from !== "user" || report.user.id !== person.id)) throw new FeedbackInputError("Say whether the reply is public or internal.");
-        const reply: ReportReply = {
-          by: person.name ?? person.id,
-          at: new Date().toISOString(),
-          text: input.text,
-          author: asDeveloper ? "developer" : "user",
-          visibility: input.visibility ?? "public",
-        };
-        await store.reply(report.id, reply);
-        const updated = { ...report, replies: [...report.replies, reply] };
-        return json({ report: asDeveloper ? forReviewer(updated) : forUser(updated) });
-      }
-      case "status": {
-        if (!person.reviewer) throw new FeedbackInputError("Only reviewers can change a report's status.", 403);
-        const input = parseStatus(body);
-        const report = await reportFor(person, input.id);
-        await store.setStatus(report.id, input.status);
-        return json({ report: view(person, { ...report, status: input.status }) });
-      }
+      case "send":
+        return json({ report: await rules.send(person, body) }, 201);
+      case "reply":
+        return json({ report: await rules.reply(person, body) });
+      case "status":
+        return json({ report: await rules.setStatus(person, body) });
       default:
         throw new FeedbackInputError("action must be send, reply or status.");
     }
@@ -177,7 +97,7 @@ export function feedbackHandler(options: FeedbackHandlerOptions): (request: Requ
         r.headers.set("allow", "GET, POST");
         return r;
       }
-      const person = checkPerson(await identify(request));
+      const person = checkPerson(await identify(request), "identify");
       if (!person) throw new FeedbackInputError("Sign in to send feedback.", 401);
       return request.method === "GET" ? await get(person, new URL(request.url)) : await post(person, request);
     } catch (e) {

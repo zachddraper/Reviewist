@@ -13,7 +13,7 @@ Each step's thread updates its status line when it lands: `[ ] not started`, `[~
 - ⏸ Only if an answer adds work for developers.
 
 ## 2. One set of report rules (`feedback`)
-**Status:** [~] in progress
+**Status:** [x] done ([PR 90](https://github.com/zachddraper/Reviewist/pull/90))
 
 - Move list, read, reply and status out of `feedbackHandler` into shared functions. A reply can be saved with the author `agent`, only from the server.
 - **Done when:** the existing feedback tests pass unchanged, and new ones cover an agent's internal and public reply.
