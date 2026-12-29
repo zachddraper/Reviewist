@@ -1,5 +1,8 @@
 body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #1d2433; background: #f6f7f9; }
 nav { display: flex; flex-wrap: wrap; gap: 16px; padding: 16px; background: #fff; border-bottom: 1px solid #dde1e8; }
+.switch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; background: #fff; border-bottom: 1px solid #dde1e8; }
+.switch span { margin-right: 8px; }
+.switch [aria-pressed="true"] { color: #fff; background: #1d2433; border-color: #1d2433; }
 main { max-width: 640px; padding: 16px; margin: 0 auto; }
 .card { padding: 16px; margin: 16px 0; background: #fff; border: 1px solid #dde1e8; border-radius: 8px; }
 .row { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; }
