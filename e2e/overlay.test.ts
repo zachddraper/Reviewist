@@ -60,7 +60,12 @@ test("desktop: click an item, write a note, and it lands in the project with wha
   await o.locator("button.button").click();
   const h1 = await page.locator("#title").boundingBox();
   assert.ok(h1);
+  // With a mouse, the item under it is outlined before it's clicked.
+  await page.mouse.move(h1.x + 5, h1.y + 5, { steps: 3 });
+  const hover = o.locator("[data-reviewist-hover]");
+  await hover.waitFor({ state: "visible" });
   await page.mouse.click(h1.x + 5, h1.y + 5);
+  assert.equal(await hover.isVisible(), false, "the hover outline gives way to the mark");
   // Without components, the item itself is outlined.
   const mark = await o.locator(".mark").boundingBox();
   assert.ok(mark && Math.abs(mark.x - (h1.x - 3)) < 2 && Math.abs(mark.width - (h1.width + 6)) < 2, JSON.stringify({ mark, h1 }));
@@ -206,6 +211,28 @@ test("phone: tap, hold then drag, scroll in mark mode, and long-press", async ()
   assert.match(raw, /^device: .*390x\d+ at 3x$/m);
   assert.match(raw, /^ {2}viewport: 390x\d+$/m);
 
+  // A box low on the screen, where the sheet opens, stays where it was drawn: the page doesn't
+  // move when the sheet opens, nor while the note is written (the owner, 2026-12-14).
+  await o.locator("button.button").tap();
+  await page.evaluate("scrollTo(0, 300)");
+  await hold(300);
+  const still0 = await page.evaluate<number>("scrollY");
+  await touch("touchStart", 60, 500);
+  await hold(600);
+  for (let i = 1; i <= 5; i++) await touch("touchMove", 60 + i * 40, 500 + i * 24);
+  const drawn = await o.locator(".mark").boundingBox();
+  await touch("touchEnd");
+  assert.equal(await state(), "composing");
+  await hold(500);
+  assert.equal(await page.evaluate<number>("scrollY"), still0, "the page didn't move when the sheet opened");
+  assert.equal((await o.locator(".mark").boundingBox())?.y, drawn?.y, "the box stayed where it was drawn");
+  await touch("touchStart", 200, 200);
+  for (let i = 1; i <= 8; i++) await touch("touchMove", 200, 200 + i * 30);
+  await touch("touchEnd");
+  await hold(300);
+  assert.equal(await page.evaluate<number>("scrollY"), still0, "the page didn't scroll while writing the note");
+  await o.locator(".cancel").tap();
+
   // A tap picks one item.
   await o.locator("button.button").tap();
   const p = await page.locator("#title").boundingBox();
@@ -216,6 +243,22 @@ test("phone: tap, hold then drag, scroll in mark mode, and long-press", async ()
   await touch("touchStart", q.x + 5, q.y + 5);
   await touch("touchEnd");
   assert.equal(await o.locator(".where").textContent(), "<h1>");
+  await o.locator(".cancel").tap();
+
+  // A swipe on the notes panel never scrolls the app behind it.
+  await o.locator("button.button").tap();
+  await o.locator(".notes-pill").tap();
+  await o.locator(".panel .row").first().waitFor();
+  await page.waitForTimeout(400); // the panel grows out of the button
+  const head = await o.locator(".panel-head").boundingBox();
+  assert.ok(head);
+  const still = await page.evaluate<number>("scrollY");
+  for (const dir of [1, -1]) {
+    await touch("touchStart", head.x + 100, head.y + 20);
+    for (let i = 1; i <= 8; i++) await touch("touchMove", head.x + 100, head.y + 20 - dir * i * 30);
+    await touch("touchEnd");
+    assert.equal(await page.evaluate<number>("scrollY"), still, "the page didn't move");
+  }
   await context.close();
 });
 
@@ -375,6 +418,18 @@ test("note shortcuts: /tag sets a tag, Enter saves, Notes toggles the list, Spac
   page.on("pageerror", (e) => errors.push(e.message));
   try {
     await page.goto(url);
+    // Like many apps, this one takes "/" for its own search unless a text field has the focus.
+    await page.addScriptTag({
+      content: `const search = document.createElement("input");
+search.id = "app-search";
+document.body.append(search);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "/" && !/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) {
+    e.preventDefault();
+    search.focus();
+  }
+});`,
+    });
     const o = overlay(page);
     await o.locator("button.button").click();
     const go = await page.locator("#go").boundingBox();
@@ -382,6 +437,7 @@ test("note shortcuts: /tag sets a tag, Enter saves, Notes toggles the list, Spac
     await page.mouse.click(go.x + 5, go.y + 5);
     const text = o.locator("textarea");
     await text.pressSequentially("Wrong label /bu");
+    assert.equal(await page.evaluate("document.activeElement?.id ?? ''"), "", "the app's / shortcut didn't take the key");
     await o.locator(".suggest button", { hasText: "Bug" }).waitFor();
     await text.press("Enter");
     assert.equal(await o.locator(".tags button", { hasText: "Bug" }).getAttribute("aria-pressed"), "true");
@@ -435,6 +491,13 @@ test("note shortcuts: /tag sets a tag, Enter saves, Notes toggles the list, Spac
     assert.match(after, /^tags: \[Bug, Idea, Wording\]$/m);
     assert.match(after, /#### Added mark\n\n```yaml\npage: \//);
     assert.match(after, /!\[Screenshot\]\(screenshot-2\.jpg\)/);
+
+    // The badge pressed with a note open does the same as Space: a new mark for that note.
+    await page.waitForTimeout(400);
+    await o.locator("button.button").click();
+    await waitFor(async () => assert.equal(await page.evaluate("window.__reviewist?.state()"), "marking"), 3000);
+    assert.match((await o.locator(".hint").textContent()) ?? "", new RegExp(`Adding to ${id}`));
+    await page.keyboard.press("Escape");
     assert.deepEqual(errors, []);
   } finally {
     await page.close();

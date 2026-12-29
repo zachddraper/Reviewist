@@ -10,7 +10,7 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import { openDatabase } from "../../core/db/index.ts";
 import { type Gateway, startGateway } from "../../core/gateway/index.ts";
-import { archiveCount, clearArchive, closeNote, createNote, ensureNotesFolder, findNote, isUnreadable, type Note, NoteError, setStatus } from "../notes/index.ts";
+import { addReply, archiveCount, clearArchive, closeNote, createNote, ensureNotesFolder, findNote, isUnreadable, type Note, NoteError, setStatus } from "../notes/index.ts";
 import type { UpdateState } from "../updates/index.ts";
 import { appNoteRoutes, badgeData, lastNoteNumber, markedFile, samePagePath } from "./index.ts";
 
@@ -145,6 +145,19 @@ test("screenshots show on the app's own pages, not on other sites", async () => 
   assert.equal(shot.status, 200);
   assert.equal(shot.body.charCodeAt(0), 0xff);
   assert.equal((await request(gw.port, `${api}notes/${n.id}/screenshot`, { headers: { "sec-fetch-site": "cross-site" } })).status, 403);
+});
+
+test("a reply's attached screenshots are served by name, and nothing else in the folder is (decision 0034)", async () => {
+  const n = fb.add("Fixed one");
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7]);
+  addReply(fb.dir, n.id, { by: "Claude", author: "agent", text: "Fixed." }, undefined, [{ bytes: png, caption: "After" }]);
+  const shot = await request(gw.port, `${api}notes/${n.id}/screenshot/reply-1.png`, { headers: { "sec-fetch-site": "same-origin" } });
+  assert.equal(shot.status, 200);
+  assert.equal(shot.body.charCodeAt(1), 0x50, "the PNG itself");
+  fs.writeFileSync(path.join(read(fb.dir, n.id).folder, "other.png"), png);
+  assert.equal((await request(gw.port, `${api}notes/${n.id}/screenshot/other.png`, { headers: { "sec-fetch-site": "same-origin" } })).status, 404);
+  const view = (await request(gw.port, `${api}notes/${n.id}`, { headers: ours })).json() as unknown as { replyList: { screenshots?: unknown }[] };
+  assert.deepEqual(view.replyList.at(-1)?.screenshots, [{ file: "reply-1.png", caption: "After" }]);
 });
 
 test("Show me leaves the note's ID for the overlay and opens the note's page on the same address", async () => {

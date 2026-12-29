@@ -144,8 +144,10 @@ test("a GitHub issue is made from a note in the notes panel, from an editable pr
     await form.getByLabel("Issue title").fill("Stand-in crash on the home page");
     await form.getByRole("button", { name: "Create issue" }).click();
     await o.getByRole("link", { name: "GitHub issue" }).waitFor({ timeout: 10_000 });
-    const posted = JSON.parse(fs.readFileSync(ghLog, "utf8")) as { repo: string; title: string; body: string };
+    const posted = JSON.parse(fs.readFileSync(ghLog, "utf8")) as { repo: string; title: string; body: string; label?: string };
     assert.deepEqual([posted.repo, posted.title], ["acme/plain-app", "Stand-in crash on the home page"]);
+    // Dev issues carry the label the agent workflow starts on (v1.1 step 6).
+    assert.equal(posted.label, "reviewist");
     assert.equal(posted.body, body);
     assert.match(noteFile(id), /\nissue: https:\/\/github\.com\/acme\/plain-app\/issues\/12\n/);
   } finally {

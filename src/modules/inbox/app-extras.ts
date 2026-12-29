@@ -11,6 +11,7 @@ import { AgentError, type AgentsData, agentsData, getRun, maxNotesPerSend, openR
 import { handleIssues, issuePreview } from "../github-issues/index.ts";
 import { parseId, resolveRef } from "../notes/index.ts";
 import type { AppScope } from "./note-api.ts";
+import { findAppByAbbreviation } from "../setup/index.ts";
 
 /** The note IDs in a request body, each one this app's. */
 function notesIn(scope: AppScope, body: unknown): string[] {
@@ -43,7 +44,9 @@ async function dataFor(db: Database, scope: AppScope): Promise<AgentsData> {
 /** A session started for this app's notes, or a 404. */
 function runOf(db: Database, scope: AppScope, id: string) {
   const run = /^\d{1,9}$/.test(id) ? getRun(db, Number(id)) : undefined;
-  if (!run || !run.notes.every((n) => parseId(n)?.abbreviation === scope.abbreviation)) throw new HttpError(404, "There's no such session for this app.");
+  const app = findAppByAbbreviation(db, scope.abbreviation);
+  const ours = (ref: string) => parseId(ref)?.abbreviation === scope.abbreviation;
+  if (!run || !app || run.appId !== app.id || !run.notes.every(ours)) throw new HttpError(404, "There's no such session for this app.");
   return run;
 }
 
@@ -76,8 +79,8 @@ export async function handleAppExtras(req: http.IncomingMessage, res: http.Serve
     if (what === "send" && parts.length === 2) {
       must("POST");
       const b = await readJson(req);
-      const run = await sendNotes(db, notesIn(scope, b), { agent: agentOf(b), app: scope.abbreviation });
-      return sendJson(res, 200, { run: run.id, data: await dataFor(db, scope) }), true;
+      const runs = await sendNotes(db, notesIn(scope, b), { agent: agentOf(b), app: scope.abbreviation });
+      return sendJson(res, 200, { runs: runs.map((r) => r.id), data: await dataFor(db, scope) }), true;
     }
     if (what === "runs" && id && parts.length === 4) {
       const run = runOf(db, scope, id);

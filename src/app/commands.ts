@@ -1,5 +1,6 @@
 /** The `reviewist` commands. Each one checks its input, then calls a module. */
 import fs from "node:fs";
+import path from "node:path";
 import readline from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { type Database, openDatabase } from "../core/db/index.ts";
@@ -10,47 +11,59 @@ import {
   agentsData,
   agentTypeLabels,
   checksFor,
+  listAgents,
+  listRuns,
   promptFor,
   removeAgent,
   reviewistCommand,
   runStateLabels,
   sendNotes,
   setDefaultAgent,
+  writeProjectReadme,
 } from "../modules/agents/index.ts";
 import {
   addReply,
   archiveCount,
   clearArchive,
   createNote,
+  deleteNotesFolder,
   ensureNotesFolder,
   findNote,
   isUnreadable,
   listNotes,
   matchStatus,
   matchTag,
+  noteCount,
   NoteError,
+  notesFolder,
   type Note,
   type NoteTag,
   setStatus,
   shownStatus,
   type UnreadableNote,
 } from "../modules/notes/index.ts";
+import { setUpAgentWorkflow } from "../modules/github-issues/index.ts";
 import { getSetting, listSettings, parseValue, resetSetting, setSetting } from "../modules/settings/index.ts";
-import { type App, appFor, connect, detectFramework, findAppByAbbreviation, listApps, planConnect, profiles } from "../modules/setup/index.ts";
+import { type App, appFor, connect, detectFramework, disconnect, findAppByAbbreviation, listApps, planConnect, profiles } from "../modules/setup/index.ts";
 import { releaseUpdates, requestSupport, type SupportRequest, versionAt } from "../modules/updates/index.ts";
 import { dev } from "./dev.ts";
 import { reviewistRoot } from "./serve.ts";
 
-const usage = `Usage: reviewist <command>
+export const usage = `Usage: reviewist <command>
 
-  connect [folder] [--abbreviation FB] [--yes]   Connect a project (default: this folder)
+  setup [folder] [--abbreviation FB] [--yes]     Set up a project (default: this folder); in a terminal it
+                                                  also offers the GitHub agent workflow
+  connect                                         The older name of setup, which it runs
   dev [--port N] -- <dev command>                 Run the dev server behind Reviewist
   apps                                            List connected apps
+  disconnect [folder] [--app FB] [--yes]          Undo setup; asks before deleting the notes
 
   note add --title TEXT [--text TEXT|-] [--tag Bug] [--page PATH]
   note list [--all]
   note show <id>
-  note reply <id> --by NAME --text TEXT|-
+  note reply <id> --by NAME --text TEXT|- [--agent] [--ask] [--screenshot FILE]...
+                                                  --agent: written by an agent (as is a reply by an agent's name); --ask: waits for your answer;
+                                                  --screenshot: a PNG or JPEG shown with the reply, captioned by its file name (before.png: Before)
   note status <id> <New|In progress|Ready to check>
   archive clear [--app FB]                        Delete the app's closed notes for good (asks first)
 
@@ -95,7 +108,7 @@ function appFrom(db: Database, abbreviation: string | undefined): App {
     return app;
   }
   const app = appFor(db, process.cwd());
-  if (!app) throw new UsageError("This folder isn't a connected app. Run reviewist connect, or pass --app FB.");
+  if (!app) throw new UsageError("This folder isn't a connected app. Run reviewist setup, or pass --app FB.");
   return app;
 }
 
@@ -112,7 +125,7 @@ function printNote(n: Note): void {
   if (n.appVersion) console.log(`App version: ${n.appVersion}`);
   if (n.commit) console.log(`Commit: ${n.commit}`);
   console.log(`Folder: ${n.folder}\n\n${n.text}`);
-  for (const r of n.replies) console.log(`\n-- ${r.by}, ${r.at}\n${r.text}`);
+  for (const r of n.replies) console.log(`\n-- ${r.by}${r.author === "agent" ? " (agent)" : ""}, ${r.at}${r.asks ? ", asks" : ""}\n${r.text}`);
 }
 
 const out = (json: boolean, value: unknown, human: () => void) => (json ? console.log(JSON.stringify(value, null, 2)) : human());
@@ -126,7 +139,7 @@ async function ask(question: string): Promise<string> {
   }
 }
 
-async function connectCommand(db: Database, args: string[]): Promise<void> {
+async function setupCommand(db: Database, args: string[]): Promise<void> {
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
@@ -151,8 +164,57 @@ async function connectCommand(db: Database, args: string[]): Promise<void> {
     abbreviation = (await ask(`Abbreviation for note IDs [${plan.suggestedAbbreviation}]: `)) || plan.suggestedAbbreviation;
   }
   const app = connect(db, plan, abbreviation);
+  const readme = writeProjectReadme(app.projectDir);
   console.log(`Connected ${app.name} as ${app.abbreviation}. Notes go in ${app.projectDir}/reviewist (ignored by git).`);
+  if (readme !== "kept") console.log("reviewist/README.md tells agents and people how to use the notes.");
   console.log(`The "dev" script now starts through Reviewist: ${"reviewist dev -- " + app.devCommand}`);
+  // The GitHub agent workflow is the developer's choice, off by default (decision 0026): only asked in a terminal.
+  if (interactive)
+    await setUpAgentWorkflow(app.projectDir, {
+      confirm: async (q) => /^y/i.test(await ask(q)),
+      askKey: askHidden,
+      say: (line) => console.log(line),
+    });
+}
+
+async function disconnectCommand(db: Database, args: string[]): Promise<void> {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: { app: { type: "string" }, yes: { type: "boolean", short: "y" } },
+  });
+  const folder = positionals[0] ?? process.cwd();
+  let app: App | undefined;
+  if (values.app) app = appFrom(db, values.app);
+  else app = appFor(db, folder);
+  if (!app) throw new UsageError("This folder isn't a connected app. See: reviewist apps");
+  const busy = listRuns(db, app.id).filter((r) => r.state === "queued" || r.state === "working" || r.state === "waiting");
+  if (busy.length) throw new UsageError(`${app.name} has ${busy.length} agent session${busy.length === 1 ? "" : "s"} still going. Stop them first (reviewist runs).`);
+  const interactive = process.stdin.isTTY === true && !values.yes;
+  if (interactive && !/^y/i.test(await ask(`Disconnect ${app.name} (${app.abbreviation})? Its "dev" script goes back to: ${app.devCommand} [y/N] `)))
+    return console.log("Not disconnected.");
+  if (!interactive && !values.yes) throw new UsageError("Pass --yes to disconnect without asking.");
+
+  const restored = disconnect(db, app, [folder]);
+  console.log(`Disconnected ${app.name}.`);
+  console.log(restored ? `The "dev" script in ${restored}/package.json is back to: ${app.devCommand}` : `No package.json had Reviewist's "dev" script, so none was changed.`);
+
+  const dir = notesFolder(app.projectDir);
+  if (!fs.existsSync(dir)) return;
+  const kept = `Notes kept in ${dir}. Connect again to use them, or delete the folder.`;
+  if (!process.stdin.isTTY) return console.log(kept);
+  const count = noteCount(app.projectDir);
+  const answer = count
+    ? await ask(`Delete the reviewist/ folder and its ${count} note${count === 1 ? "" : "s"} for good? This can't be undone. Type ${count} to confirm, or press Enter to keep them: `)
+    : await ask("Delete the reviewist/ folder? It has no notes. [y/N] ");
+  if (count ? answer !== String(count) : !/^y/i.test(answer)) return console.log(kept);
+  try {
+    deleteNotesFolder(app.projectDir, count);
+    console.log(`Deleted ${dir}.`);
+  } catch (err) {
+    if (err instanceof NoteError) throw new UsageError(err.message);
+    throw err;
+  }
 }
 
 async function noteCommand(db: Database, args: string[]): Promise<void> {
@@ -168,7 +230,10 @@ async function noteCommand(db: Database, args: string[]): Promise<void> {
       tag: { type: "string", multiple: true },
       page: { type: "string" },
       by: { type: "string" },
+      agent: { type: "boolean" },
+      ask: { type: "boolean" },
       all: { type: "boolean" },
+      screenshot: { type: "string", multiple: true },
     },
   });
   const app = appFrom(db, values.app);
@@ -205,8 +270,16 @@ async function noteCommand(db: Database, args: string[]): Promise<void> {
       const text = readText(values.text);
       if (!values.by) throw new UsageError("Say who is replying with --by, such as --by Claude.");
       if (!text) throw new UsageError("A reply needs --text.");
-      const note = addReply(dir, id(), { by: values.by, text }, abbr);
-      return out(json, note, () => console.log(`Replied on ${note.id}.`));
+      // An agent's question or plan waits for the developer: the note shows Needs you (v1.1 step 4).
+      const asks = values.ask === true;
+      // A reply by the name of an agent set up on this PC is that agent's, even without --agent,
+      // so it never shows as the developer's.
+      const by = values.by;
+      const byAgent = listAgents(db).some((a) => a.name.trim().toLowerCase() === by.trim().toLowerCase());
+      const author = values.agent || asks || byAgent ? ("agent" as const) : undefined;
+      const pictures = (values.screenshot ?? []).map(readPicture);
+      const note = addReply(dir, id(), { by: values.by, text, ...(author ? { author } : {}), ...(asks ? { asks } : {}) }, abbr, pictures);
+      return out(json, note, () => console.log(asks ? `Asked on ${note.id}. It shows Needs you until someone answers.` : `Replied on ${note.id}.`));
     }
     case "status": {
       const wanted = positionals.slice(1).join(" ");
@@ -219,6 +292,18 @@ async function noteCommand(db: Database, args: string[]): Promise<void> {
     default:
       throw new UsageError(usage);
   }
+}
+
+/** A picture for `note reply --screenshot`: its bytes, and a caption from its file name. */
+function readPicture(file: string): { bytes: Uint8Array; caption: string } {
+  let bytes: Uint8Array;
+  try {
+    bytes = fs.readFileSync(file);
+  } catch {
+    throw new UsageError(`Can't read the screenshot ${file}.`);
+  }
+  const name = path.parse(file).name.replace(/[-_]+/g, " ").trim();
+  return { bytes, caption: name ? name[0]!.toUpperCase() + name.slice(1) : "Screenshot" };
 }
 
 function settingsCommand(db: Database, args: string[]): void {
@@ -324,8 +409,11 @@ async function checksCommand(db: Database, app: string | undefined, json = false
 
 async function sendCommand(db: Database, args: string[]): Promise<void> {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { app: { type: "string" }, agent: { type: "string" }, json: { type: "boolean" } } });
-  const run = await sendNotes(db, positionals, { agent: values.agent, app: values.app ?? appFor(db, process.cwd())?.abbreviation });
-  out(values.json === true, run, () => console.log(`Sent ${run.notes.join(", ")} to ${run.agentName}. Follow it under Sessions in the notes panel, or: reviewist runs`));
+  const runs = await sendNotes(db, positionals, { agent: values.agent, app: values.app ?? appFor(db, process.cwd())?.abbreviation });
+  out(values.json === true, runs, () => {
+    for (const r of runs) console.log(`${r.notes.join(", ")}: ${runStateLabels[r.state]}${r.state === "failed" && r.detail ? `: ${r.detail}` : ""}`);
+    console.log(`One ${runs[0]?.agentName ?? "agent"} session per note. Follow them under Sessions in the notes panel, or: reviewist runs`);
+  });
 }
 
 async function runsCommand(db: Database, args: string[]): Promise<void> {
@@ -398,10 +486,43 @@ async function archiveCommand(db: Database, args: string[]): Promise<void> {
   }
 }
 
+/**
+ * Reads a line without showing it, for a key. Off a terminal, the first line of standard input.
+ * In a terminal it reads in raw mode, so nothing typed is echoed (readline's own echo can't be
+ * turned off reliably).
+ */
+async function askHidden(question: string): Promise<string> {
+  const input = process.stdin;
+  if (!input.isTTY) return fs.readFileSync(0, "utf8").split(/\r?\n/)[0]?.trim() ?? "";
+  process.stdout.write(question);
+  return new Promise((resolve, reject) => {
+    let typed = "";
+    const done = (value: string | Error) => {
+      input.off("data", onData);
+      input.setRawMode(false);
+      input.pause();
+      process.stdout.write("\n");
+      if (value instanceof Error) reject(value);
+      else resolve(value.trim());
+    };
+    const onData = (chunk: Buffer) => {
+      for (const ch of chunk.toString("utf8")) {
+        if (ch === "\r" || ch === "\n") return done(typed);
+        if (ch === "\u0003") return done(new UsageError("Stopped."));
+        if (ch === "\u007f" || ch === "\b") typed = typed.slice(0, -1);
+        else if (ch >= " ") typed += ch;
+      }
+    };
+    input.setRawMode(true);
+    input.resume();
+    input.on("data", onData);
+  });
+}
+
 function appsCommand(db: Database, json: boolean): void {
   const apps = listApps(db);
   out(json, apps, () => {
-    if (!apps.length) return console.log("No apps connected yet. Run reviewist connect in a project.");
+    if (!apps.length) return console.log("No apps set up yet. Run reviewist setup in a project.");
     for (const a of apps) console.log(`${a.abbreviation.padEnd(6)} ${a.name.padEnd(24)} ${profiles[a.framework].label.padEnd(14)} ${a.projectDir}`);
   });
 }
@@ -420,8 +541,12 @@ export async function main(argv: string[]): Promise<number> {
   try {
     db = openDatabase();
     switch (command) {
+      case "setup":
       case "connect":
-        await connectCommand(db, rest);
+        await setupCommand(db, rest);
+        return 0;
+      case "disconnect":
+        await disconnectCommand(db, rest);
         return 0;
       case "dev": {
         const split = rest.indexOf("--");

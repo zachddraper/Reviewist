@@ -4,6 +4,7 @@
  * can hold private data. The note's text is data: it goes in as written, quoted where needed.
  */
 import type { Note } from "../notes/index.ts";
+import { agentLabel } from "./agent-workflow.ts";
 
 /** Longest body GitHub's new issue page is given in its address, in characters. */
 const maxUrlBody = 6000;
@@ -40,8 +41,8 @@ export function issueBody(note: Note): string {
   return parts.join("\n\n");
 }
 
-/** GitHub's new issue page for `repo`, filled in. A long body is cut to fit the address. */
+/** GitHub's new issue page for `repo`, filled in, with the `reviewist` label (kept if the person may label). A long body is cut to fit the address. */
 export function newIssueUrl(repo: string, title: string, body: string, noteId: string): string {
   const cut = body.length > maxUrlBody ? `${body.slice(0, maxUrlBody)}\n\n…cut to fit. The whole note is in \`reviewist/${noteId}/NOTE.md\`.` : body;
-  return `https://github.com/${repo}/issues/new?${new URLSearchParams({ title, body: cut }).toString()}`;
+  return `https://github.com/${repo}/issues/new?${new URLSearchParams({ title, body: cut, labels: agentLabel }).toString()}`;
 }

@@ -159,7 +159,7 @@ test("a note goes from New to Closed: replied to and sent back on the phone, che
   assert.deepEqual(errors, []);
 });
 
-test("the panel searches, filters by status and chooses several notes (decision 0018)", async () => {
+test("the panel searches, filters by status and selects several notes (decisions 0018, 0021)", async () => {
   const add = (title: string) => /Saved (PA-\d{6})/.exec(app.reviewist("note", "add", "--title", title))?.[1] as string;
   const a = add("Search for the apple note");
   const b = add("Banana spacing is off");
@@ -181,13 +181,75 @@ test("the panel searches, filters by status and chooses several notes (decision 
   assert.match((await o.locator(".row").textContent()) ?? "", new RegExp(b));
   await o.locator(".filter-chip", { hasText: "All" }).click();
 
-  await o.locator(`input[aria-label="Choose ${a}"]`).check();
-  await o.locator(`input[aria-label="Choose ${b}"]`).check();
-  assert.equal(await o.locator(".choose .chosen-count").textContent(), "2 chosen");
+  // Select mode (decision 0021): a link turns it on; click, Ctrl+click, Shift+click, Ctrl+A, box drag, Esc.
+  const count = async () => (await o.locator(".choose .chosen-count").textContent()) ?? "";
+  const selected = () => o.locator(".row.selected");
+  await o.locator(".row", { hasText: a }).click();
+  await o.locator(".detail").first().waitFor(); // outside select mode a click opens the note
+  await o.locator("button.back").click();
+  await o.locator(".select-links button", { hasText: /^Select$/ }).click();
+  assert.equal(await o.locator(".select-links button", { hasText: "Cancel" }).count(), 1);
+  const rows = o.locator(".row");
+  const total = await rows.count();
+  assert.ok(total >= 2);
+  await rows.nth(0).click();
+  assert.equal(await count(), "1 selected");
+  await rows.nth(1).click({ modifiers: ["Control"] });
+  assert.equal(await count(), "2 selected");
+  await rows.nth(0).click({ modifiers: ["Control"] });
+  assert.equal(await count(), "1 selected");
+  await rows.nth(0).click();
+  await rows.nth(total - 1).click({ modifiers: ["Shift"] });
+  assert.equal(await count(), `${total} selected`);
   // No agent is set up: the panel says how, on the PC, and Copy prompt still works.
   assert.match((await o.locator(".choose").textContent()) ?? "", /reviewist agents add/);
-  await o.locator(".choose button", { hasText: "Clear" }).click();
-  assert.match((await o.locator(".choose .chosen-count").textContent()) ?? "", /notes$/);
+  // Select all and Deselect all are one link in one spot: Deselect all once every note is selected.
+  const toggle = o.locator(".select-links button").first();
+  assert.equal(await toggle.textContent(), "Deselect all");
+  assert.equal(await o.locator(".select-links button", { hasText: /^Select all$/ }).count(), 0);
+  const spot = await toggle.boundingBox();
+  await toggle.click();
+  assert.equal(await count(), "0 selected");
+  assert.equal(await toggle.textContent(), "Select all");
+  assert.equal(await o.locator(".select-links button", { hasText: "Deselect all" }).count(), 0);
+  const spot2 = await toggle.boundingBox();
+  assert.ok(spot && spot2 && Math.abs(spot.x + spot.width - (spot2.x + spot2.width)) < 1, "same spot");
+  await pc.keyboard.press("Control+a");
+  assert.equal(await selected().count(), total);
+  await toggle.click();
+  await toggle.click();
+  assert.equal(await count(), `${total} selected`);
+  // A box drag over the first two rows selects just those.
+  const r0 = await rows.nth(0).boundingBox();
+  const r1 = await rows.nth(1).boundingBox();
+  assert.ok(r0 && r1);
+  await pc.mouse.move(r0.x + r0.width - 20, r0.y + 5);
+  await pc.mouse.down();
+  await pc.mouse.move(r1.x + r1.width - 40, r1.y + r1.height - 5, { steps: 6 });
+  assert.equal(await o.locator(".select-box").count(), 1);
+  await pc.mouse.up();
+  assert.equal(await count(), "2 selected");
+  assert.equal(await o.locator(".select-box").count(), 0);
+  // Esc leaves select mode and keeps the panel open.
+  await pc.keyboard.press("Escape");
+  assert.equal(await selected().count(), 0);
+  assert.equal(await o.locator(".select-links button", { hasText: /^Select$/ }).count(), 1);
+  assert.equal(await o.locator(".panel").count(), 1);
+  assert.match(await count(), /notes?$/);
+
+  // A click on the app closes the list, unless a reply is typed and not sent.
+  const box = await o.locator(".panel").boundingBox();
+  assert.ok(box);
+  const outside = { x: box.x > 100 ? 40 : box.x + box.width + 40, y: 300 };
+  await pc.mouse.click(outside.x, outside.y);
+  await o.locator(".panel").waitFor({ state: "detached" });
+  await o.locator("button.button").click();
+  await o.locator(".notes-pill").click();
+  await o.locator(".row", { hasText: a }).click();
+  await o.locator(".detail textarea").first().fill("Half a reply");
+  await pc.mouse.click(outside.x, outside.y);
+  await pc.waitForTimeout(400);
+  assert.equal(await o.locator(".panel").count(), 1, "kept open with a reply typed");
   await pc.close();
 });
 

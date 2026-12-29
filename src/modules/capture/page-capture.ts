@@ -81,28 +81,61 @@ function num(v: unknown, name: string): number {
   return v;
 }
 
-/** Checks what a page sent. Throws CaptureError with the first problem. */
-export function parsePageCapture(value: unknown): PageCapture {
-  if (!isObject(value)) throw new CaptureError("The capture must be an object.");
-  const page = text(value.page, "page", limits.page, true) as string;
-  if (!page.startsWith("/")) throw new CaptureError("page must start with /.");
-  const device = text(value.device, "device", limits.device, true) as string;
-
-  const m = value.mark;
-  if (!isObject(m)) throw new CaptureError("mark is missing.");
-  if (m.kind !== "item" && m.kind !== "box") throw new CaptureError("mark.kind must be item or box.");
-  const viewport = text(m.viewport, "mark.viewport", 40, true) as string;
-  if (!/^\d{1,6}x\d{1,6}$/.test(viewport)) throw new CaptureError("mark.viewport must look like 390x844.");
-  const selector = text(m.selector, "mark.selector", limits.selector);
-  const mark: PageCapture["mark"] = {
+/** Checks a mark a page sent: where it is, on what window size, and the marked item's selector. */
+export function parseMark(m: unknown, name = "mark"): PageCapture["mark"] {
+  if (!isObject(m)) throw new CaptureError(`${name} must be an object.`);
+  if (m.kind !== "item" && m.kind !== "box") throw new CaptureError(`${name}.kind must be item or box.`);
+  const viewport = text(m.viewport, `${name}.viewport`, 40, true) as string;
+  if (!/^\d{1,6}x\d{1,6}$/.test(viewport)) throw new CaptureError(`${name}.viewport must look like 390x844.`);
+  const selector = text(m.selector, `${name}.selector`, limits.selector);
+  return {
     kind: m.kind,
-    x: num(m.x, "mark.x"),
-    y: num(m.y, "mark.y"),
-    width: num(m.width, "mark.width"),
-    height: num(m.height, "mark.height"),
+    x: num(m.x, `${name}.x`),
+    y: num(m.y, `${name}.y`),
+    width: num(m.width, `${name}.width`),
+    height: num(m.height, `${name}.height`),
     viewport,
     ...(selector ? { selector } : {}),
   };
+}
+
+/** Checks an error a page sent. */
+export function parsePageError(e: unknown, name = "error"): PageError {
+  if (!isObject(e)) throw new CaptureError(`${name} must be an object.`);
+  const message = text(e.message, `${name}.message`, limits.errorMessage, true) as string;
+  const kind = text(e.kind, `${name}.kind`, 100);
+  const stack = text(e.stack, `${name}.stack`, limits.stack);
+  const location = text(e.location, `${name}.location`, 1000);
+  return { message, ...(kind ? { kind } : {}), ...(stack ? { stack } : {}), ...(location ? { location } : {}) };
+}
+
+/** Checks a screenshot a page sent: a JPEG as a data address. */
+export function parseScreenshot(v: unknown, name = "screenshot"): string | undefined {
+  const screenshot = text(v, name, limits.screenshot);
+  if (screenshot && !screenshot.startsWith("data:image/jpeg;base64,")) throw new CaptureError(`${name} must be a JPEG.`);
+  return screenshot;
+}
+
+/** Checks a page path a page sent: path, query and hash, without the address. */
+export function parsePagePath(v: unknown, name = "page", required = true): string | undefined {
+  const page = text(v, name, limits.page, required);
+  if (page !== undefined && !page.startsWith("/")) throw new CaptureError(`${name} must start with /.`);
+  return page;
+}
+
+/** Checks a device description a page sent, such as "iPhone, Safari 27.2, 390x844". */
+export function parseDevice(v: unknown, name = "device", required = true): string | undefined {
+  return text(v, name, limits.device, required);
+}
+
+/** Checks what a page sent. Throws CaptureError with the first problem. */
+export function parsePageCapture(value: unknown): PageCapture {
+  if (!isObject(value)) throw new CaptureError("The capture must be an object.");
+  const page = parsePagePath(value.page) as string;
+  const device = parseDevice(value.device) as string;
+
+  if (value.mark === undefined || value.mark === null) throw new CaptureError("mark is missing.");
+  const mark = parseMark(value.mark);
 
   let components: ComponentStep[] | undefined;
   if (value.components !== undefined && value.components !== null) {
@@ -117,20 +150,9 @@ export function parsePageCapture(value: unknown): PageCapture {
     });
   }
 
-  let error: PageError | undefined;
-  if (value.error !== undefined && value.error !== null) {
-    const e = value.error;
-    if (!isObject(e)) throw new CaptureError("error must be an object.");
-    const message = text(e.message, "error.message", limits.errorMessage, true) as string;
-    const kind = text(e.kind, "error.kind", 100);
-    const stack = text(e.stack, "error.stack", limits.stack);
-    const location = text(e.location, "error.location", 1000);
-    error = { message, ...(kind ? { kind } : {}), ...(stack ? { stack } : {}), ...(location ? { location } : {}) };
-  }
-
+  const error = value.error !== undefined && value.error !== null ? parsePageError(value.error) : undefined;
   const html = text(value.html, "html", limits.html);
-  const screenshot = text(value.screenshot, "screenshot", limits.screenshot);
-  if (screenshot && !screenshot.startsWith("data:image/jpeg;base64,")) throw new CaptureError("screenshot must be a JPEG.");
+  const screenshot = parseScreenshot(value.screenshot);
   return {
     page,
     device,

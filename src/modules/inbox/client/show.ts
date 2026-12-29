@@ -112,7 +112,8 @@ export function showMark(root: ShadowRoot, note: NoteView, options: { onOpen(): 
   };
   document.addEventListener("scroll", follow, { capture: true, passive: true, signal: life.signal });
   window.addEventListener("resize", follow, { signal: life.signal });
-  document.addEventListener("keydown", (e) => e.key === "Escape" && done(), { signal: life.signal });
+  // Capture: keys pressed inside the overlay never bubble out to the document.
+  document.addEventListener("keydown", (e) => e.key === "Escape" && done(), { capture: true, signal: life.signal });
 
   const started = Date.now();
   const look = () => {

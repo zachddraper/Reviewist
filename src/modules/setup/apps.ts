@@ -66,6 +66,11 @@ export function saveApp(db: Database, app: Omit<App, "id" | "connectedAt">): App
   return findAppByDir(db, app.projectDir) as App;
 }
 
+/** Forgets an app. Its agent sessions go with it (the database cascades). */
+export function deleteApp(db: Database, appId: number): void {
+  db.prepare("DELETE FROM apps WHERE id = ?").run(appId);
+}
+
 /** Remembers the port of the app's address while `reviewist dev` runs it, for Show me. */
 export function recordPort(db: Database, appId: number, port: number): void {
   db.prepare("UPDATE apps SET port = ? WHERE id = ?").run(port, appId);

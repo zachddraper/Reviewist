@@ -1,6 +1,7 @@
 /** Starting the app's own dev server as a child process, on a port the gateway picks. */
 import { type ChildProcess, spawn } from "node:child_process";
 import net from "node:net";
+import path from "node:path";
 
 /** A free port on this PC. */
 export function freePort(host = "127.0.0.1"): Promise<number> {
@@ -20,6 +21,22 @@ export function joinArgs(args: readonly string[]): string {
 }
 
 /**
+ * The environment's PATH with each `node_modules/.bin` from `cwd` up to the drive root put in
+ * front, nearest first, as npm does for scripts. Without it, `reviewist dev -- next dev` typed
+ * in a terminal can't find `next`. Keeps the PATH key's own spelling (Windows uses "Path").
+ */
+export function withLocalBins(env: NodeJS.ProcessEnv, cwd: string): NodeJS.ProcessEnv {
+  const key = Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
+  const bins: string[] = [];
+  for (let dir = path.resolve(cwd); ; dir = path.dirname(dir)) {
+    bins.push(path.join(dir, "node_modules", ".bin"));
+    if (path.dirname(dir) === dir) break;
+  }
+  const current = env[key];
+  return { ...env, [key]: [...bins, ...(current ? [current] : [])].join(path.delimiter) };
+}
+
+/**
  * Runs a dev command through the system shell, as npm scripts do, so `node_modules/.bin`
  * and the script's own syntax keep working.
  */
@@ -30,7 +47,7 @@ export function runDevServer(command: string, env: Record<string, string>, cwd: 
   // agent, a script), outside Windows they get their own process group, so stopping it
   // reaches the dev server itself and not only the shell.
   const ownGroup = process.platform !== "win32" && process.stdin.isTTY !== true;
-  const child = spawn(command, { cwd, env: { ...process.env, ...env }, shell: true, stdio: "inherit", detached: ownGroup });
+  const child = spawn(command, { cwd, env: withLocalBins({ ...process.env, ...env }, cwd), shell: true, stdio: "inherit", detached: ownGroup });
   if (ownGroup && child.pid) {
     const pid = child.pid;
     groups.add(pid);

@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 import type { Database } from "../core/db/index.ts";
 import { devUpdater } from "../core/dev-update/index.ts";
 import { type GatewayOptions, startGateway } from "../core/gateway/index.ts";
+import { followQueue, writeProjectReadme } from "../modules/agents/index.ts";
+import { agentWorkflowPath, writeAgentWorkflow } from "../modules/github-issues/index.ts";
 import { appNoteRoutes, lastNoteNumber } from "../modules/inbox/index.ts";
 import { bundleVersion, noteRoutes, overlayScript, type UpdateNotice } from "../modules/overlay/index.ts";
 import { getSetting } from "../modules/settings/index.ts";
@@ -21,6 +23,11 @@ export type ServeOptions = {
   cwd: string;
   /** The app's own address, which the gateway takes over. */
   appPort: number;
+  /**
+   * Nobody chose the port (it's the framework's default): if it's taken, use the next free one,
+   * as Next.js does on its own (decision 0032). A port the developer chose stays an error.
+   */
+  nextFreePort?: boolean;
   host?: string;
   /** Where the app's dev server listens. */
   devPort: number;
@@ -31,6 +38,8 @@ export type ServeOptions = {
 };
 
 export type Serving = {
+  /** Where the gateway listens: `appPort`, or the next free port after it. */
+  port: number;
   /** The dev server started again: count notes from now. Returns the new starting number. */
   devRestarted(): number;
   sessionAfter(): number;
@@ -51,18 +60,20 @@ export async function serve(db: Database, options: ServeOptions, restart: (why: 
   for (const changed of refreshFrameworks(db)) say(`${changed.name} now uses the ${changed.label} profile.`);
   const app = appFor(db, cwd);
   if (!app) throw new Error("This project isn't connected any more. Run: reviewist connect");
+  // Keeps reviewist/README.md in step with this version's guide, after an update too.
+  writeProjectReadme(app.projectDir);
+  // And the GitHub agent workflow, where the developer set it up and hasn't edited it (decision 0025).
+  if (writeAgentWorkflow(app.projectDir, { onlyIfPresent: true }) === "written")
+    say(`Updated ${agentWorkflowPath} for this version of Reviewist. Commit and push it to keep the agent workflow current.`);
   const profile = profileFor(db, app);
 
   const started: { gateway?: Awaited<ReturnType<typeof startGateway>> } = {};
   // Notes go to the main checkout; code is looked up in the checkout that is running.
-  const receive = noteRoutes({
-    notesProjectDir: app.projectDir,
-    abbreviation: app.abbreviation,
-    locate: {
-      projectDir: cwd,
-      fetchDev: (p) => (started.gateway ? started.gateway.fetchDev(p) : Promise.reject(new Error("The gateway isn't running."))),
-    },
-  });
+  const locate = {
+    projectDir: cwd,
+    fetchDev: (p: string) => (started.gateway ? started.gateway.fetchDev(p) : Promise.reject(new Error("The gateway isn't running."))),
+  };
+  const receive = noteRoutes({ notesProjectDir: app.projectDir, abbreviation: app.abbreviation, locate });
   // The app's pages see and change this app's open notes only (the plan's access limits).
   // The button counts notes made since the dev server last started, so a restart resets it.
   let sessionAfter = options.sessionAfter ?? lastNoteNumber(app.projectDir);
@@ -85,8 +96,8 @@ export async function serve(db: Database, options: ServeOptions, restart: (why: 
     restart(why);
   };
 
-  const gateway = await startGateway({
-    listen: { port: appPort, host },
+  const start = (port: number) => startGateway({
+    listen: { port, host },
     target: { port: devPort },
     devRequestPaths: profile.devRequestPaths,
     // Settings are read on each page load, so a change shows on the next reload.
@@ -113,17 +124,20 @@ export async function serve(db: Database, options: ServeOptions, restart: (why: 
       return restartByHand ? { update: { state: "idle", restart: true, bundle: bundleVersion() } } : {};
     },
     routes,
-  }).catch((err: NodeJS.ErrnoException) => {
-    if (err.code === "EADDRINUSE") throw new Error(`Port ${appPort} is already in use. Is the app already running?`);
-    throw err;
   });
+  const gateway = await listenFrom(appPort, options.nextFreePort === true, start);
+  if (gateway.port !== appPort) say(`Port ${appPort} is in use, so the app is on port ${gateway.port} instead.`);
   started.gateway = gateway;
   recordPort(db, app.id, gateway.port);
   releases.start();
-  say(`${app.name} (${app.abbreviation}, ${profile.label}) on http://localhost:${appPort}. Notes go to ${app.projectDir}/reviewist`);
+  // Queued agent sessions (agents.maxRunning) start as others finish, even with no panel open.
+  const queue = setInterval(() => void followQueue(db).catch(() => {}), 10_000);
+  queue.unref();
+  say(`${app.name} (${app.abbreviation}, ${profile.label}) on http://localhost:${gateway.port}. Notes go to ${app.projectDir}/reviewist`);
   if (autoUpdate()) say("Dev auto-update is on: page loads pull and build new commits on the Reviewist folder's branch.");
 
   return {
+    port: gateway.port,
     devRestarted() {
       sessionAfter = lastNoteNumber(app.projectDir);
       return sessionAfter;
@@ -131,7 +145,29 @@ export async function serve(db: Database, options: ServeOptions, restart: (why: 
     sessionAfter: () => sessionAfter,
     async close() {
       releases.stop();
+      clearInterval(queue);
       await gateway.close();
     },
   };
+}
+
+/** How many ports after a taken default port are tried before giving up. */
+const portsToTry = 20;
+
+/**
+ * Starts listening on `port`. If it's taken and `tryNext` is set, tries the ports after it, one
+ * at a time, as Next.js does with its default port.
+ */
+export async function listenFrom<T>(port: number, tryNext: boolean, start: (port: number) => Promise<T>): Promise<T> {
+  const last = Math.min(tryNext ? port + portsToTry : port, 65535);
+  for (let p = port; ; p++) {
+    try {
+      return await start(p);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EADDRINUSE") throw err;
+      if (p < last) continue;
+      if (!tryNext) throw new Error(`Port ${port} is already in use. Is the app already running? Stop it, or choose another port.`, { cause: err });
+      throw new Error(`Ports ${port} to ${p} are all in use. Stop something using them, or choose a port with --port.`, { cause: err });
+    }
+  }
 }

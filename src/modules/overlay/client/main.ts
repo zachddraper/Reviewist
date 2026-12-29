@@ -3,10 +3,12 @@
  * sheet. It runs before the app's own code and lives in a shadow root, so the app's styles
  * and scripts and ours stay apart. Text from the page is only ever set as text, never as markup.
  */
-import { type Box, describeDevice, htmlOf, inspect, inspectArea, type PageCapture, screenshot, selectorOf } from "../../capture/client.ts";
+import { areaAround, type Box, boxAround, deviceNow, elementAt as findElementAt, htmlOf, inspect, inspectArea, keepErrors, markFor, type PageCapture, pageNow, pointer, screenshot, selectorOf, slop, viewportNow } from "../../capture/client.ts";
 import { dropClosing, gap, grow, placePopover, shrink } from "../../../core/client/popover.ts";
+import { keepScrollInside } from "../../../core/client/scroll-lock.ts";
+import { sendsOnEnter } from "../../../core/client/enter-sends.ts";
 import { type BadgeState, notesUi } from "../../inbox/client.ts";
-import { errorAt, errorPopup, issuesPill, collectErrors, watchNewErrors } from "../../nextjs-errors/client.ts";
+import { errorAt, errorPopup, issuesPill, watchNewErrors } from "../../nextjs-errors/client.ts";
 import type { PageError } from "../../capture/client.ts";
 import { clientProfiles } from "../../setup/client.ts";
 import { configGlobal, notesPath, type OverlayConfig, requestHeader, type UpdateNotice } from "../config.ts";
@@ -43,8 +45,6 @@ const overlayPath = "/__reviewist/overlay.js";
 const statusPath = "/__reviewist/status";
 
 const tags = ["Bug", "Idea", "Confusing", "Wording"] as const;
-/** How far a finger or mouse may move before a press becomes a drag. */
-const slop = 10;
 
 type Target = {
   kind: "item" | "box";
@@ -85,12 +85,18 @@ function boot(): void {
   const coarse = matchMedia("(pointer: coarse)").matches;
   const nextjs = config.profile === "nextjs";
   // Kept from before the app's own code runs, so its errors can go into a note.
-  if (nextjs) collectErrors();
+  if (nextjs) keepErrors();
 
   // ---- Host, kept attached ----------------------------------------------------------------
   const host = document.createElement("reviewist-overlay");
   host.setAttribute("style", "all: initial; position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 2147483647; display: block;");
   const root = host.attachShadow({ mode: "open" });
+  // Keys pressed in Reviewist stay in Reviewist. Outside the shadow root a key typed in our fields
+  // looks like it came from the host element, not a text field, so the app's own shortcuts (such
+  // as "/" for search) would take it. Our own document listeners use the capture phase and still run.
+  for (const type of ["keydown", "keyup", "keypress"]) host.addEventListener(type, (e) => e.stopPropagation());
+  // A swipe on Reviewist's panels scrolls them, not the app behind; the marking shield still scrolls the page.
+  keepScrollInside(host, (e) => e.classList.contains("shield"), signal);
   const style = document.createElement("style");
   style.textContent = styles;
   const marks = el("div", "marks");
@@ -131,7 +137,7 @@ function boot(): void {
   // A badge like the framework's: an R at rest, a pill with the notes made since the dev server
   // started, amber with a check while marking (pressing it stops), and a dot when a note changed.
   const count = el("span", "count");
-  let badge: BadgeState = { session: 0, changed: false };
+  let badge: BadgeState = { session: 0, changed: false, needsYou: 0 };
   /** Whether the notes list is open; set once the notes UI exists. */
   let notesOpen = () => false;
   /**
@@ -151,15 +157,21 @@ function boot(): void {
     button.replaceChildren(glyph);
     button.classList.toggle("active", on);
     // At the top right: notes waiting on the device in red; else this session's notes in a small
-    // circle, blue when one changed; else a dot when one changed.
-    // While the Notes pill is out, the session's count is in the pill instead.
+    // circle, amber when an agent waits for an answer (Needs you), blue when one changed; else a
+    // dot in the same colors. While the Notes pill is out, the session's count is in the pill instead.
+    const needs = badge.needsYou > 0;
+    const tone = needs ? " needs" : badge.changed ? " changed" : "";
     if (count.textContent) button.append(count);
     else if (n && !showingNotes()) {
-      const tally = el("span", badge.changed ? "tally changed" : "tally");
+      const tally = el("span", `tally${tone}`);
       tally.textContent = n > 99 ? "99+" : String(n);
       button.append(tally);
-    } else if (badge.changed && !showingNotes()) button.append(el("span", "dot"));
-    const about = [n ? `${n} note${n === 1 ? "" : "s"} this session` : "", badge.changed ? "a note changed" : ""].filter(Boolean).join(", ");
+    } else if ((badge.changed || needs) && !showingNotes()) button.append(el("span", `dot${tone}`));
+    const about = [
+      n ? `${n} note${n === 1 ? "" : "s"} this session` : "",
+      needs ? `${badge.needsYou} note${badge.needsYou === 1 ? " needs" : "s need"} you` : "",
+      badge.changed ? "a note changed" : "",
+    ].filter(Boolean).join(", ");
     button.setAttribute("aria-label", `Reviewist: ${on ? "stop marking" : "mark a problem"}${about ? ` (${about})` : ""}`);
     // "Notes" and this session's count, 0 included, in a slot for 3 digits: the pill is always
     // the size of Next.js's "1 Issue" badge.
@@ -170,7 +182,7 @@ function boot(): void {
       pill.replaceChildren(dot, status.text);
       pill.setAttribute("aria-label", status.text);
     } else {
-      const num = el("span", badge.changed ? "n changed" : "n");
+      const num = el("span", `n${tone}`);
       num.textContent = n > 999 ? "999" : String(n);
       pill.replaceChildren("Notes", num);
       pill.setAttribute("aria-label", `Open notes (${n} this session)`);
@@ -199,7 +211,8 @@ function boot(): void {
       return openNotes();
     }
     lastPress = now;
-    if (state === "idle") startMarking();
+    // With a note open in the list, the mark is added to that note, as Space does (the owner, 2026-12-14).
+    if (state === "idle") startMarking(notes.isOpen() ? notes.openNoteId() : undefined);
     else stopAll();
   });
 
@@ -275,8 +288,7 @@ function boot(): void {
   window.addEventListener("pointerup", () => {
     if (train && !train.home) train.home = predictHome();
   }, { capture: true, signal });
-  const trainTo = (s: number) => {
-    const t = (train as NonNullable<typeof train>).trail;
+  const trainTo = (s: number, t: TrailPoint[] = (train as NonNullable<typeof train>).trail) => {
     let k = 1;
     while (k < t.length - 1 && (t[k] as { s: number }).s < s) k++;
     const a = t[k - 1] as { x: number; y: number; s: number };
@@ -329,6 +341,106 @@ function boot(): void {
     st.top = `${train.pos.y}px`;
     placeBanner();
     return docked && train.s >= behind - 0.5;
+  };
+  /**
+   * Dragging the button drags the badge too, the other way round from dragging the badge: the
+   * button follows the pointer and the badge follows it like a train car, along its path the
+   * docked distance behind (the owner, 2026-12-19). Let go, the badge snaps to a corner as it
+   * does when dragged by hand, and the button heads for its place beside it. The framework moves
+   * its own badge (`dragBadge`), so its corner rules and snap stay its own.
+   */
+  let dragPress: { id: number; x: number; y: number } | undefined;
+  let lead: {
+    id: number; grab: { x: number; y: number }; pointer: { x: number; y: number }; trail: TrailPoint[];
+    s: number; at: number; apart: number; size: number; moveBadge: (x: number, y: number) => void; badgeTrail: TrailPoint[];
+  } | undefined;
+  /** A drag ends with a click on whatever is under the pointer; it isn't a dragPress. */
+  let swallowClick = false;
+  button.addEventListener("pointerdown", (e) => {
+    swallowClick = false;
+    if (e.button === 0 && e.isPrimary && !lead && !train) dragPress = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  }, { signal });
+  const startLead = (e: PointerEvent, start: { x: number; y: number }) => {
+    dragPress = undefined;
+    const badgeEl = profile.badge?.();
+    if (!badgeEl || cornerOf(badgeEl) === "moving") return;
+    const r = badgeEl.getBoundingClientRect();
+    const b = button.getBoundingClientRect();
+    const from = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    const moveBadge = profile.dragBadge?.(from.x, from.y, e.pointerId, e.pointerType);
+    if (!moveBadge) return;
+    if (notes.isOpen()) {
+      notes.close();
+      renderButton();
+    }
+    const now = performance.now();
+    const centre = { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+    const apart = Math.hypot(centre.x - from.x, centre.y - from.y);
+    lead = {
+      id: e.pointerId, grab: { x: start.x - b.left, y: start.y - b.top }, pointer: { x: e.clientX, y: e.clientY },
+      trail: [{ ...from, s: 0, t: now }, { ...centre, s: apart, t: now }], s: 0, at: now, apart, size: b.height,
+      moveBadge, badgeTrail: [{ ...from, s: 0, t: now }],
+    };
+    button.classList.add("following");
+    swallowClick = true;
+  };
+  window.addEventListener("pointermove", (e) => {
+    if (lead && e.pointerId === lead.id && e.isTrusted) {
+      // The pointer drives the button; the badge gets its own, trailing moves instead.
+      lead.pointer = { x: e.clientX, y: e.clientY };
+      e.stopImmediatePropagation();
+      return;
+    }
+    if (dragPress && e.pointerId === dragPress.id && Math.hypot(e.clientX - dragPress.x, e.clientY - dragPress.y) >= 5) {
+      startLead(e, dragPress);
+    }
+  }, { capture: true, signal });
+  const endLead = (e: PointerEvent) => {
+    if (dragPress?.id === e.pointerId) dragPress = undefined;
+    if (!lead || e.pointerId !== lead.id) return;
+    const b = button.getBoundingClientRect();
+    const now = performance.now();
+    train = { trail: lead.badgeTrail, at: now, s: 0, size: lead.size, pos: { x: b.left, y: b.top } };
+    lead = undefined;
+    train.home = predictHome();
+  };
+  window.addEventListener("pointerup", endLead, { capture: true, signal });
+  window.addEventListener("pointercancel", endLead, { capture: true, signal });
+  window.addEventListener("click", (e) => {
+    if (!swallowClick) return;
+    swallowClick = false;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, { capture: true, signal });
+  /** One frame of a drag from the button: the button at the pointer, the badge behind it. */
+  const leadStep = (now: number) => {
+    const l = lead as NonNullable<typeof lead>;
+    const dt = Math.min(0.05, (now - l.at) / 1000);
+    l.at = now;
+    const st = button.style;
+    const x = l.pointer.x - l.grab.x;
+    const y = l.pointer.y - l.grab.y;
+    st.right = st.bottom = "";
+    st.left = `${x}px`;
+    st.top = `${y}px`;
+    placeBanner();
+    const b = button.getBoundingClientRect();
+    const centre = { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+    const t = l.trail;
+    const last = t[t.length - 1] as TrailPoint;
+    const moved = Math.hypot(centre.x - last.x, centre.y - last.y);
+    if (moved > 0.5) t.push({ ...centre, s: last.s + moved, t: now });
+    const behind = Math.max(0, (t[t.length - 1] as TrailPoint).s - l.apart);
+    const ease = 1 - Math.exp(-dt / 0.14);
+    if (l.s < behind) l.s = Math.min(behind, l.s + (behind - l.s) * ease);
+    while (t.length > 2 && (t[1] as TrailPoint).s < l.s && now - (t[1] as TrailPoint).t > 150) t.shift();
+    const at = trainTo(l.s, t);
+    const prev = l.badgeTrail[l.badgeTrail.length - 1] as TrailPoint;
+    if (Math.hypot(at.x - prev.x, at.y - prev.y) > 0.5) {
+      l.badgeTrail.push({ ...at, s: prev.s + Math.hypot(at.x - prev.x, at.y - prev.y), t: now });
+      if (l.badgeTrail.length > 30) l.badgeTrail.shift();
+      l.moveBadge(at.x, at.y);
+    }
   };
   /** Slides the button from where it is into the place `place` gives it. */
   const dock = () => {
@@ -684,7 +796,7 @@ function boot(): void {
     appName: config.appName || config.app,
     toast,
     onBadge: (b) => {
-      if (b.session === badge.session && b.changed === badge.changed) return;
+      if (b.session === badge.session && b.changed === badge.changed && b.needsYou === badge.needsYou) return;
       badge = b;
       renderButton();
     },
@@ -728,23 +840,7 @@ function boot(): void {
 
   // ---- Picking --------------------------------------------------------------------------------
   /** The app's element at a point in the window, looking through Reviewist's own. */
-  const elementAt = (x: number, y: number): Element | undefined =>
-    document.elementsFromPoint(x, y).find((e) => !isOurs(e) && e !== document.documentElement) ??
-    document.body ??
-    undefined;
-
-  const union = (els: Element[]): Box => {
-    let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
-    for (const e of els) {
-      const rect = e.getBoundingClientRect();
-      if (rect.width === 0 && rect.height === 0) continue;
-      l = Math.min(l, rect.left);
-      t = Math.min(t, rect.top);
-      r = Math.max(r, rect.right);
-      b = Math.max(b, rect.bottom);
-    }
-    return l === Infinity ? { x: 0, y: 0, width: 0, height: 0 } : { x: l, y: t, width: r - l, height: b - t };
-  };
+  const elementAt = (x: number, y: number): Element | undefined => findElementAt(x, y, isOurs);
 
   /** Where the mark is now, in window pixels. */
   const markBox = (t: Target): Box => {
@@ -752,7 +848,7 @@ function boot(): void {
       const a = t.anchor[0].getBoundingClientRect();
       return { x: a.left + t.offset.x, y: a.top + t.offset.y, width: t.offset.width, height: t.offset.height };
     }
-    return union(t.anchor);
+    return boxAround(t.anchor);
   };
 
   const drawMark = (box: Box, drawing = false) => {
@@ -784,26 +880,12 @@ function boot(): void {
   document.addEventListener("scroll", follow, { capture: true, passive: true, signal });
   window.addEventListener("resize", follow, { signal });
 
-  /** The smallest element that holds everything a box touches. */
-  const around = (box: Box): { common?: Element; found: Element[] } => {
-    const found: Element[] = [];
-    for (let i = 0; i <= 4; i++) {
-      for (let j = 0; j <= 4; j++) {
-        const e = elementAt(box.x + (box.width * i) / 4, box.y + (box.height * j) / 4);
-        if (e) found.push(e);
-      }
-    }
-    let common = found[0];
-    for (const e of found) while (common && !common.contains(e)) common = common.parentElement ?? undefined;
-    return { common: common === document.documentElement ? document.body ?? undefined : common, found };
-  };
-
   const capture = (t: Omit<Target, "shot" | "capturedAt">): Target => {
     const box = markBox(t as Target);
     return {
       ...t,
       shot: screenshot(box, (n) => isOurs(n)),
-      capturedAt: { viewport: `${Math.round(window.innerWidth)}x${Math.round(window.innerHeight)}`, box },
+      capturedAt: { viewport: viewportNow(), box },
     };
   };
 
@@ -823,7 +905,7 @@ function boot(): void {
   };
 
   const markBoxArea = (box: Box) => {
-    const { common: subject, found } = around(box);
+    const { common: subject, found } = areaAround(box, isOurs);
     if (!subject) return;
     const a = subject.getBoundingClientRect();
     setTarget(
@@ -878,96 +960,17 @@ function boot(): void {
     renderButton();
   }
 
-  /** Scrolls a part of the page under the shield that scrolls on its own, if there is one. */
-  const scrollUnder = (x: number, y: number, dx: number, dy: number): boolean => {
-    for (let e: Element | null | undefined = elementAt(x, y); e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
-      const s = getComputedStyle(e);
-      const canY = dy !== 0 && /(auto|scroll|overlay)/.test(s.overflowY) && e.scrollHeight > e.clientHeight;
-      const canX = dx !== 0 && /(auto|scroll|overlay)/.test(s.overflowX) && e.scrollWidth > e.clientWidth;
-      if (canY || canX) {
-        const before = [e.scrollLeft, e.scrollTop];
-        e.scrollBy(dx, dy);
-        if (e.scrollLeft !== before[0] || e.scrollTop !== before[1]) return true;
-      }
-    }
-    return false;
-  };
-
-  // Mouse: click picks an item; click and drag boxes an area. The wheel scrolls.
-  let down: { x: number; y: number } | undefined;
-  let dragging = false;
-  const boxFrom = (a: { x: number; y: number }, x: number, y: number): Box => ({
-    x: Math.min(a.x, x),
-    y: Math.min(a.y, y),
-    width: Math.abs(x - a.x),
-    height: Math.abs(y - a.y),
+  // Click and tap capture (capture module): click or tap picks an item, drag (or hold, then
+  // drag) boxes an area, a plain swipe scrolls.
+  const pointing = pointer({
+    holdMs,
+    ignore: (n) => isOurs(n),
+    signal,
+    still: () => state === "composing",
+    drawing: (box) => drawMark(box, true),
+    pointed: (p) => (p.kind === "box" ? markBoxArea(p.box) : markItem(p.x, p.y)),
   });
-  window.addEventListener("mousemove", (e) => {
-    if (!down || !shield) return;
-    if (!dragging && Math.hypot(e.clientX - down.x, e.clientY - down.y) > slop / 2) dragging = true;
-    if (dragging) drawMark(boxFrom(down, e.clientX, e.clientY), true);
-  }, { signal });
-  window.addEventListener("mouseup", (e) => {
-    if (!down || !shield) return;
-    const start = down;
-    down = undefined;
-    if (dragging) markBoxArea(boxFrom(start, e.clientX, e.clientY));
-    else markItem(start.x, start.y);
-  }, { signal });
-
-  function wireShield(s: HTMLElement) {
-    s.addEventListener("mousedown", (e) => {
-      if (e.button !== 0) return;
-      e.preventDefault();
-      down = { x: e.clientX, y: e.clientY };
-      dragging = false;
-    });
-    s.addEventListener("wheel", (e) => {
-      if (scrollUnder(e.clientX, e.clientY, e.deltaX, e.deltaY)) e.preventDefault();
-    }, { passive: false });
-
-    // Touch: tap picks an item; hold, then drag, boxes an area; a plain drag scrolls.
-    let touch: { x: number; y: number; timer: number; held: boolean; moved: boolean; last?: { x: number; y: number } } | undefined;
-    s.addEventListener("touchstart", (e) => {
-      if (e.touches.length !== 1) {
-        if (touch) clearTimeout(touch.timer);
-        touch = undefined;
-        return;
-      }
-      const t = e.touches[0] as Touch;
-      const current = { x: t.clientX, y: t.clientY, timer: 0, held: false, moved: false };
-      current.timer = window.setTimeout(() => {
-        current.held = true;
-        navigator.vibrate?.(10);
-      }, holdMs);
-      touch = current;
-    }, { passive: true });
-    s.addEventListener("touchmove", (e) => {
-      if (!touch) return;
-      const t = e.touches[0] as Touch;
-      if (touch.held) {
-        e.preventDefault();
-        touch.last = { x: t.clientX, y: t.clientY };
-        drawMark(boxFrom(touch, t.clientX, t.clientY), true);
-      } else if (Math.hypot(t.clientX - touch.x, t.clientY - touch.y) > slop) {
-        clearTimeout(touch.timer);
-        touch.moved = true;
-      }
-    }, { passive: false });
-    const endTouch = (e: TouchEvent, cancelled: boolean) => {
-      if (!touch) return;
-      const t = touch;
-      touch = undefined;
-      clearTimeout(t.timer);
-      if (cancelled || t.moved) return;
-      if (e.cancelable) e.preventDefault(); // no click after the tap
-      const box = t.last ? boxFrom(t, t.last.x, t.last.y) : undefined;
-      if (box && box.width > slop && box.height > slop) markBoxArea(box);
-      else markItem(t.x, t.y);
-    };
-    s.addEventListener("touchend", (e) => endTouch(e, false), { passive: false });
-    s.addEventListener("touchcancel", (e) => endTouch(e, true));
-  }
+  const wireShield = (s: HTMLElement) => pointing.wire(s);
 
   // ---- Note sheet -----------------------------------------------------------------------------
   function makeSheet() {
@@ -983,6 +986,7 @@ function boot(): void {
     const text = el("textarea");
     text.placeholder = to ? "What does this add?" : "What's wrong, or what would be better?";
     text.setAttribute("aria-label", "Note");
+    text.enterKeyHint = "done"; // the phone keyboard's return key saves the note, as Enter does
     const tagBox = el("div", "tags");
     tagBox.setAttribute("role", "group");
     tagBox.setAttribute("aria-label", "Tags");
@@ -1081,7 +1085,7 @@ function boot(): void {
         return;
       }
       // Enter saves and closes note-taking; Shift+Enter is a new line.
-      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      if (sendsOnEnter(e)) {
         e.preventDefault();
         takeSlashTags();
         save.disabled = text.value.trim() === "";
@@ -1116,17 +1120,9 @@ function boot(): void {
       takeSlashTags();
       const chosen = tagButtons.filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.textContent ?? "");
       const page: PageCapture = {
-        page: (location.pathname + location.search + location.hash).slice(0, 2048),
-        device: describeDevice(navigator.userAgent, window.innerWidth, window.innerHeight, window.devicePixelRatio, navigator.maxTouchPoints),
-        mark: {
-          kind: t.kind,
-          x: t.capturedAt.box.x + window.scrollX,
-          y: t.capturedAt.box.y + window.scrollY,
-          width: t.capturedAt.box.width,
-          height: t.capturedAt.box.height,
-          viewport: t.capturedAt.viewport,
-          selector: selectorOf(t.subject).slice(0, 1000),
-        },
+        page: pageNow(),
+        device: deviceNow(),
+        mark: markFor(t.kind, t.capturedAt.box, t.subject, selectorOf, t.capturedAt.viewport),
         components: t.inspected.components,
         // Next.js's own error popup is no part of the app, so its HTML is left out.
         html: t.error || t.subject.getRootNode() !== document ? undefined : htmlOf(t.subject, (e) => isOurs(e)) || undefined,
@@ -1193,14 +1189,8 @@ function boot(): void {
     }
     if (target) sheet.show(target);
     renderButton();
-    // On a phone the sheet covers the bottom of the page: bring the mark into view above it.
-    const t = target;
-    requestAnimationFrame(() => {
-      if (!sheet || !t) return;
-      const top = sheet.form.getBoundingClientRect().top;
-      const box = markBox(t);
-      if (box.y + box.height > top - 8) window.scrollBy({ top: Math.min(box.y - 16, box.y + box.height - top + 24) });
-    });
+    // The page stays where it was until the note is closed, even if the sheet covers the mark
+    // (the owner, 2026-12-14): moving it made the mark look as if it had jumped.
   }
 
   // ---- Shortcuts: long-press on a phone, right-click on desktop -------------------------------
@@ -1315,6 +1305,15 @@ function boot(): void {
   window.addEventListener("blur", closeMenu, { signal });
   document.addEventListener("scroll", closeMenu, { capture: true, passive: true, signal });
 
+  // A click or tap on the app, outside Reviewist, closes the notes list like a popover, unless
+  // something typed there isn't sent yet (the owner, 2026-12-14). Marking never runs while the
+  // list is open. Presses on Reviewist's own parts (button, pill, menu, screenshot popup) don't count.
+  document.addEventListener("pointerdown", (e) => {
+    if (!notes.isOpen() || state !== "idle" || e.composedPath().includes(host) || notes.hasDraft()) return;
+    notes.close();
+    renderButton();
+  }, { capture: true, signal });
+
   // Space with the notes list open takes a new note, or adds a new mark to the note open in it,
   // unless something is being typed in.
   const typing = (e: Event) => {
@@ -1398,6 +1397,11 @@ function boot(): void {
     };
     // Held from the badge's edges, only a change to its style, size or menu moves the button;
     // otherwise it follows the badge's measured position, such as while it's dragged.
+    if (lead) {
+      leadStep(performance.now());
+      placedFor = "";
+      return void requestAnimationFrame(track);
+    }
     const badgeEl = profile.badge?.();
     const corner = cornerOf(badgeEl);
     if (corner && corner !== "moving") lastCorner = corner;

@@ -161,7 +161,8 @@ command on the PC, never a button in the app.
   configured name ("Send to Claude"); with several, the default shows and an arrow lists
   the rest. With none, it says how to set one up. Each app can have its own default.
 - v1 types: Claude Code, and Custom (a command that starts any other agent).
-- Sending starts a new session on the PC in its own worktree for the chosen note or notes.
+- Sending starts a new session on the PC in its own worktree for each chosen note (decision 0021).
+  At most `agents.maxRunning` (default 5, 0 = no limit) work at once; the rest wait as Queued.
   It reads the note folder, fixes, replies and marks Ready to check. It never merges.
 - For Claude Code, the session runs in the background and the notes panel shows its progress. Once it
   stops, "Open in Claude" moves it to the Claude desktop app.
@@ -261,4 +262,4 @@ Nothing yet. The package and how it's installed, version numbers and rolling bac
 [0013](../../decisions/0013-updates-and-releases.md).
 
 ## After v1
-Browser extension, more ready-made agent types, more framework profiles.
+Next: the [v1.1 plan](../v1.1/plan.md) (feedback from live apps, chat in the note, agent on new issues). Later: browser extension, more ready-made agent types, more framework profiles.

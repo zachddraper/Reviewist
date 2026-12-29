@@ -7,7 +7,7 @@ import { say, serve, type ServeOptions } from "./serve.ts";
 
 export type ToWorker = { type: "stop" } | { type: "devRestarted" };
 export type FromWorker =
-  | { type: "ready" }
+  | { type: "ready"; port: number }
   | { type: "failed"; message: string }
   | { type: "sessionAfter"; value: number }
   | { type: "restart"; why: string };
@@ -50,13 +50,14 @@ async function main(): Promise<void> {
       void tell({ type: "restart", why }).then(() => close(0));
     });
   } catch (err) {
-    say((err as Error).message);
+    // `reviewist dev` prints the reason; printing it here too showed it twice.
+    if (!process.connected) say((err as Error).message);
     await tell({ type: "failed", message: (err as Error).message });
     db.close();
     process.exit(1);
   }
   await tell({ type: "sessionAfter", value: serving.sessionAfter() });
-  await tell({ type: "ready" });
+  await tell({ type: "ready", port: serving.port });
 }
 
 await main();

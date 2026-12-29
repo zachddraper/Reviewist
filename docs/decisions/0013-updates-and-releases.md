@@ -1,5 +1,5 @@
 # 0013: Updates, releases, and Reviewist restarting itself (step 7)
-- **Status:** proposed (the owner confirms with the step 7 pull request)
+- **Status:** accepted; the "Publishing" row is replaced by [0019](0019-releases-publish-themselves.md)
 - **Date:** 2026-12-14
 - **Decided by:** the owner chose how people install Reviewist and that `reviewist dev` restarts
   its own server after an update (2026-12-13); the rest by the step 7 build, for the owner to confirm

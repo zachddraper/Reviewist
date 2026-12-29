@@ -53,10 +53,10 @@ const toRun = (r: Row): Run => ({
   endedAt: r.ended_at ?? undefined,
 });
 
-export function createRun(db: Database, run: Pick<Run, "appId" | "agentId" | "agentName" | "agentType" | "notes" | "runDir">): Run {
+export function createRun(db: Database, run: Pick<Run, "appId" | "agentId" | "agentName" | "agentType" | "notes" | "runDir"> & { state?: RunState }): Run {
   const result = db
-    .prepare("INSERT INTO agent_runs (app_id, agent_id, agent_name, agent_type, notes, run_dir, state, started_at) VALUES (?, ?, ?, ?, ?, ?, 'working', ?)")
-    .run(run.appId, run.agentId ?? null, run.agentName, run.agentType, JSON.stringify(run.notes), run.runDir, new Date().toISOString());
+    .prepare("INSERT INTO agent_runs (app_id, agent_id, agent_name, agent_type, notes, run_dir, state, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(run.appId, run.agentId ?? null, run.agentName, run.agentType, JSON.stringify(run.notes), run.runDir, run.state ?? "working", new Date().toISOString());
   return getRun(db, Number(result.lastInsertRowid)) as Run;
 }
 
@@ -65,11 +65,16 @@ export function getRun(db: Database, id: number): Run | undefined {
   return row && toRun(row);
 }
 
-/** Runs, newest first; for one app when asked. */
+const notesOnly = `notes NOT LIKE '%"live:%'`;
+
+/**
+ * Runs, newest first; for one app when asked. Sessions started on a live app's report, before
+ * the Live window was removed (decision 0038), name it as `live:<id>` and are left out.
+ */
 export function listRuns(db: Database, appId?: number, limit = 200): Run[] {
   const rows = (appId === undefined
-    ? db.prepare("SELECT * FROM agent_runs ORDER BY id DESC LIMIT ?").all(limit)
-    : db.prepare("SELECT * FROM agent_runs WHERE app_id = ? ORDER BY id DESC LIMIT ?").all(appId, limit)) as Row[];
+    ? db.prepare(`SELECT * FROM agent_runs WHERE ${notesOnly} ORDER BY id DESC LIMIT ?`).all(limit)
+    : db.prepare(`SELECT * FROM agent_runs WHERE app_id = ? AND ${notesOnly} ORDER BY id DESC LIMIT ?`).all(appId, limit)) as Row[];
   return rows.map(toRun);
 }
 

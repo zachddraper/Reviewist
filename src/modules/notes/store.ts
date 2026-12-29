@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { formatId, maxNumber, parseId, resolveRef } from "./ids.ts";
-import { type Addition, type Note, type NoteFields, type NoteStatus, type NoteTag, type Reply, shownStatus, type UnreadableNote } from "./model.ts";
+import { type Addition, type Note, type NoteFields, type NoteStatus, type NoteTag, type Reply, type ReplyScreenshot, shownStatus, type UnreadableNote } from "./model.ts";
 import { NoteFileError, parseNote, renderNote, withIssue, withReply, withStatus, withTags } from "./note-file.ts";
 
 export class NoteError extends Error {}
@@ -202,11 +202,50 @@ export function setIssue(projectDir: string, ref: string, url: string, abbreviat
   return readable(projectDir, note.id);
 }
 
-export function addReply(projectDir: string, ref: string, reply: Omit<Reply, "at"> & { at?: string }, abbreviation?: string): Note {
+/** A picture to keep with a reply: its bytes and a short caption, such as Before. */
+export type ReplyPicture = { bytes: Uint8Array; caption: string };
+
+/** The most pictures one reply can carry, and the largest one (decision 0034). */
+export const replyPictureLimits = { count: 4, bytes: 10 * 1024 * 1024 } as const;
+
+/** png or jpg, from the file's first bytes; anything else isn't kept. */
+function pictureKind(bytes: Uint8Array): "png" | "jpg" | undefined {
+  if (bytes.length > 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "png";
+  if (bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "jpg";
+  return undefined;
+}
+
+export function addReply(
+  projectDir: string,
+  ref: string,
+  reply: Omit<Reply, "at" | "screenshots"> & { at?: string },
+  abbreviation?: string,
+  pictures: readonly ReplyPicture[] = [],
+): Note {
   if (reply.text.trim() === "") throw new NoteError("A reply needs some text.");
   if (reply.by.trim() === "") throw new NoteError("A reply needs to say who wrote it.");
+  if (pictures.length > replyPictureLimits.count) throw new NoteError(`A reply can have at most ${replyPictureLimits.count} screenshots.`);
+  const kinds = pictures.map((p, i) => {
+    if (p.bytes.length > replyPictureLimits.bytes) throw new NoteError(`Screenshot ${i + 1} is larger than 10 MB.`);
+    const kind = pictureKind(p.bytes);
+    if (!kind) throw new NoteError(`Screenshot ${i + 1} isn't a PNG or JPEG picture.`);
+    return kind;
+  });
   const note = readable(projectDir, ref, abbreviation);
-  rewrite(note, (raw) => withReply(raw, { ...reply, at: reply.at ?? new Date().toISOString() }));
+  const screenshots: ReplyScreenshot[] = [];
+  let n = 1;
+  try {
+    pictures.forEach((p, i) => {
+      while (fs.readdirSync(note.folder).some((f) => f.startsWith(`reply-${n}.`))) n += 1;
+      const file = `reply-${n}.${kinds[i]}`;
+      fs.writeFileSync(path.join(note.folder, file), p.bytes, { flag: "wx" });
+      screenshots.push({ file, caption: p.caption });
+    });
+    rewrite(note, (raw) => withReply(raw, { ...reply, at: reply.at ?? new Date().toISOString(), ...(screenshots.length ? { screenshots } : {}) }));
+  } catch (err) {
+    for (const s of screenshots) fs.rmSync(path.join(note.folder, s.file), { force: true });
+    throw err;
+  }
   return readable(projectDir, note.id);
 }
 
@@ -291,6 +330,22 @@ export function clearArchive(projectDir: string, confirmedCount: number): number
     for (const entry of fs.readdirSync(archive)) fs.rmSync(path.join(archive, entry), { recursive: true, force: true });
     return count;
   });
+}
+
+/** How many notes the project has, open and archived. */
+export function noteCount(projectDir: string): number {
+  const dir = notesFolder(projectDir);
+  return idsIn(dir).length + idsIn(path.join(dir, archiveName)).length;
+}
+
+/**
+ * Deletes the whole `reviewist/` folder for good, when an app is disconnected. `confirmedCount`
+ * is the note count the person agreed to; if it changed since, nothing is deleted.
+ */
+export function deleteNotesFolder(projectDir: string, confirmedCount: number): void {
+  const count = noteCount(projectDir);
+  if (count !== confirmedCount) throw new NoteError(`The folder now has ${count} notes, not ${confirmedCount}. Nothing was deleted.`);
+  fs.rmSync(notesFolder(projectDir), { recursive: true, force: true });
 }
 
 /** True once the project has any note, open or archived. The abbreviation is then fixed. */

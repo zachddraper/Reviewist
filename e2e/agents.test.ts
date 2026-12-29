@@ -76,7 +76,8 @@ test("a note sent to Claude Code from the notes panel comes back Ready to check"
 
   await card.getByText("Finished").waitFor({ timeout: 20_000 });
   await card.getByRole("button", { name: "Open in Claude" }).waitFor();
-  assert.match(app.reviewist("note", "show", id), /Made the heading smaller/);
+  // A reply by the agent's name is the agent's, even without --agent, so it never shows as the developer's.
+  assert.match(app.reviewist("note", "show", id), /-- Claude \(agent\)[^\n]*\nMade the heading smaller/);
   // The list follows: the note shows Ready to check, and its session is under Sessions.
   await o.locator(".back").click();
   await o.locator(".row", { hasText: id }).getByText("Ready to check").waitFor({ timeout: 10_000 });

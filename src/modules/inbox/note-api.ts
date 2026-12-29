@@ -98,8 +98,9 @@ export function imageFromOwnPage(req: http.IncomingMessage): boolean {
 const screenshotName = /^[\w-]+\.(jpe?g|png)$/i;
 
 function sendScreenshot(res: http.ServerResponse, n: Note, added?: string): void {
-  // The note's own screenshot, or one added with a reply. Only files the note names.
-  const name = added === undefined ? n.screenshot : n.replies.find((r) => r.addition?.screenshot === added)?.addition?.screenshot;
+  // The note's own screenshot, or one added or attached with a reply. Only files the note names.
+  const named = (r: Note["replies"][number]) => [r.addition?.screenshot, ...(r.screenshots ?? []).map((s) => s.file)];
+  const name = added === undefined ? n.screenshot : n.replies.flatMap(named).find((f) => f === added);
   const file = name && screenshotName.test(name) ? path.join(n.folder, name) : undefined;
   if (!file || !fs.existsSync(file)) throw new HttpError(404, `${n.id} has no screenshot.`);
   res.writeHead(200, {
@@ -120,7 +121,7 @@ export async function handleNotes(
   res: http.ServerResponse,
   rest: string,
   scopeFor: (id: string) => AppScope | undefined,
-  options: { inApp: boolean; listScope?: () => AppScope; query?: URLSearchParams },
+  options: { inApp: boolean; listScope?: () => AppScope; query?: URLSearchParams; onReply?: (id: string) => Promise<void> },
 ): Promise<boolean> {
   const parts = rest.split("/").map(decodeURIComponent);
   if (parts[0] !== "notes" || parts.length > 4 || (parts.length === 4 && parts[2] !== "screenshot")) return false;
@@ -147,7 +148,12 @@ export async function handleNotes(
     if (!allowed.includes(what)) throw new HttpError(options.inApp && pcActions.includes(what as Action) ? 403 : 404, options.inApp && pcActions.includes(what as Action) ? "That's done in the inbox on the PC." : "Not found");
     if (req.method !== "POST") throw new HttpError(405, "Use POST.");
     const body = what === "close" ? {} : await readJson(req);
-    const changed = act(scope, n, what as Action, body);
+    let changed = act(scope, n, what as Action, body);
+    // Waited for, so the note comes back with its session already working on the answer.
+    if (what === "reply" && options.onReply) {
+      await options.onReply(changed.id);
+      changed = noteIn(scope, changed.id, false);
+    }
     if (options.inApp && changed.archived) return sendJson(res, 200, { id: changed.id, status: "Closed", archived: true }), true;
     return sendJson(res, 200, view(scope.abbreviation, scope.projectDir, changed, { inApp: options.inApp })), true;
   } catch (err) {

@@ -35,10 +35,11 @@ export async function dev(db: Database, args: string[], portOption: number | und
   }
   const profile = profileFor(db, app);
   const envPort = process.env.PORT ? Number(process.env.PORT) : undefined;
-  const appPort = portOption ?? profile.portInCommand(command) ?? envPort ?? profile.defaultPort;
+  const chosenPort = portOption ?? profile.portInCommand(command) ?? envPort;
+  const appPort = chosenPort ?? profile.defaultPort;
   if (!appPort) throw new Error("Reviewist can't tell which port the app uses. Add --port to the dev command, such as: reviewist dev --port 5173 -- vite");
   const devPort = await freePort();
-  const serveOptions: ServeOptions = { cwd, appPort, host: profile.hostInCommand(command), devPort, supervisorStarted: supervisorStamp(reviewistRoot) };
+  const serveOptions: ServeOptions = { cwd, appPort, nextFreePort: chosenPort === undefined, host: profile.hostInCommand(command), devPort, supervisorStarted: supervisorStamp(reviewistRoot) };
   const launch = profile.launchOn(command, devPort);
 
   return await new Promise<number>((resolve) => {
@@ -77,6 +78,8 @@ export async function dev(db: Database, args: string[], portOption: number | und
         w.on("message", (m: FromWorker) => {
           if (m.type === "ready") {
             up = true;
+            // A restart after an update keeps the address the app got.
+            serveOptions.appPort = m.port;
             ready(undefined);
           } else if (m.type === "failed") ready(m.message);
           else if (m.type === "sessionAfter") serveOptions.sessionAfter = m.value;

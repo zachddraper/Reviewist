@@ -12,13 +12,16 @@ import {
   clearArchive,
   closeNote,
   createNote,
+  deleteNotesFolder,
   ensureNotesFolder,
   findNote,
   hasNotes,
   isUnreadable,
   listNotes,
   type Note,
+  noteCount,
   NoteError,
+  needsYou,
   reopenNote,
   resolveRef,
   setIssue,
@@ -104,6 +107,18 @@ test("numbers count up, are never reused, and survive clearing the archive", () 
   assert.equal(createNote(dir, "FB", note()).id, "FB-000003");
 });
 
+test("the whole notes folder is deleted only for the note count agreed to", () => {
+  const dir = project();
+  createNote(dir, "FB", note());
+  createNote(dir, "FB", note());
+  closeNote(dir, "FB-1");
+  assert.equal(noteCount(dir), 2);
+  assert.throws(() => deleteNotesFolder(dir, 1), NoteError);
+  assert.ok(fs.existsSync(path.join(dir, "reviewist")));
+  deleteNotesFolder(dir, 2);
+  assert.equal(fs.existsSync(path.join(dir, "reviewist")), false);
+});
+
 test("notes saved at the same moment from separate processes get different numbers", async () => {
   const dir = project();
   const worker = fileURLToPath(new URL("./test-worker.ts", import.meta.url));
@@ -174,6 +189,30 @@ test("a new mark added to a note keeps its place, screenshot and tags, and later
   assert.throws(() => addToNote(dir, "FB-1", { by: "Owner", text: "x", addition: {} }), /closed/);
 });
 
+test("a reply keeps its before and after screenshots, and refuses files that aren't pictures (decision 0034)", () => {
+  const dir = project();
+  createNote(dir, "FB", note());
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+  const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 2]);
+  const n = addReply(dir, "FB-1", { by: "Claude", author: "agent", text: "Fixed.\n#### Screenshots\nnot a heading" }, undefined, [
+    { bytes: png, caption: "Before" },
+    { bytes: jpg, caption: "After ](x.png) [" },
+  ]);
+  const r = n.replies[0];
+  assert.equal(r?.text, "Fixed.\n#### Screenshots\nnot a heading");
+  assert.deepEqual(r?.screenshots, [
+    { file: "reply-1.png", caption: "Before" },
+    { file: "reply-2.jpg", caption: "After x.png" },
+  ]);
+  assert.ok(fs.existsSync(path.join(n.folder, "reply-2.jpg")));
+  const later = addToNote(dir, "FB-1", { by: "Owner", text: "Also here.", addition: { page: "/" } });
+  assert.deepEqual(later.replies[0]?.screenshots?.map((s) => s.file), ["reply-1.png", "reply-2.jpg"]);
+  assert.equal(addReply(dir, "FB-1", { by: "Claude", text: "Again." }, undefined, [{ bytes: png, caption: "After" }]).replies[2]?.screenshots?.[0]?.file, "reply-3.png");
+  assert.throws(() => addReply(dir, "FB-1", { by: "Claude", text: "x" }, undefined, [{ bytes: new TextEncoder().encode("<svg/>"), caption: "x" }]), /isn't a PNG or JPEG/);
+  assert.throws(() => addReply(dir, "FB-1", { by: "Claude", text: "x" }, undefined, Array(5).fill({ bytes: png, caption: "x" })), /at most 4/);
+  assert.equal(ok(findNote(dir, "FB-1")).replies.length, 3, "a refused reply isn't saved");
+});
+
 test("a note that is Ready to check or Won't do can be sent back to New without leaving its folder", () => {
   const dir = project();
   createNote(dir, "FB", note());
@@ -238,4 +277,32 @@ test("keeps the error a note was saved from, and links it to its GitHub issue (s
   assert.equal(linked.issue, "https://github.com/acme/app/issues/12");
   assert.equal(linked.error, error);
   assert.match(fs.readFileSync(path.join(dir, "reviewist", "FB-000001", "NOTE.md"), "utf8"), /\nissue: https:\/\/github\.com\/acme\/app\/issues\/12\n/);
+});
+
+test("an agent's replies keep who wrote them and whether they ask; Needs you; format 2 (v1.1 step 4)", () => {
+  const dir = project();
+  createNote(dir, "FB", note());
+  setStatus(dir, "FB-1", "In progress");
+  const before = fs.readFileSync(path.join(dir, "reviewist", "FB-000001", "NOTE.md"), "utf8");
+  assert.doesNotMatch(before, /^format:/m, "a note with no tagged reply stays format 1");
+  const asked = addReply(dir, "FB-1", { by: "Claude", author: "agent", asks: true, text: "Plan: wrap it. OK to go ahead?" });
+  const raw = fs.readFileSync(path.join(asked.folder, "NOTE.md"), "utf8");
+  assert.match(raw, /^### Claude \(agent, asks\) · \S+$/m);
+  assert.match(raw, /^format: 2$/m, "upgraded as it's written");
+  assert.deepEqual([asked.replies[0]?.by, asked.replies[0]?.author, asked.replies[0]?.asks], ["Claude", "agent", true]);
+  assert.equal(needsYou(asked), true);
+  // A person's name that looks like tags keeps its brackets apart.
+  const named = addReply(dir, "FB-1", { by: "Bob (agent)", text: "OK" });
+  assert.deepEqual([named.replies[1]?.by, named.replies[1]?.author], ["Bob [agent]", undefined]);
+  assert.equal(needsYou(named), false, "answered");
+  const again = addReply(dir, "FB-1", { by: "Claude", author: "agent", asks: true, text: "New plan?" });
+  assert.equal(needsYou(again), true);
+  assert.equal(needsYou(setStatus(dir, "FB-1", "Ready to check")), false, "Ready to check never needs you");
+  // A note from a newer Reviewist is flagged, never rewritten.
+  const file = path.join(asked.folder, "NOTE.md");
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("format: 2", "format: 9"));
+  const later = findNote(dir, "FB-1");
+  assert.ok(isUnreadable(later));
+  assert.match(later.problem, /newer Reviewist/);
+  assert.throws(() => addReply(dir, "FB-1", { by: "x", text: "y" }));
 });
