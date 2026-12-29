@@ -213,6 +213,28 @@ describe("feedback route: who sees what", () => {
     assert.equal((await call("rev", "POST", { action: "reply", id: a, text: "hm" })).status, 400);
   });
 
+  test("My reports shows a reviewer's own reports as any user sees theirs", async () => {
+    const { call, send } = await withReports();
+    const id = (await send("rev")).data.report.id as string;
+    await call("rev", "POST", { action: "reply", id, text: "internal secret", visibility: "internal" });
+    await call("rev", "POST", { action: "reply", id, text: "On it", visibility: "public" });
+    await call("rev", "POST", { action: "status", id, status: "In progress" });
+    const mine = (await call("rev", "GET")).data;
+    assert.equal(mine.reports.length, 1);
+    assert.ok(!JSON.stringify(mine).includes("internal secret"));
+    assert.deepEqual(mine.reports[0].replies.map((r: { text: string }) => r.text), ["On it"]);
+    assert.equal(mine.reports[0].status, "Being looked at");
+    // Replying from My reports names no visibility: it's the sender writing, in public.
+    const replied = await call("rev", "POST", { action: "reply", id, text: "Still happens" });
+    assert.equal(replied.status, 200);
+    assert.ok(!JSON.stringify(replied.data).includes("internal secret"));
+    const last = replied.data.report.replies.at(-1);
+    assert.deepEqual([last.author, last.visibility], ["user", "public"]);
+    // The review page still has everything.
+    const all = (await call("rev", "GET", undefined, "?view=all")).data.reports;
+    assert.equal(all.find((r: { id: string }) => r.id === id).replies.length, 3);
+  });
+
   test("a failing store tells the user only that it failed", async () => {
     const broken: FeedbackStore = { ...memoryStore(), create: () => Promise.reject(new Error("db password wrong")) };
     const s = setup(broken);
