@@ -5,7 +5,7 @@ One thread per step. Each gets a branch from `dev` and a squash-merged pull requ
 Each step's thread updates its status line when it lands: `[ ] not started`, `[~] in progress`, `[x] done (PR, commit)`.
 
 ## 1. Prove the sign-in with Claude
-**Status:** [~] in progress: Claude Code works on a local address; the desktop app waits for the owner's OK for the tunnel
+**Status:** [x] done: Claude Code signs in fully; the desktop app reached the permission page, and the rest of its sign-in is left to step 6
 
 - A throwaway connector with one harmless action and made-up data, not merged.
 - Try it from Claude Code on a local address, then from the Claude desktop app through a temporary tunnel, with the owner's OK for the tunnel.
