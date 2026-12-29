@@ -31,11 +31,11 @@ export type FeedbackApiOptions = {
 
 export type FeedbackApi = {
   send(report: { kind: ReportKind; text: string; capture?: ReportCapture }): Promise<FeedbackReport>;
-  /** The signed-in user's own reports, newest first. */
-  mine(): Promise<FeedbackReport[]>;
+  /** The signed-in user's own reports, newest first, as a user sees them: public replies only, for reviewers too. */
+  mine(): Promise<UserReport[]>;
   /** One report the signed-in user may see. */
   get(id: string): Promise<FeedbackReport>;
-  /** A reply on a report. Users' replies are always public; reviewers say which. */
+  /** A reply on a report. Users' replies are always public; reviewers say which, or leave it out on their own report to reply as its sender. */
   reply(id: string, text: string, options?: { visibility?: Visibility }): Promise<FeedbackReport>;
   /** Reviewers only: every user's reports. */
   all(): Promise<ReviewerReport[]>;
@@ -101,7 +101,7 @@ export function feedbackApi(options: FeedbackApiOptions = {}): FeedbackApi {
       return one(await call("POST", {}, { action: "send", ...input }));
     },
     async mine() {
-      return many(await call("GET", {}));
+      return many<UserReport>(await call("GET", {}));
     },
     async get(id) {
       return one(await call("GET", { id: checked(() => parseId(id)) }));

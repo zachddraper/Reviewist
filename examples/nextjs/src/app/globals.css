@@ -11,3 +11,5 @@ select { font: inherit; padding: 6px 8px; }
 .scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; background: #fff; }
 th, td { padding: 8px; text-align: left; vertical-align: top; border-bottom: 1px solid #dde1e8; }
+/* Room to scroll the review pages' last button clear of the Report button. */
+main:has(.wide) { padding-bottom: 140px; }

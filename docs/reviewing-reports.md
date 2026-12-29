@@ -68,7 +68,9 @@ Reports are never picked up by an agent on their own. If you keep them as GitHub
 start your own GitHub workflow or agent on an issue you choose.
 
 ## What the user sees
-Under **My reports**, a user sees their own reports, your public replies and one of these:
+Under **My reports**, a user sees their own reports, your public replies and one of the statuses
+below. It's the same for a reviewer who sends a report: their internal replies show only where they
+review.
 
 | Your status | The user sees |
 |---|---|

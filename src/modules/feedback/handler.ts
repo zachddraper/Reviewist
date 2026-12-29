@@ -4,11 +4,12 @@
  * a user gets only their own reports and only public replies; reviewers get everything.
  * Uses only web standards (no Node), so it also runs on edge runtimes.
  *
- * GET              the user's own reports
+ * GET              the person's own reports, as a user sees them (reviewers too: it's My reports)
  * GET ?view=all    every report (reviewers only)
  * GET ?id=…        one report
  * POST {action: "send", kind, text, capture}
- * POST {action: "reply", id, text, visibility?}   users' replies are always public
+ * POST {action: "reply", id, text, visibility?}   users' replies are always public; a reviewer
+ *                  says which, or on their own report leaves it out to reply as its sender
  * POST {action: "status", id, status}             reviewers only
  */
 import { feedbackLimits, FeedbackInputError, parseId, parseReply, parseSend, parseStatus } from "./checks.ts";
@@ -103,7 +104,8 @@ export function feedbackHandler(options: FeedbackHandlerOptions): (request: Requ
       // A developer note is never a user's, whatever id the developer's `identify` gives.
       .filter((r) => all || (r.from === "user" && r.user.id === person.id))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    return json({ reports: reports.map((r) => view(person, r)) });
+    // Without view=all this is My reports: a reviewer who also reports sees theirs as its user does.
+    return json({ reports: reports.map((r) => (all ? forReviewer(r) : forUser(r))) });
   }
 
   async function post(person: FeedbackPerson, request: Request): Promise<Response> {
@@ -138,18 +140,21 @@ export function feedbackHandler(options: FeedbackHandlerOptions): (request: Requ
       case "reply": {
         const input = parseReply(body);
         if (!person.reviewer && input.visibility === "internal") throw new FeedbackInputError("Only reviewers can write internal replies.", 403);
-        if (person.reviewer && !input.visibility) throw new FeedbackInputError("Say whether the reply is public or internal.");
         const report = await reportFor(person, input.id);
-        // A reviewer replying is the developer's side, even on a report of their own.
+        // A reviewer who names a visibility replies as the developer, even on a report of their own.
+        // Without one they're answering their own report from My reports, as its sender.
+        const asDeveloper = !!person.reviewer && input.visibility !== undefined;
+        if (person.reviewer && !asDeveloper && (report.from !== "user" || report.user.id !== person.id)) throw new FeedbackInputError("Say whether the reply is public or internal.");
         const reply: ReportReply = {
           by: person.name ?? person.id,
           at: new Date().toISOString(),
           text: input.text,
-          author: person.reviewer ? "developer" : "user",
-          visibility: person.reviewer ? (input.visibility ?? "internal") : "public",
+          author: asDeveloper ? "developer" : "user",
+          visibility: input.visibility ?? "public",
         };
         await store.reply(report.id, reply);
-        return json({ report: view(person, { ...report, replies: [...report.replies, reply] }) });
+        const updated = { ...report, replies: [...report.replies, reply] };
+        return json({ report: asDeveloper ? forReviewer(updated) : forUser(updated) });
       }
       case "status": {
         if (!person.reviewer) throw new FeedbackInputError("Only reviewers can change a report's status.", 403);
