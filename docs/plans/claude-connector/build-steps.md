@@ -5,11 +5,11 @@ One thread per step. Each gets a branch from `dev` and a squash-merged pull requ
 Each step's thread updates its status line when it lands: `[ ] not started`, `[~] in progress`, `[x] done (PR, commit)`.
 
 ## 1. Prove the sign-in with Claude
-**Status:** [~] in progress
+**Status:** [~] in progress: Claude Code works on a local address; the desktop app waits for the owner's OK for the tunnel
 
 - A throwaway connector with one harmless action and made-up data, not merged.
 - Try it from Claude Code on a local address, then from the Claude desktop app through a temporary tunnel, with the owner's OK for the tunnel.
-- **Done when:** the three points under "To confirm in step 1" are answered in the proposal, and the plan is adjusted if any answer changes it.
+- **Done when:** the three points under "Confirmed in step 1" are answered in the proposal, and the plan is adjusted if any answer changes it.
 - ⏸ Only if an answer adds work for developers.
 
 ## 2. One set of report rules (`feedback`)
