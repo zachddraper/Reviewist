@@ -16,6 +16,7 @@ A small Next.js 16 app for trying Reviewist. All data is made up.
 | `/server-crash` | A page that breaks on the server |
 | `/api/switch` | Changes person, for the bar at the top |
 | `/api/feedback` | The Report button's route, with made-up people from the pretend sign-in |
+| `/api/feedback/claude` | Claude's way into the same reports |
 
 ## Try sending and reviewing a report
 The **Report** button is Reviewist's feedback template: what your app's users would see. The round
@@ -31,6 +32,24 @@ or **Rae**, a reviewer.
    own design, and a table read straight from the app's own store.
 4. Press **Sam (user)**, then **Report** and **My reports**. The visible reply and the new status are
    there, and the internal note isn't.
+
+## Try it with Claude Code
+With the example running, and a report sent as **Sam**:
+
+1. In any folder, run these two lines. Use the port your example shows:
+
+       claude mcp add --transport http example-reports http://localhost:3000/api/feedback/claude
+       claude mcp login example-reports
+
+2. Your browser opens the example. If it asks you to sign in, type **Rae** in the new tab and press
+   **Sign in as a reviewer**, then go back and press **Continue**. Press **Allow**.
+3. Start `claude` in that folder and ask: "Go through the new reports in example-reports, and draft
+   an answer to each."
+4. It asks you before it sends an answer. Say yes, then press **Sam (user)**: the answer is under
+   **My reports**, from "Claude, for Rae".
+5. When you're done: `claude mcp remove example-reports`.
+
+Stopping the dev server also forgets Claude's sign-in, so you'd run `claude mcp login` again.
 
 Reports stay in memory until the dev server stops. The code to copy is in `src/app/review/`,
 `src/components/` and `src/lib/`; the guide is

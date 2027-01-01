@@ -249,6 +249,11 @@ own design, or your own database or GitHub issues.
 [Next.js example](examples/nextjs/README.md) has all three to try. Reviewist's notes panel shows
 only the notes you make on dev, never your users' reports.
 
+**Claude can help with the reports.** Add the connector to your app (`reviewist/feedback/connector`),
+allow it once as a reviewer, and ask Claude Code to go through the new ones. It asks you before each
+reply to a user. It's off until you add it:
+[Let Claude help](docs/reviewing-reports.md#let-claude-help).
+
 ## Developing
     npm run check              # type-check, lint and tests
     npm run test:e2e           # builds, then runs the full flows in e2e/ in Chromium
@@ -256,7 +261,8 @@ only the notes you make on dev, never your users' reports.
 The full flows need Playwright's Chromium once: `npx playwright install chromium`. Browser code is
 in `client/` folders and `client.ts` files. `scripts/build-overlay.ts` builds the overlay, with the notes
 panel, into one script; `scripts/build-package.ts` builds the feedback package's entries
-(`reviewist/feedback`, `reviewist/feedback/server`, `reviewist/feedback/react`) and their types.
+(`reviewist/feedback`, `reviewist/feedback/server`, `reviewist/feedback/connector`,
+`reviewist/feedback/react`) and their types.
 
 Trying Reviewist inside a linked app while working on it: turn on dev auto-update once with
 `reviewist settings set dev.autoUpdate true` and restart `npm run dev`. Each page load then
