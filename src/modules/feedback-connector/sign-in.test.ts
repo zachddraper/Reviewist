@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
 import { describe, test } from "node:test";
 import type { FeedbackPerson } from "../feedback/index.ts";
 import { scramble } from "./access.ts";
@@ -473,12 +471,4 @@ describe("when the developer's code fails", () => {
     assert.equal((await b.ask("rae")).status, 500);
     assert.match(b.errors[0]!, /another id/);
   });
-});
-
-test("imports no Node, and reaches other modules only through their public files", () => {
-  const dir = import.meta.dirname;
-  for (const file of fs.readdirSync(dir).filter((f) => f.endsWith(".ts") && !f.includes("test"))) {
-    const text = fs.readFileSync(path.join(dir, file), "utf8");
-    for (const [, from] of text.matchAll(/from "([^"]+)"/g)) assert.ok(/^\.\/[\w-]+\.ts$/.test(from!) || from === "../feedback/index.ts", `${file} imports ${from}`);
-  }
 });

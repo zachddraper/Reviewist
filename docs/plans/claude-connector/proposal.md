@@ -82,6 +82,8 @@ It's off for any app that doesn't add the route. Apps that keep reports as GitHu
 ## How Claude replies to users
 Claude shows you the reply and sends it when you approve (the owner, 2026-12-29). Claude's own approval prompt does the asking, so choosing "Always allow" there turns it off. The setup guide says so.
 
+**Claude Code (found in step 4, 2026-12-31):** in auto mode it decides by itself whether to ask about a connector's action, so its normal prompt isn't enough. The reply action therefore carries the mark Claude Code has for this (`anthropic/requiresUserInteraction`), which makes it ask every time, in every mode. Step 6 checks that it does.
+
 The `replyToUsers` setting is on by default. A developer who wants a limit the app itself enforces can turn it off. Claude then has no action for replying to users, and saves drafts as internal notes instead.
 
 ## Trying it

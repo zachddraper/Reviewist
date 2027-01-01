@@ -1,6 +1,8 @@
 // Builds the feedback package's entries (v1.1). Run by `npm run build`. Writes:
 // - dist/feedback/index.js: `reviewist/feedback`, the browser part, as one ES module
 // - dist/feedback/server.js: `reviewist/feedback/server`, for the developer's server (any runtime)
+// - dist/feedback/connector.js: `reviewist/feedback/connector`, Claude's way into the reports, for
+//   the developer's server (any runtime), with the official MCP library inside
 // - dist/feedback/react.js: `reviewist/feedback/react`, the optional React template (v1.1 step 3).
 //   It imports the browser part from ./index.js, so an app gets one copy of it, and React from
 //   the app itself (a peer dependency).
@@ -30,6 +32,22 @@ const shared: BuildOptions = {
 fs.rmSync(out, { recursive: true, force: true });
 await build({ ...shared, entryPoints: [path.join(feedback, "client.ts")], outfile: path.join(out, "index.js"), platform: "browser" });
 await build({ ...shared, entryPoints: [path.join(feedback, "server.ts")], outfile: path.join(out, "server.js"), platform: "neutral" });
+await build({
+  ...shared,
+  entryPoints: [path.join(root, "src/modules/feedback-connector/server.ts")],
+  outfile: path.join(out, "connector.js"),
+  platform: "neutral",
+  mainFields: ["module", "main"],
+  // The MCP library's own parts for runtimes without Node, which work on Node too.
+  conditions: ["workerd"],
+});
+// What's inside it that isn't Reviewist's keeps its license.
+fs.writeFileSync(
+  path.join(out, "connector.licenses.txt"),
+  ["@modelcontextprotocol/server", "@modelcontextprotocol/core", "@opentelemetry/api", "zod"]
+    .map((name) => `${name}\n\n${fs.readFileSync(path.join(root, "node_modules", name, "LICENSE"), "utf8").trim()}\n`)
+    .join("\n---\n\n"),
+);
 await build({
   ...shared,
   entryPoints: [path.join(root, "src/modules/feedback-template/client.tsx")],

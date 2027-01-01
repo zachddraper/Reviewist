@@ -11,5 +11,5 @@
     "outDir": "dist/types"
   },
   "include": [],
-  "files": ["src/modules/feedback/client.ts", "src/modules/feedback/server.ts", "src/modules/feedback-template/client.tsx"]
+  "files": ["src/modules/feedback/client.ts", "src/modules/feedback/server.ts", "src/modules/feedback-connector/server.ts", "src/modules/feedback-template/client.tsx"]
 }
