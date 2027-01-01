@@ -1,7 +1,8 @@
 /**
- * Public API of the feedback connector inside Reviewist: Claude's sign-in to an app's reports.
- * The package's own entry, with the actions Claude can use, comes in the plan's step 4.
+ * Public API of the feedback connector inside Reviewist: Claude's way into an app's reports.
+ * The package's own entry is `server.ts` (`reviewist/feedback/connector`).
  */
-export type { AccessStore } from "./access.ts";
+export { claudeConnector } from "./server.ts";
+export type { AccessStore, ClaudeConnectorOptions } from "./server.ts";
 export { connectorSignIn } from "./sign-in.ts";
 export type { Caller, SignInOptions } from "./sign-in.ts";

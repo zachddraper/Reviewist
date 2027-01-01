@@ -25,7 +25,7 @@ Each step's thread updates its status line when it lands: `[ ] not started`, `[~
 - **Done when:** tests cover the full sign-in and refuse each of these: a code used twice, a renewal used twice, a wrong return address, a missing or wrong proof, an expired pass, a pass for another app, someone who isn't a reviewer, a reviewer whose rights were taken away, and the permission page pressed from another site.
 
 ## 4. The actions (`feedback-connector`)
-**Status:** [ ] not started
+**Status:** [~] in progress (pull request open, not merged)
 
 - List, read (with the screenshot), internal note, reply to the user, and status. The `replyToUsers` setting. The `reviewist/feedback/connector` entry, with the MCP library bundled.
 - **Done when:** tests cover each action, both `replyToUsers` settings, a report whose text tries to give instructions, oversized input, and older and newer versions of the standard. The entry imports no Node.
