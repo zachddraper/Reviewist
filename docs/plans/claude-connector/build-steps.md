@@ -31,17 +31,17 @@ Each step's thread updates its status line when it lands: `[ ] not started`, `[~
 - **Done when:** tests cover each action, both `replyToUsers` settings, a report whose text tries to give instructions, oversized input, and older and newer versions of the standard. The entry imports no Node.
 
 ## 5. What people see (`feedback-template`)
-**Status:** [ ] not started
+**Status:** [~] drawn in Figma (page "Claude connector (v1.2)"), waiting for the owner's OK before it's built
 
 - Figma first: the permission page, the Claude label on replies, and Disconnect Claude. Phone and desktop, light and dark.
 - **Done when:** the screens match Figma, and an e2e test signs in, replies as Claude, shows it to the user and disconnects.
 
 ## 6. Example app and guide
-**Status:** [ ] not started
+**Status:** [~] in progress (pull request open, not merged). Tried with Claude Code 2.1.358 against the built example; the owner's own try is still to come
 
 - The Next.js example gets the connector. The table and functions for Postgres, the README, `docs/reviewing-reports.md` and the agent guide cover setup, privacy and turning it off.
-- **Done when:** setup works by following the guide alone, first with Claude Code and then with the Claude desktop app.
-- ⏸ The owner tries it from the desktop app.
+- **Done when:** setup works by following the guide alone, with Claude Code. The Claude desktop app comes later, with the same connector.
+- ⏸ The owner tries it in Claude Code (the owner's pick, 2026-12-31; the plan said the desktop app, which needs a public address).
 
 ## 7. Security review and docs
 **Status:** [ ] not started

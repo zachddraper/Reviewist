@@ -11,6 +11,7 @@ You add your live app to Claude as a custom connector, the way you'd add any oth
 | 2026-12-28 | v1.2 lets Claude go through reports and dev notes and reply as a reviewer. |
 | 2026-12-28 | It's a standard MCP connector. It can go straight into the Claude desktop app as a custom connector, or behind a connector hub. Nothing in it is specific to any hub. |
 | 2026-12-29 | Claude asks before each reply to a user. |
+| 2026-12-31 | Claude Code, in the project, is where the owner asks Claude about reports. The Claude app can come later with the same connector. |
 
 ## What exists today
 - The feedback route already lists reports, reads one, replies publicly or internally, and sets a status. It checks every request.
@@ -82,7 +83,9 @@ It's off for any app that doesn't add the route. Apps that keep reports as GitHu
 ## How Claude replies to users
 Claude shows you the reply and sends it when you approve (the owner, 2026-12-29). Claude's own approval prompt does the asking, so choosing "Always allow" there turns it off. The setup guide says so.
 
-**Claude Code (found in step 4, 2026-12-31):** in auto mode it decides by itself whether to ask about a connector's action, so its normal prompt isn't enough. The reply action therefore carries the mark Claude Code has for this (`anthropic/requiresUserInteraction`), which makes it ask every time, in every mode. Step 6 checks that it does.
+**Claude Code (found in step 4, 2026-12-31):** in auto mode it decides by itself whether to ask about a connector's action, so its normal prompt isn't enough. The reply action therefore carries the mark Claude Code has for this (`anthropic/requiresUserInteraction`), which makes it ask every time, in every mode. Tried in step 6 with Claude Code 2.1.358 and a stand-in for the model: even with every one of the connector's actions allowed in advance, in both the default and auto modes, it ran the others and held the reply back.
+
+**Signing in from the command line (step 6):** `claude mcp login` straight after `claude mcp add` failed, as step 1 found. With the small file at the top of the site it works. Claude Code is now the main way in, so the guide and the example include that file.
 
 The `replyToUsers` setting is on by default. A developer who wants a limit the app itself enforces can turn it off. Claude then has no action for replying to users, and saves drafts as internal notes instead.
 

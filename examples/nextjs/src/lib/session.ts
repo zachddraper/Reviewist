@@ -16,7 +16,17 @@ export async function person(): Promise<Person> {
   const jar = await cookies();
   const name = jar.get("example-session")?.value;
   if (!name) return { id: "guest", name: "Guest", reviewer: false };
-  return { id: `user:${name}`, name, reviewer: jar.get("example-reviewer")?.value === "yes" };
+  const signedIn = { id: `user:${name}`, name, reviewer: jar.get("example-reviewer")?.value === "yes" };
+  known.set(signedIn.id, signedIn);
+  return signedIn;
+}
+
+// Everyone who has been here, standing in for a real app's table of users.
+const known: Map<string, Person> = ((globalThis as { examplePeople?: Map<string, Person> }).examplePeople ??= new Map());
+
+/** The person with this id as they are now. Claude's requests carry no sign-in of their own, so they're looked up. */
+export async function findPerson(id: string): Promise<Person | null> {
+  return known.get(id) ?? null;
 }
 
 /** For pages only reviewers may open: anyone else goes to the sign-in page. */

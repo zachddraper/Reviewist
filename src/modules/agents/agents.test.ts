@@ -416,7 +416,7 @@ test("the guide sets up an app with today's commands, the feedback package and t
   const guide = agentGuide();
   assert.doesNotMatch(guide, /reviewist connect\b/);
   assert.doesNotMatch(guide, /reviewist live\b|REVIEWER_KEY/, "the Live window is gone (decision 0038)");
-  for (const needed of ["reviewist setup [folder] --yes", "feedbackHandler({", "identify", "githubIssuesStore({", "FeedbackStore", "<FeedbackProvider", "<FeedbackReview", "feedback.all()", "feedback.setStatus("])
+  for (const needed of ["reviewist setup [folder] --yes", "feedbackHandler({", "identify", "githubIssuesStore({", "FeedbackStore", "<FeedbackProvider", "<FeedbackReview", "feedback.all()", "feedback.setStatus(", "claudeConnector({", "AccessStore", "claude mcp login"])
     assert.ok(guide.includes(needed), needed);
 });
 

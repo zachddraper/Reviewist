@@ -108,6 +108,50 @@ Ask the owner first, unless they've said:
    find it, answer it and set its status the way the owner chose, and see the answer under that
    user's My reports. Signed out, sending is refused. A second user doesn't see the report.
    Tell the owner what is left for them: the host's settings and the deploy.
+8. Only if the owner wants Claude to read and answer the reports with them: add the connector. Say
+   first that the reports Claude reads go to Anthropic. It needs a small table, one route, and a
+   function that looks a person up by id, because Claude's requests carry no browser sign-in:
+     create table claude_access (
+       key text primary key,
+       value text not null,
+       expires timestamptz not null
+     );
+     import type { AccessStore } from "reviewist/feedback/connector";
+
+     const access: AccessStore = {
+       async save(key, value, expires) {
+         await query("delete from claude_access where expires < now()", []);
+         await query("insert into claude_access (key, value, expires) values ($1, $2, $3) on conflict (key) do update set value = excluded.value, expires = excluded.expires",
+           [key, value, expires]);
+       },
+       async read(key) {
+         const rows = await query("select value from claude_access where key = $1", [key]);
+         return rows[0]?.value;
+       },
+       async take(key) {
+         const rows = await query("delete from claude_access where key = $1 returning value", [key]);
+         return rows[0]?.value;
+       },
+     };
+   In Next.js, in app/api/feedback/claude/[[...path]]/route.ts:
+     import { claudeConnector } from "reviewist/feedback/connector";
+
+     const connector = claudeConnector({
+       store,                 // the same store as the feedback route
+       identify,              // the same identify
+       person: findPerson,    // looks a person up by id: { id, name, reviewer } or null
+       access,                // the table above
+       signIn: "/sign-in",    // your sign-in page
+     });
+     export const GET = connector;
+     export const POST = connector;
+   person must know the same people by the same ids as identify, and say whether they're a reviewer
+   now. take must stay one step in any database. For claude mcp login, serve the same connector's
+   GET at /.well-known/oauth-protected-resource/api/feedback/claude too. The owner then runs:
+     claude mcp add --transport http reports https://my-app.example/api/feedback/claude
+     claude mcp login reports
+   and presses Allow in their own app. That press is the owner's, never yours. Never send a reply
+   to a user without the owner's yes to those exact words.
 More: ${repo}/blob/main/docs/reviewing-reports.md
 `;
 }
