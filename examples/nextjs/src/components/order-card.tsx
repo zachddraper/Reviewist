@@ -3,7 +3,7 @@ export type Order = { id: string; customer: string; total: string };
 /** Server component. */
 export function OrderCard({ order }: { order: Order }) {
   return (
-    <section className="card" data-testid={`order-${order.id}`}>
+    <section className="card order-card" data-testid={`order-${order.id}`}>
       <h2>Order {order.id}</h2>
       <OrderRow label="Customer" value={order.customer} />
       <OrderRow label="Total" value={order.total} />
