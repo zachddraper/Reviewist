@@ -35,6 +35,11 @@ export type SignInOptions = {
    * Needed only behind a proxy that doesn't pass on the address people use.
    */
   address?: string;
+  /**
+   * Whether Claude may reply to users, asking first. On by default. Turned off, there is no such
+   * action at all, and Claude leaves drafts as internal notes.
+   */
+  replyToUsers?: boolean;
   /** Called when the store, `identify` or `person` fails, or the address looks wrong. Claude is told only that it failed. */
   onError?: (error: unknown) => void;
 };
@@ -219,6 +224,7 @@ export function connectorSignIn(options: SignInOptions, inside: { now?: () => nu
       person: name!,
       returnsTo: ask.redirect,
       local: isLocal(new URL(ask.redirect).hostname),
+      replyToUsers: options.replyToUsers ?? true,
     });
   }
 

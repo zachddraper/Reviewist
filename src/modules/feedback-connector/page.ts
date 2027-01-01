@@ -70,7 +70,7 @@ export const signInPage = (options: { signIn: string; back: string; signedInAs?:
   );
 
 /** The question itself. */
-export function allowPage(options: { action: string; ticket: string; client: string; site?: string; person: string; returnsTo: string; local: boolean }): Promise<Response> {
+export function allowPage(options: { action: string; ticket: string; client: string; site?: string; person: string; returnsTo: string; local: boolean; replyToUsers: boolean }): Promise<Response> {
   const host = new URL(options.returnsTo).hostname;
   const who = escapeHtml(options.client);
   const from = options.site ? `${who} is published by <strong>${escapeHtml(options.site)}</strong>.` : `This app calls itself ${who}. We can't check that.`;
@@ -78,10 +78,10 @@ export function allowPage(options: { action: string; ticket: string; client: str
     ? `The access goes to an app on <strong>this computer</strong> (${escapeHtml(host)}). Only allow it if you just started connecting from here.`
     : `The access goes to <strong>${escapeHtml(host)}</strong>.`;
   return pageResponse(
-    `<h1>Let ${who} read and answer your users' reports as ${escapeHtml(options.person)}?</h1>
+    `<h1>Let ${who} read ${options.replyToUsers ? "and answer " : ""}your users' reports as ${escapeHtml(options.person)}?</h1>
 <ul>
-<li>It can read every report, write internal notes, reply to users and set statuses.</li>
-<li>It can't send new reports or delete anything.</li>
+<li>It can read every report, write internal notes${options.replyToUsers ? ", reply to users" : ""} and set statuses.</li>
+<li>It can't ${options.replyToUsers ? "" : "reply to users, "}send new reports or delete anything.</li>
 <li>You can end this at any time with Disconnect Claude on your review page.</li>
 </ul>
 <p>${from}</p>

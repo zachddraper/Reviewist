@@ -15,11 +15,6 @@ export type { FeedbackPerson, FeedbackStore };
 export type ClaudeConnectorOptions = SignInOptions & {
   /** The same store as the feedback route's. */
   store: FeedbackStore;
-  /**
-   * Whether Claude may reply to users, asking first. On by default. Turned off, there is no such
-   * action at all, and Claude leaves drafts as internal notes.
-   */
-  replyToUsers?: boolean;
 };
 
 /** More than the longest reply takes, however it's written in JSON. */

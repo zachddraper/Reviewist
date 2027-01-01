@@ -79,7 +79,7 @@ async function connected(more: Partial<ClaudeConnectorOptions> = {}) {
   /** The JSON in an answer, after the line that says whose words it holds. */
   const read = (r: Result) => JSON.parse(r.content[0]!.text!.slice(r.content[0]!.text!.indexOf("\n\n"))) as Record<string, unknown> & { reports: Record<string, unknown>[]; replies: Record<string, unknown>[] };
   const report = async (text = "The save button does nothing", capture = {}) => (await rules.send(ann, { kind: "bug", text, capture })).id;
-  return { connector, reports, people, errors, rules, access_token, send, answer, use, tools, read, report };
+  return { connector, reports, people, errors, rules, access_token, permission: html, send, answer, use, tools, read, report };
 }
 
 describe("what Claude can do", () => {
@@ -169,6 +169,9 @@ describe("what Claude can do", () => {
 
   test("with replyToUsers off there's no such action, and asking for it by name fails", async () => {
     const c = await connected({ replyToUsers: false });
+    // The permission page promises no more than that.
+    assert.match((await connected()).permission, /read and answer your users' reports[^]*reply to users and set/);
+    assert.match(c.permission, /<h1>Let Rae read your users' reports[^]*can't reply to users, send/);
     const id = await c.report();
     assert.ok(!(await c.tools()).some((t) => t.name === "reply_to_user"));
     const tried = await c.use("reply_to_user", { id, text: "hi" }).catch((e: unknown) => ({ isError: true, e }));
