@@ -19,7 +19,7 @@ Each step's thread updates its status line when it lands: `[ ] not started`, `[~
 - **Done when:** the existing feedback tests pass unchanged, and new ones cover an agent's internal and public reply.
 
 ## 3. The sign-in (`feedback-connector`)
-**Status:** [ ] not started
+**Status:** [~] in progress (pull request open, not merged)
 
 - The access store's shape, the permission page, passes, renewal, both kinds of registration, and the reviewer check on every request.
 - **Done when:** tests cover the full sign-in and refuse each of these: a code used twice, a renewal used twice, a wrong return address, a missing or wrong proof, an expired pass, a pass for another app, someone who isn't a reviewer, a reviewer whose rights were taken away, and the permission page pressed from another site.
