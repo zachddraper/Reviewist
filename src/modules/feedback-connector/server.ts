@@ -39,7 +39,7 @@ export function claudeConnector(options: ClaudeConnectorOptions): (request: Requ
       return reportActions({ rules, person, replyToUsers, onError });
     },
     // Requests Claude got wrong are answered, not the developer's problem; what fails in an action is reported there.
-    { responseMode: "json", maxSubscriptions: 0, maxRequestBodySize: maxBody, onerror: () => {} },
+    { maxSubscriptions: 0, maxRequestBodySize: maxBody, onerror: () => {} },
   );
 
   return async (request) => {
