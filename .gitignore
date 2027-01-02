@@ -1,6 +1,7 @@
 node_modules/
 dist/
 build/
+out/
 coverage/
 test-results/
 playwright-report/
@@ -10,5 +11,23 @@ playwright-report/
 *.tsbuildinfo
 *.sqlite
 *.sqlite-*
+*.dump
+*.sql.gz
+/backups/
 .claude/settings.local.json
 .claude/worktrees/
+
+# keys and signing files: never committed
+*.pem
+*.key
+*.p8
+*.p12
+*.jks
+*.keystore
+*.mobileprovision
+
+# OS and editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
