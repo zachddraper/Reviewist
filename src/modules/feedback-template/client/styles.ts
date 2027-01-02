@@ -106,6 +106,7 @@ textarea.field { min-height: 120px; resize: vertical; }
 .reply p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tag { padding: 0 6px; border-radius: 999px; font-size: 11px; line-height: 16px; font-weight: 500; color: var(--rvf-warn); }
 .tag::before { opacity: .14; }
+.tag.ai { color: var(--rvf-accent); }
 .reply-box { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--rvf-border); background: var(--rvf-bg); }
 .reply-box .send { display: flex; gap: 8px; align-items: flex-end; }
 .reply-box textarea.field { min-height: 44px; height: 44px; resize: none; flex: 1; }
@@ -128,6 +129,11 @@ textarea.field { min-height: 120px; resize: vertical; }
 .rhead { display: flex; flex-direction: column; gap: 10px; padding: 12px 12px 8px; flex: none; }
 .rhead h2 { display: flex; gap: 8px; align-items: baseline; margin: 0; font-size: 18px; line-height: 26px; font-weight: 600; }
 .rhead h2 span { font-size: 13px; font-weight: 400; color: var(--rvf-muted); }
+.claude-bar { display: flex; align-items: center; gap: 8px; min-height: 44px; padding-left: 12px; border-radius: 8px; background: var(--rvf-soft); color: var(--rvf-muted); font-size: 13px; line-height: 19px; }
+.claude-bar span { flex: 1; min-width: 0; }
+.claude-bar button { height: 44px; padding: 0 12px; border-radius: 8px; font-weight: 500; color: var(--rvf-text); }
+.claude-bar button:hover { background: var(--rvf-hover); }
+.claude-bar button:disabled { opacity: .4; }
 .search { position: relative; }
 .search svg { position: absolute; left: 12px; top: 14px; color: var(--rvf-faint); pointer-events: none; }
 .search .field { padding-left: 36px; height: 44px; }

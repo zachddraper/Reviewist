@@ -46,8 +46,9 @@ With the example running, and a report sent as **Sam**:
 3. Start `claude` in that folder and ask: "Go through the new reports in example-reports, and draft
    an answer to each."
 4. It asks you before it sends an answer. Say yes, then press **Sam (user)**: the answer is under
-   **My reports**, from "Claude, for Rae".
-5. When you're done: `claude mcp remove example-reports`.
+   **My reports**, from "Claude, for Rae", with an **AI** tag.
+5. When you're done, press **Disconnect** at the top of the review page as **Rae**, then run
+   `claude mcp remove example-reports`.
 
 Stopping the dev server also forgets Claude's sign-in, so you'd run `claude mcp login` again.
 

@@ -209,7 +209,7 @@ export function connectorSignIn(options: SignInOptions, inside: { now?: () => nu
     const person = checkPerson(await options.identify(request), "identify");
     const name = person && (person.name ?? person.id);
     // Before the client is looked up: only a reviewer can make our server fetch a client's page.
-    if (!person?.reviewer) return signInPage({ signIn: options.signIn, back: `${address}/authorize${url.search}`, ...(name === undefined ? {} : { signedInAs: name }) });
+    if (!person?.reviewer) return signInPage({ address, signIn: options.signIn, back: `${address}/authorize${url.search}`, ...(name === undefined ? {} : { signedInAs: name }) });
     if (!(await reviewerNow(person.id))) throw new Error(`identify says "${person.id}" is a reviewer, but person doesn't. Both must know the same people by the same ids.`);
 
     const client = await findClient(ask.client, doFetch);
@@ -217,7 +217,7 @@ export function connectorSignIn(options: SignInOptions, inside: { now?: () => nu
     const ticket = secret("");
     await rows.save("ask", ticket, { ...ask, personId: person.id, clientName: client.name, address }, lifetimes.ask);
     return allowPage({
-      action: `${address}/authorize`,
+      address,
       ticket,
       client: client.name,
       ...(client.site ? { site: client.site } : {}),
@@ -231,18 +231,18 @@ export function connectorSignIn(options: SignInOptions, inside: { now?: () => nu
   async function answerPermissionPage(request: Request, address: string): Promise<Response> {
     // Another site can't press Allow: the browser says where the press came from, and the ticket
     // was given only to this person, on this page, for exactly what it showed them.
-    if (!fromOwnPage(request, address)) return problemPage("The answer didn't come from this page.", 403);
+    if (!fromOwnPage(request, address)) return problemPage(address, "The answer didn't come from this page.", 403);
     const form = new URLSearchParams(await bodyText(request, "application/x-www-form-urlencoded"));
     const answer = one(form, "answer");
     const person = checkPerson(await options.identify(request), "identify");
     const ask = await rows.take("ask", one(form, "ticket") ?? "");
-    if (!ask || ask.address !== address || !person || person.id !== ask.personId) return problemPage("This page waited too long, or you've signed in as someone else since.");
+    if (!ask || ask.address !== address || !person || person.id !== ask.personId) return problemPage(address, "This page waited too long, or you've signed in as someone else since.");
 
     const back = new URL(ask.redirect);
     if (ask.state !== undefined) back.searchParams.set("state", ask.state);
     back.searchParams.set("iss", address);
     if (answer === "allow") {
-      if (!person.reviewer || !(await reviewerNow(person.id))) return problemPage("Only a reviewer can allow this.", 403);
+      if (!person.reviewer || !(await reviewerNow(person.id))) return problemPage(address, "Only a reviewer can allow this.", 403);
       // Written once and read back, so two presses at the same moment end up with the same row.
       if (!(await rows.read("reviewer", person.id))) await rows.save("reviewer", person.id, { id: secret("") }, lifetimes.standing);
       const reviewer = await rows.read("reviewer", person.id);
@@ -328,7 +328,7 @@ export function connectorSignIn(options: SignInOptions, inside: { now?: () => nu
     if (!person) return json({ error: "Sign in first." }, 401);
     if (request.method === "GET") {
       const [reviewer, seen] = await Promise.all([rows.read("reviewer", person.id), rows.read("seen", person.id)]);
-      return json({ connected: !!reviewer && !!seen });
+      return json({ connected: !!reviewer && !!seen, replyToUsers: options.replyToUsers ?? true });
     }
     if (!fromOwnPage(request, address)) return json({ error: "Requests from other sites aren't taken." }, 403);
     const body = await bodyJson(request);
@@ -372,9 +372,9 @@ export function connectorSignIn(options: SignInOptions, inside: { now?: () => nu
           return await (method === "GET" ? showPermissionPage(request, address) : answerPermissionPage(request, address));
         } catch (e) {
           // A person is looking at this one, so it's a page.
-          if (e instanceof SignInError || e instanceof ClientError) return problemPage(e.message);
+          if (e instanceof SignInError || e instanceof ClientError) return problemPage(address, e.message);
           onError(e);
-          return problemPage("Something went wrong in this app.", 500);
+          return problemPage(address, "Something went wrong in this app.", 500);
         }
       case "/connection":
         return method === "GET" || method === "POST" ? connection(request, address) : notAllowed("GET, POST");

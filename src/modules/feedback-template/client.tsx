@@ -11,12 +11,13 @@
  * Reviewers' page: put `<FeedbackReview />` on a route of your own; the server decides who
  * sees what. `<FeedbackInbox />` puts a user's own reports on a page, such as their account.
  */
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { createFeedback, type Feedback, type FeedbackOptions } from "../feedback/client.ts";
 import type { Offset } from "./placement.ts";
 import type { Theme } from "./theme.ts";
-import { allPieces, Context, type FeedbackContext, type Pieces, type SheetTab, useFeedback } from "./client/context.ts";
+import { allPieces, type AppRequest, Context, type FeedbackContext, type Pieces, RequestContext, type SheetTab, useFeedback } from "./client/context.ts";
+import { ClaudeBar } from "./client/claude-bar.tsx";
 import { Layer } from "./client/layer.tsx";
 import { MyReports, useMine } from "./client/my-reports.tsx";
 import { Review } from "./client/review.tsx";
@@ -48,6 +49,12 @@ export function FeedbackProvider(props: FeedbackProviderProps) {
   const [feedback, setFeedback] = useState<Feedback | undefined>();
   const [isOpen, setOpen] = useState(false);
   const [tab, setTab] = useState<SheetTab>("report");
+
+  const request: AppRequest = useCallback(async (input, init) => {
+    const { headers, fetch: own } = latest.current;
+    const extra = (typeof headers === "function" ? await headers() : headers) ?? {};
+    return (own ?? globalThis.fetch)(input, { credentials: "same-origin", ...init, headers: { accept: "application/json", ...(init?.headers as Record<string, string> | undefined), ...extra } });
+  }, []);
 
   // One feedback instance while enabled. Headers, fetch and ignore are read when used, so
   // passing new functions on every render doesn't start it again.
@@ -92,7 +99,7 @@ export function FeedbackProvider(props: FeedbackProviderProps) {
   const placement = { ...(props.offset ? { offset: props.offset } : {}), ...(props.side ? { side: props.side } : {}), ...(props.avoid ? { avoid: props.avoid } : {}) };
   return (
     <Context.Provider value={ctx}>
-      {children}
+      <RequestContext.Provider value={request}>{children}</RequestContext.Provider>
       {root && feedback && createPortal(<Layer ctx={ctx} tab={tab} setTab={setTab} placement={placement} />, root)}
     </Context.Provider>
   );
@@ -113,9 +120,18 @@ function Inline({ className, style, children }: { className?: string; style?: CS
 
 export type PlacedProps = { className?: string; style?: CSSProperties };
 
+export type FeedbackReviewProps = PlacedProps & {
+  /**
+   * Your Claude connector's route (`reviewist/feedback/connector`), such as "/api/feedback/claude".
+   * While the reviewer has Claude connected, the page then says so and has Disconnect. Default: off.
+   */
+  claude?: string;
+};
+
 /** The review page's content: every report, for reviewers only. Place it on a route of your own. */
-export function FeedbackReview(props: PlacedProps) {
-  return <Inline {...props}>{(ctx) => <Review ctx={ctx} />}</Inline>;
+export function FeedbackReview({ claude, ...placed }: FeedbackReviewProps) {
+  const request = useContext(RequestContext);
+  return <Inline {...placed}>{(ctx) => <Review ctx={ctx} claude={claude ? <ClaudeBar route={claude} request={request} /> : undefined} />}</Inline>;
 }
 
 /** The signed-in user's own reports and replies, placed in a page, such as their account page. */

@@ -46,5 +46,10 @@ export const Context = createContext<FeedbackContext>({
   isOpen: false,
 });
 
+/** A request to another of the app's own routes, with the provider's `headers` and `fetch`. */
+export type AppRequest = (input: string, init?: RequestInit) => Promise<Response>;
+
+export const RequestContext = createContext<AppRequest>((input, init) => globalThis.fetch(input, init));
+
 /** The template's state and the feedback package's calls (`send`, `mine`, `all`, ...), from any component under the provider. */
 export const useFeedback = () => useContext(Context);

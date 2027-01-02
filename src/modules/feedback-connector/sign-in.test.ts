@@ -129,8 +129,8 @@ describe("the whole sign-in, as Claude Code does it", () => {
     const { client_id } = (await res.json()) as { client_id: string };
     assert.equal(a.access.rows.size, 0);
     const html = await (await a.ask("rae", { client_id, redirect_uri: "https://hub.example/back" })).text();
-    assert.match(html, /calls itself My hub\. We can't check that/);
-    assert.match(html, /The access goes to <strong>hub\.example<\/strong>/);
+    assert.match(html, /<h1>Let “My hub” read and answer[^]*An app that calls itself “My hub”\. We can't check that/);
+    assert.match(html, /Where the access goes<\/dt><dd>hub\.example</);
     const returned = await a.allow("rae", { client_id, redirect_uri: "https://hub.example/back" });
     const { data } = await a.exchange(returned.searchParams.get("code")!, { client_id, redirect_uri: "https://hub.example/back" });
     assert.ok(await a.works(data.access_token));
@@ -367,8 +367,8 @@ describe("which app is asking", () => {
     const res = await a.ask("rae");
     const html = await res.text();
     assert.match(html, /Let Claude Code read and answer your users' reports as Rae\?/);
-    assert.match(html, /published by <strong>claude\.ai<\/strong>/);
-    assert.match(html, /on <strong>this computer<\/strong> \(localhost\)/);
+    assert.match(html, /Claude Code, published by claude\.ai/);
+    assert.match(html, /This computer \(localhost\)\. Only allow it if you just started connecting/);
     assert.ok(!html.includes("<script"));
     const csp = res.headers.get("content-security-policy")!;
     assert.match(csp, /form-action 'self' http:\/\/localhost:3118;/);
@@ -391,10 +391,10 @@ describe("Disconnect Claude", () => {
 
   test("ends all of that reviewer's connections, and only theirs", async () => {
     const a = app();
-    assert.deepEqual(await (await connection(a, "rae")).json(), { connected: false });
+    assert.deepEqual(await (await connection(a, "rae")).json(), { connected: false, replyToUsers: true });
     const [one, two, max] = [await a.connect("rae"), await a.connect("rae"), await a.connect("max")];
     const code = (await a.allow("rae")).searchParams.get("code")!;
-    assert.deepEqual(await (await connection(a, "rae")).json(), { connected: true });
+    assert.deepEqual(await (await connection(a, "rae")).json(), { connected: true, replyToUsers: true });
     assert.deepEqual(await (await connection(a, "rae", { action: "disconnect" })).json(), { connected: false });
     for (const t of [one, two]) {
       assert.ok(!(await a.works(t.access_token)));
@@ -402,7 +402,7 @@ describe("Disconnect Claude", () => {
     }
     assert.equal((await a.exchange(code)).data.error, "invalid_grant", "a code that was on its way too");
     assert.ok(await a.works(max.access_token));
-    assert.deepEqual(await (await connection(a, "rae")).json(), { connected: false });
+    assert.deepEqual(await (await connection(a, "rae")).json(), { connected: false, replyToUsers: true });
     // Allowing again starts fresh; the old ones stay ended.
     const again = await a.connect("rae");
     assert.ok(await a.works(again.access_token));

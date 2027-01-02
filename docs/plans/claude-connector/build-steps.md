@@ -31,7 +31,7 @@ Each step's thread updates its status line when it lands: `[ ] not started`, `[~
 - **Done when:** tests cover each action, both `replyToUsers` settings, a report whose text tries to give instructions, oversized input, and older and newer versions of the standard. The entry imports no Node.
 
 ## 5. What people see (`feedback-template`)
-**Status:** [~] drawn in Figma (page "Claude connector (v1.2)"), waiting for the owner's OK before it's built
+**Status:** [~] in progress (pull request open, not merged). Drawn in Figma (page "Claude connector (v1.2)"), the owner said yes on 2026-12-31, and built as drawn
 
 - Figma first: the permission page, the Claude label on replies, and Disconnect Claude. Phone and desktop, light and dark.
 - **Done when:** the screens match Figma, and an e2e test signs in, replies as Claude, shows it to the user and disconnects.
