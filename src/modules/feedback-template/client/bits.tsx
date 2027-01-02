@@ -80,7 +80,7 @@ export function Screenshot({ src, big }: { src: string | undefined; big?: boolea
   );
 }
 
-/** The replies on a report. `ownAuthor` marks the viewer's own; internal ones say so. */
+/** The replies on a report. `ownAuthor` marks the viewer's own; internal ones say so, and so do those an AI such as Claude wrote. */
 export function Replies({ replies, ownAuthor, youLabel }: { replies: ReportReply[]; ownAuthor: ReportReply["author"]; youLabel?: string }) {
   if (!replies.length) return null;
   return (
@@ -91,6 +91,7 @@ export function Replies({ replies, ownAuthor, youLabel }: { replies: ReportReply
           <div key={i} className={own ? "reply own" : "reply"}>
             <div className="who">
               <b>{own && youLabel ? youLabel : r.by}</b>
+              {r.author === "agent" && <span className="tag ai tint">AI</span>}
               <time dateTime={r.at}>{when(r.at)}</time>
               {r.visibility === "internal" && <span className="tag tint">Internal</span>}
             </div>

@@ -4,7 +4,7 @@
  * panel's list rules. The list sits beside the open report when there's room (720 px), else one
  * at a time. Reviewers set the status and reply to the user or leave an internal note.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import type { ReviewerReport } from "../../feedback/client.ts";
 import { matchesSearch, statusChips } from "../../inbox/shared.ts";
 import { statuses, type Visibility } from "../../notes/shared.ts";
@@ -37,7 +37,8 @@ function useWidth(el: HTMLElement | null) {
   return width;
 }
 
-export function Review({ ctx }: { ctx: FeedbackContext }) {
+/** `claude` is the line about a connected Claude, when the app has the connector. */
+export function Review({ ctx, claude }: { ctx: FeedbackContext; claude?: ReactNode }) {
   const { feedback } = ctx;
   const [reports, setReports] = useState<ReviewerReport[] | undefined>();
   const [error, setError] = useState("");
@@ -88,6 +89,7 @@ export function Review({ ctx }: { ctx: FeedbackContext }) {
     <div className="side" hidden={!wide && !!openId}>
       <div className="rhead">
         <h2>Feedback {reports && <span>{reports.length === 1 ? "1 report" : `${reports.length} reports`}</span>}</h2>
+        {claude}
         <div className="search">
           <SearchIcon />
           <input className="field" type="search" placeholder="Search reports" aria-label="Search reports" value={search} onChange={(e) => setSearch(e.target.value)} />

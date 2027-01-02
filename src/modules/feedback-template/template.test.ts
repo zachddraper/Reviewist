@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
 import { matchesSearch, statusChips } from "../inbox/shared.ts";
 import { cssValue, firstLine, safePicture, spotFor, themeCss, when } from "./index.ts";
 
@@ -74,4 +76,36 @@ test("the template shows people's words as text, never as markup", () => {
   const dir = path.join(path.dirname(fileURLToPath(import.meta.url)));
   const files = [path.join(dir, "client.tsx"), ...fs.readdirSync(path.join(dir, "client")).map((f) => path.join(dir, "client", f))];
   for (const f of files) assert.doesNotMatch(fs.readFileSync(f, "utf8"), /dangerouslySetInnerHTML|innerHTML|insertAdjacentHTML/, f);
+});
+
+test("a reply Claude wrote says AI beside its name, for the reviewer and for the user", async () => {
+  // Node can't read .tsx by itself, so the piece is bundled first, with React left outside.
+  const out = await build({
+    entryPoints: [fileURLToPath(new URL("./client/bits.tsx", import.meta.url))],
+    bundle: true,
+    format: "cjs",
+    platform: "node",
+    jsx: "automatic",
+    external: ["react", "react/jsx-runtime"],
+    write: false,
+    logLevel: "warning",
+  });
+  const load = createRequire(import.meta.url);
+  // React's types would give every file here empty browser types, so it's loaded without them.
+  const { createElement } = load("react") as { createElement(piece: unknown, props: object): unknown };
+  const { renderToStaticMarkup } = load("react-dom/server") as { renderToStaticMarkup(element: unknown): string };
+  const made = { exports: {} as { Replies: unknown } };
+  new Function("module", "exports", "require", out.outputFiles[0]!.text)(made, made.exports, load);
+  const at = "2027-01-01T10:00:00.000Z";
+  const replies = [
+    { by: "Rae", at, text: "one", author: "developer", visibility: "public" },
+    { by: "Claude, for Rae", at, text: "two", author: "agent", visibility: "public" },
+    { by: "Claude, for Rae", at, text: "three", author: "agent", visibility: "internal" },
+    { by: "Ann", at, text: "four", author: "user", visibility: "public" },
+  ];
+  for (const ownAuthor of ["developer", "user"]) {
+    const html = renderToStaticMarkup(createElement(made.exports.Replies, { replies, ownAuthor, youLabel: "You" }));
+    const tags = html.split(/<div class="reply[ "]/).slice(1).map((r) => [...r.matchAll(/<span class="tag[^"]*">([^<]+)</g)].map((m) => m[1]));
+    assert.deepEqual(tags, [[], ["AI"], ["AI", "Internal"], []]);
+  }
 });

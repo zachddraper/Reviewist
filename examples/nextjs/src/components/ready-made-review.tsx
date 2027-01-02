@@ -2,5 +2,5 @@
 import { FeedbackReview } from "reviewist/feedback/react";
 
 export function ReadyMadeReview() {
-  return <FeedbackReview />;
+  return <FeedbackReview claude="/api/feedback/claude" />;
 }

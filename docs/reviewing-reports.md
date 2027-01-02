@@ -159,7 +159,7 @@ Each pass lasts an hour and renews itself. After 30 days without use, you sign i
 |---|---|
 | List and read reports, with their screenshots | No |
 | Add an internal note | No |
-| Reply to the user, as "Claude, for Rae" | Yes |
+| Reply to the user, as "Claude, for Rae" with an **AI** tag | Yes |
 | Set a status | Yes, as in [What the user sees](#what-the-user-sees) |
 
 It can't send new reports, delete anything, or see anything else in your app.
@@ -171,8 +171,15 @@ It can't send new reports, delete anything, or see anything else in your app.
   notes for you to send.
 
 ### Cut it off
-Take away the person's reviewer rights, or have them send this from a page of your app. It ends all
-of their Claude connections at once:
+Tell the ready-made review page where the connector is. While a reviewer has Claude connected, the
+page says so and has **Disconnect**, which ends all of their Claude connections at once:
+
+```tsx
+<FeedbackReview claude="/api/feedback/claude" />
+```
+
+Taking away the person's reviewer rights ends them too. On a review page of your own design, have
+your button send this:
 
 ```ts
 await fetch("/api/feedback/claude/connection", {

@@ -147,7 +147,9 @@ Ask the owner first, unless they've said:
      export const POST = connector;
    person must know the same people by the same ids as identify, and say whether they're a reviewer
    now. take must stay one step in any database. For claude mcp login, serve the same connector's
-   GET at /.well-known/oauth-protected-resource/api/feedback/claude too. The owner then runs:
+   GET at /.well-known/oauth-protected-resource/api/feedback/claude too. On the ready-made review
+   page, pass claude="/api/feedback/claude" to <FeedbackReview>, so reviewers can disconnect Claude
+   there. The owner then runs:
      claude mcp add --transport http reports https://my-app.example/api/feedback/claude
      claude mcp login reports
    and presses Allow in their own app. That press is the owner's, never yours. Never send a reply

@@ -170,8 +170,8 @@ describe("what Claude can do", () => {
   test("with replyToUsers off there's no such action, and asking for it by name fails", async () => {
     const c = await connected({ replyToUsers: false });
     // The permission page promises no more than that.
-    assert.match((await connected()).permission, /read and answer your users' reports[^]*reply to users and set/);
-    assert.match(c.permission, /<h1>Let Rae read your users' reports[^]*can't reply to users, send/);
+    assert.match((await connected()).permission, /read and answer your users' reports[^]*Write internal notes and reply to users</);
+    assert.match(c.permission, /<h1>Let “Rae” read your users' reports[^]*can't reply to users, send/);
     const id = await c.report();
     assert.ok(!(await c.tools()).some((t) => t.name === "reply_to_user"));
     const tried = await c.use("reply_to_user", { id, text: "hi" }).catch((e: unknown) => ({ isError: true, e }));

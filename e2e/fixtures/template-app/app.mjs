@@ -25,7 +25,7 @@ function App() {
     { enabled: params.get("off") === null, appVersion: "2.4.1", offset: { bottom: 0 }, avoid: ["nav.tabs"], theme },
     h("header", null, h("h1", null, "Sample app"), h(OwnButton)),
     route === "#review"
-      ? h("main", { style: { height: "calc(100vh - 220px)", padding: "0 16px" } }, h(FeedbackReview))
+      ? h("main", { style: { height: "calc(100vh - 220px)", padding: "0 16px" } }, h(FeedbackReview, params.get("claude") ? { claude: params.get("claude") } : {}))
       : route === "#inbox"
         ? h("main", { style: { height: "calc(100vh - 220px)", padding: "0 16px" } }, h(FeedbackInbox))
         : h("main", null, h("p", null, "Checkout"), h("input", { id: "card", placeholder: "Card" }), h("button", { id: "pay", type: "button" }, "Pay now")),
